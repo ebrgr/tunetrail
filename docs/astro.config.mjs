@@ -4,21 +4,22 @@ import starlight from "@astrojs/starlight";
 
 import tailwindcss from "@tailwindcss/vite";
 
+import { rehypeBaseLinks } from "./integrations/base-links.mjs";
+import { checkLinks } from "./integrations/check-links.mjs";
+
+// GitHub Pages project address of this repository. A custom domain needs `site` set to it
+// and `base` set to "/"; nothing else changes (ISSUE-048).
+const site = "https://ebrgr.github.io";
+const base = "/TuneTrail";
+
 // https://astro.build/config
 export default defineConfig({
   integrations: [
+    checkLinks(),
     starlight({
-      head: [
-        {
-          tag: "script",
-          attrs: {
-            src: "https://static.cloudflareinsights.com/beacon.min.js",
-            "data-cf-beacon": '{"token": "1948caaaba10463fa1d310ee02b0951c"}',
-            defer: true,
-          },
-        },
-      ],
       title: "TuneTrail",
+      description: "A self-hosted listening history that accepts ListenBrainz submissions.",
+      favicon: "/favicon.svg",
       logo: {
         src: "./src/assets/tunetrail.png",
         replacesTitle: false,
@@ -44,7 +45,7 @@ export default defineConfig({
             { label: "Metadata rules", slug: "guides/metadata-rules" },
             { label: "Setting up the Scrobbler", slug: "guides/scrobbler" },
             { label: "Setting up Pano Scrobbler", slug: "guides/pano-scrobbler" },
-            { label: "External collectors, Deezer and TIDAL", slug: "guides/collectors" },
+            { label: "External collectors", slug: "guides/collectors" },
             { label: "Editing Data", slug: "guides/editing" },
           ],
         },
@@ -60,6 +61,7 @@ export default defineConfig({
             { label: "Configuration Options", slug: "reference/configuration" },
             { label: "Now-playing API", slug: "reference/now-playing" },
             { label: "Recording MSID", slug: "reference/recording-msid" },
+            { label: "Recording feedback", slug: "reference/recording-feedback" },
             { label: "Dashboard reading API", slug: "reference/dashboard-api" },
           ],
         },
@@ -71,11 +73,13 @@ export default defineConfig({
     }),
   ],
 
-  // Match the repository hosting used by the documentation workflow.
-  site: "https://ebrgr.github.io",
-  base: "/TuneTrail",
+  site,
+  base,
+  markdown: { rehypePlugins: [rehypeBaseLinks(base)] },
 
   vite: {
     plugins: [tailwindcss()],
+    // The dev server also serves the fonts the application ships in ../assets/fonts.
+    server: { fs: { allow: [".", "../assets/fonts"] } },
   },
 });

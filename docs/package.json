@@ -2,10 +2,12 @@
   "name": "docs",
   "type": "module",
   "version": "0.0.1",
+  "private": true,
+  "packageManager": "yarn@1.22.22",
   "scripts": {
     "dev": "astro dev",
     "start": "astro dev",
-    "build": "astro build",
+    "build": "astro build --force",
     "preview": "astro preview",
     "astro": "astro"
   },
