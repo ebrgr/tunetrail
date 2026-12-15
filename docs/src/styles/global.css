@@ -3,6 +3,9 @@
 @import '@astrojs/starlight-tailwind';
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
+/* IBM Plex Mono for code, as on the Koito docs, shipped with the site instead of assumed on the reader's computer. */
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import '@fontsource/ibm-plex-mono/latin-600.css';
 
 /* The application's own Jost files, so the site asks no font host (ISSUE-048). */
 @font-face {
@@ -41,8 +44,7 @@
 @theme {
   /* Your preferred text font. Starlight uses a system font stack by default. */
   --font-sans: 'Jost', sans-serif;
-  /* Your preferred code font. Starlight uses system monospace fonts by default. */
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-mono: 'IBM Plex Mono', monospace;
   /* Your preferred accent color. Indigo is closest to Starlight’s defaults. */
   --color-accent-50: #FABEB4;
   --color-accent-100: #FA9482;

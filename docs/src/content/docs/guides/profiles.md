@@ -65,7 +65,8 @@ The owner or an administrator can import or export history and configure relay.
 The **Health** page shows recent submissions, relay failures and deduplication
 decisions. See [Listening history ingestion](/guides/active-ingestion#ingestion-health).
 
-For account activation, recovery, deletion and SQLite upgrades, see
+To create an account for someone else, follow [Adding users](/guides/adding-users/).
+For account recovery, deletion and SQLite upgrades, see
 [Multiuser operations](/guides/multiuser-operations).
 
 ## Choose your Home page sections
