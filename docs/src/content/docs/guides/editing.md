@@ -10,7 +10,8 @@ History changes belong to the selected profile.
 Sign in at `/login`, then open the artist, album or track you want to change.
 The media actions on that page are **Add listen**, **Edit item**,
 **Replace image**, **Merge items** and **Delete item**. The **Edit metadata**
-link and **Manage this item** open the same administration tasks.
+link in the **Music metadata** section is a separate task for genres, tags and
+dates.
 
 #### Editing
 
