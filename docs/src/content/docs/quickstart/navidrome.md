@@ -25,28 +25,52 @@ services:
 Set `TUNETRAIL_ADMIN_PASSWORD` in the environment, run `docker compose up -d`
 and open <http://localhost:4110>.
 
-## Get a key
-
-Each Navidrome user needs a key from their own TuneTrail profile. A shared key
-puts everyone's plays in one history. Sign in at `/login`, open
-**My account → API keys** and copy a key. An administrator can do the same for
-another person under **Administration → Accounts and profiles**. See
-[Listening profiles](/guides/profiles/).
-
 ## Configure Navidrome
 
-Give Navidrome these two environment variables, wherever you set them for your
-deployment:
+Navidrome needs two environment variables: one turns the ListenBrainz feature
+on and one points it at TuneTrail. Where you set them depends on how you run
+Navidrome. With Docker Compose they go under `environment`:
 
-```sh
-ND_LISTENBRAINZ_ENABLED=true
-ND_LISTENBRAINZ_BASEURL=https://your-tunetrail.example/apis/listenbrainz/1
+```yaml title="compose.yaml (Navidrome)"
+    environment:
+      - ND_LISTENBRAINZ_ENABLED=true
+      - ND_LISTENBRAINZ_BASEURL=https://your-tunetrail.example/apis/listenbrainz/1
 ```
 
-Then, in Navidrome, open **Settings → Personal**, turn on
-**Scrobble to ListenBrainz**, paste the TuneTrail key as the token and save.
+Replace the address with the one you use to open TuneTrail and keep the
+`/apis/listenbrainz/1` ending. If Navidrome runs in a container on the same
+machine, `localhost` points at the container itself, so use the host's address
+or a Docker network name instead.
 
-New plays now reach TuneTrail as you listen.
+## Get an API key
+
+Each Navidrome user needs a key from their own TuneTrail profile. A shared key
+puts everyone's plays in one history.
+
+Sign in to TuneTrail at `/login`, open **My account → API keys** and copy the
+key, either with the **Copy** button or by selecting the text. An administrator
+can do the same for another person under **Administration → Accounts and
+profiles**, and [Adding users](/guides/adding-users/) covers creating the
+account first.
+
+![The API keys tab in TuneTrail with a key ready to copy](../../../assets/navidrome/tunetrail-api-key.png)
+
+## Enable ListenBrainz in Navidrome
+
+In Navidrome, open **Settings** at the top right and choose **Personal**. The
+**Scrobble to ListenBrainz** switch is off. Turn it on and Navidrome asks for a
+token. Paste the TuneTrail key there.
+
+![Navidrome asking for the ListenBrainz token, with the TuneTrail key pasted in](../../../assets/navidrome/navidrome-token-filled.png)
+
+Select **Save**. Navidrome checks the key against TuneTrail and confirms with
+"ListenBrainz successfully linked and scrobbling enabled".
+
+![Navidrome Personal settings with Scrobble to ListenBrainz turned on](../../../assets/navidrome/navidrome-enabled.png)
+
+New plays now reach TuneTrail as you listen. If Navidrome rejects the key,
+check the `ND_LISTENBRAINZ_BASEURL` value and that TuneTrail is reachable from
+the machine that runs Navidrome.
 
 ## Optional: use Navidrome for covers and metadata
 
