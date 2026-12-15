@@ -5,7 +5,7 @@ description: How to set up TuneTrail to work with your Navidrome instance.
 
 ## Configure TuneTrail
 
-This quickstart assumes you are using Docker compose. Below is an example file, adjusted from the actual file I use personally.
+This example uses Docker Compose.
 
 ```yaml title="compose.yaml"
 services:
@@ -13,10 +13,8 @@ services:
     image: ghcr.io/ebrgr/tunetrail:latest
     container_name: tunetrail
     environment:
+      # Creates the administrator "default" on the first start only.
       - TUNETRAIL_DEFAULT_PASSWORD=${TUNETRAIL_ADMIN_PASSWORD:?Set TUNETRAIL_ADMIN_PASSWORD before starting}
-      - TUNETRAIL_SUBSONIC_URL=https://navidrome.mydomain.com # the url to your navidrome instance
-      - TUNETRAIL_SUBSONIC_PARAMS=u=<navidrome_username>&t=<navidrome_token>&s=<navidrome_salt>
-      - TUNETRAIL_DEFAULT_THEME=black # i like this theme, use whatever you want
     ports:
       - "127.0.0.1:4110:4110"
     volumes:
@@ -24,46 +22,44 @@ services:
     restart: unless-stopped
 ```
 
-Set `TUNETRAIL_ADMIN_PASSWORD` in the deployment environment before starting.
+Set `TUNETRAIL_ADMIN_PASSWORD` in the environment, run `docker compose up -d`
+and open <http://localhost:4110>.
 
-### How do I get the Subsonic params?
+## Get a key
 
-The easiest way is the generator in TuneTrail. Sign in as the administrator, open **Server configuration** (`/admin/settings`),
-enter your Navidrome address in **Subsonic URL** and press **Generate Navidrome credentials** next to **Subsonic parameters**.
-Enter the Navidrome username and password and press **Generate parameters**, or **Test connection** to check them first.
-
-The password is used only in your browser to calculate the token (`md5(password + salt)`). It is never saved and is never sent
-to TuneTrail. What you save is the token (`t`) and the salt (`s`): anyone who has them can use Navidrome as that user until the
-password changes, so prefer a dedicated user without administrator rights. The generator needs JavaScript and is not offered
-when `TUNETRAIL_SUBSONIC_PARAMS` is set by an environment variable.
-
-You can also get the parameters by hand: sign into Navidrome, press F12 to get to the developer options and navigate to the
-**Network** tab. Find a `getCoverArt` request (there should be a lot on the home page) and look for the part of the URL that
-looks like `u=<username>&t=<random_string>&s=<small_random_string>`. This is what you need to copy and provide to TuneTrail.
-:::note
-If you don't want to use Navidrome to provide images to TuneTrail, you can skip the `TUNETRAIL_SUBSONIC_URL` and `TUNETRAIL_SUBSONIC_PARAMS`
-variables entirely.
-:::
+Each Navidrome user needs a key from their own TuneTrail profile. A shared key
+puts everyone's plays in one history. Sign in at `/login`, open
+**My account → API keys** and copy a key. An administrator can do the same for
+another person under **Administration → Accounts and profiles**. See
+[Listening profiles](/guides/profiles/).
 
 ## Configure Navidrome
 
-You have to provide Navidrome with the environment variables `ND_LISTENBRAINZ_ENABLED=true` and
-`ND_LISTENBRAINZ_BASEURL=<your_tunetrail_url>/apis/listenbrainz/1`. The place where you edit these environment variables will change
-depending on how you have chosen to deploy Navidrome.
+Give Navidrome these two environment variables, wherever you set them for your
+deployment:
 
-## Enable ListenBrainz in Navidrome
+```sh
+ND_LISTENBRAINZ_ENABLED=true
+ND_LISTENBRAINZ_BASEURL=https://your-tunetrail.example/apis/listenbrainz/1
+```
 
-In Navidrome, click on **Settings** in the top right, then click **Personal**.
+Then, in Navidrome, open **Settings → Personal**, turn on
+**Scrobble to ListenBrainz**, paste the TuneTrail key as the token and save.
 
-Here, you will see that **Scrobble to ListenBrainz** is turned off. Flip that switch on.
-![navidrome listenbrainz switch screenshot](../../../assets/navidrome_lbz_switch.png)
+New plays now reach TuneTrail as you listen.
 
-When you flip it on, Navidrome will prompt you for a ListenBrainz token. In TuneTrail, open
-**Settings → Administration**, sign in as the administrator and select the matching
-person in **Manage profile**. Copy a key from that profile's **API keys** section.
-Each Navidrome user must use a key for their own TuneTrail profile; a shared key combines
-those submissions into one history. See [Listening profiles](/guides/profiles).
+## Optional: use Navidrome for covers and metadata
 
-After hitting **Save** in Navidrome, your listen activity will start being sent to TuneTrail as you listen to tracks.
+TuneTrail can also read covers and metadata from Navidrome. Sign in as the
+administrator, open **Server configuration** (`/admin/settings`), enter the
+Navidrome address in **Subsonic URL** and press
+**Generate Navidrome credentials** next to **Subsonic parameters**. Enter a
+Navidrome username and password, then **Generate parameters**, or
+**Test connection** to check them first.
 
-Happy scrobbling!
+The password stays in your browser, which uses it to calculate a token
+(`md5(password + salt)`). TuneTrail saves the token and the salt. Anyone who has
+them can use Navidrome as that user until the password changes, so use a
+dedicated user without administrator rights. The generator needs JavaScript and
+is not offered when `TUNETRAIL_SUBSONIC_PARAMS` comes from the environment. See
+[Configuration](/reference/configuration/).

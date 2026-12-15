@@ -19,12 +19,12 @@ You can also use [your own MusicBrainz mirror](https://musicbrainz.org/doc/Music
 
 ## Choose the destination profile
 
-In **Settings → Administration**, select the destination in **Manage profile**,
-choose the import format and upload the history file (up to 512 MiB). Confirm
-that it belongs to the selected person, then import. ListenBrainz uses a ZIP; the
-other formats, TuneTrail included, use JSON. The administration screen accepts up
-to 100 MiB per upload; for a larger file, use the import folder described below.
-Export history from the same selected profile.
+Open **My account → History**. An administrator importing for someone else opens
+that account under **Administration → Accounts and profiles**. Choose the import
+format, upload the file, confirm that it belongs to that person and import.
+ListenBrainz uses a ZIP; the other formats, TuneTrail included, use JSON. The
+screen accepts up to 100 MiB per upload. For a larger file, use the import
+folder described below. Export history from the same tab.
 
 For automatic startup imports, place files under
 `<config-directory>/import/<profile-id>/`, not directly under `import/`.
@@ -33,9 +33,9 @@ The selected directory determines ownership; names inside the file do not change
 it. See [Listening profiles](/guides/profiles). Keep a database backup; a failed
 import can have saved some records, so check before retrying.
 
-## Go upload limits and results
+## Upload limits and results
 
-The HTTP upload limit is 512 MiB including multipart overhead. TuneTrail
+TuneTrail
 archives stream in one listen at a time, up to 512 MiB and 1,048,576 listens,
 with size and depth limits on every listen that keep malformed or hostile files
 out. Spotify, Maloja and LastFM JSON imports also stream one item at a time, up to
@@ -152,11 +152,6 @@ and changes to catalog metadata can still affect pages that have yet to be
 read. Use a SQLite backup for a full point-in-time copy. An archive restores accepted listens in
 one transaction. Pending receipts, relay queues and raw ingest logs are
 part of the database backup.
-
-Upgrading from SQLite schema v13 saves a `.pre-occurrence-archive-*.bak`
-backup next to the database. Upgrading from v14 saves a
-`.pre-archive-export-boundary-*.bak` backup and initializes a 30-day undo
-window for existing track merges. Older binaries require the corresponding backup.
 
 ### Restoring over an existing history
 

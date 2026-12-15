@@ -221,13 +221,9 @@ Public HTTPS addresses are always allowed. HTTP and private, loopback and
 link-local addresses need the two global options below. Cloud metadata and
 other forbidden ranges stay blocked.
 
-**Relay from the Koito environment variables:** on the first start after the
-upgrade, a relay configured in the environment is associated with the profile
-when there is exactly one, owned by an administrator, and eligible HTTP or
-private network exceptions are seeded for it. A DNS lookup failure at startup
-postpones delivery briefly and does not seed an exception. The next attempt
-applies the current network policy. If it reports `private_network_not_allowed`,
-an administrator can enable the option below.
+**Relay environment variables:** `ENABLE_LBZ_RELAY`, `LBZ_RELAY_URL` and
+`LBZ_RELAY_TOKEN` are no longer read, with either prefix. The server warns at
+startup if one is set. Save the destination on the profile's **Relay** tab.
 
 Larger databases need more free disk space and may take longer to upgrade.
 Budget for the live database, WAL, and physical backup to coexist, and plan a

@@ -3,36 +3,30 @@ title: Editing Data
 description: How to edit artist, album, and track information in your TuneTrail instance.
 ---
 
-Legacy REST editing routes under `/apis/web/v1` now return 404 without redirects. Sign in through `/login` or `/admin` and use the administration forms for catalog edits, aliases, images and merges.
+Catalog metadata, images and merges are shared by every profile, so editing them
+requires an administrator session. A player API key cannot edit anything.
+History changes belong to the selected profile.
 
-Catalog metadata, images and merges are shared across profiles. Editing them requires an administrator session; a player API key cannot authorize edits. Profile history operations belong to the selected profile in Administration.
-
-In order to start editing information on your TuneTrail instance, you need to be logged in. See the [Setting up the Scrobber](/guides/scrobbler) guide if you need to log in for the first time.
-
-Once logged in, navigate to the page of the item you want to edit. For this example, we will use the fantastic Korean dream pop group OurR's track [Bloom](https://www.youtube.com/watch?v=USHrBJRmF-o).
-When you are logged in and on an artist, album, or track page, you will see the editing options on the top right.
-
-![A TuneTrail page for the track Bloom by OurR, showing the editing options](../../../assets/ourr_bloom.png)
+Sign in at `/login`, then open the artist, album or track you want to change.
+The media actions on that page are **Add listen**, **Edit item**,
+**Replace image**, **Merge items** and **Delete item**. The **Edit metadata**
+link and **Manage this item** open the same administration tasks.
 
 #### Editing
 
-The first option from the left is the edit menu. The edit menu lets you edit things like aliases, artists, and MusicBrainz IDs.
+**Edit item** manages aliases, artists and the MusicBrainz ID. You can add and
+remove aliases, and mark one as primary to use it as the display name. TuneTrail
+also uses aliases to match incoming plays and to search, which helps with music
+written in a script you don't type.
 
-![a menu showing editing options](../../../assets/edit_menu.png)
+A MusicBrainz ID must be unique among items of the same type (artists, albums or
+tracks).
 
-In the alias manager section, we can add and remove aliases, as well as set an alias as "primary" to use it as the display name of the item. TuneTrail uses aliases for not only the UI, but also for matching artists, albums, and tracks submitted to the scrobbler, and for searching. So if you are like me and listen to a lot of music from countries with non-latin script, adding aliases makes it easy to search for those items.
+#### Editing images
 
-We can also add and remove artist associations, as well as update the MusicBrainz ID of the item. Note that MusicBrainz IDs for items must be unique among other items of the same type (artists, albums, and tracks).
-
-For artists and albums, similar editing options will be shown.
-
-#### Editing Images
-
-The easiest way to replace an image is to simply drag an image file from your computer onto the page of the artist, album, or track you want to change the image for. This only works when you are logged in.
-
-The other way to replace images is using the Replace Image option, which is the second editing option in the list, to provide a URL to the image you want to use.
-
-Note that you can only edit images on an artist or album page, as the image shown for a track is the same as the image of the album it belongs to.
+**Replace image** accepts a file or an image URL. An administrator can also drag
+an image file onto the cover of an artist or album page. A track shows the image
+of its album.
 
 #### Missing images
 
@@ -144,9 +138,9 @@ Deleting items is irreversible.
 
 :::
 
-## Server-rendered management
+## The management page
 
-In the default Go mode, **Manage this item** opens `/<slug>/manage/<kind>/<id>`.
+**Manage this item** opens `/<slug>/manage/<kind>/<id>`.
 The administrator edits shared catalog metadata; the profile is the navigation
 context. Search for an existing artist or merge destination, edit aliases/MBID,
 mark an album as a compilation, or upload artwork. Clearing the MBID input keeps
@@ -165,8 +159,8 @@ seconds are not supported. The history's **Manage** link selects the exact liste
 for confirmation and returns to the filtered history after deletion.
 
 Deletion and merging require a separate global impact review and final POST.
-The review names the source, destination and surviving ID. **In the Go editor the
-current item starts as the source**; use Reverse direction to change that choice
+The review names the source, destination and surviving ID. **The current item
+starts as the source**; use Reverse direction to change that choice
 and always read the review.
 A changed catalog/history requires a fresh review. Artist and album merges keep
 the destination metadata and remove source aliases; they cannot be undone.
@@ -182,7 +176,7 @@ immediately. Another track can still justify the same artist's participation.
 Selecting a participating artist as the album's primary artist creates an
 independent album credit that survives later track edits.
 
-This correction keeps SQLite schema v3. Existing album credits are preserved:
+Existing album credits are preserved:
 older versions did not record whether a credit belonged to the album or came
 from a track. Consequently, an old mistaken association can remain visible after
 editing a track. There is no automatic cleanup of these ambiguous credits.

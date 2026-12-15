@@ -5,22 +5,22 @@ description: Configure per-profile player API keys and optional ListenBrainz for
 
 ## Create a profile and get its key
 
-Open Settings using the sidebar button or `\`, then open **Administration** and
-sign in as the administrator. Use the credentials configured at installation;
-change the initial password if you used the defaults.
+Sign in at `/login`. Use the credentials configured at installation, and change
+the initial password if you used the defaults.
 
-Select a person in **Manage profile**, or create a profile with a display name,
-URL name and optional photo/icon. Each new profile receives an initial API key.
-The **API keys** section lets the administrator copy, label, create and revoke
-keys for that profile. A phone and music server can use different keys belonging
+For your own profile, open **My account → API keys**. An administrator creates
+profiles for other people under **Administration → Accounts and profiles**, with
+a display name, URL name and optional photo or icon. Each new profile receives
+an initial API key. In **API keys** you can copy, label, create and revoke the
+keys of that profile. A phone and music server can use different keys belonging
 to the same person. Revoking a key preserves existing history.
 
 Configure the player with the base URL `{your_tunetrail_address}/apis/listenbrainz/1`
 and that person's TuneTrail API key as its ListenBrainz token. The submission endpoint
 is `/apis/listenbrainz/1/submit-listens`; requests use
 `Authorization: Token YOUR_KEY`. The key determines the destination profile.
-Each request is limited to 1,000 listens and a 16 MiB HTTP body. Split larger
-batches into smaller requests; oversized bodies receive HTTP 413.
+Each request is limited to 1,000 listens and 10,240,000 bytes. Split larger
+batches into smaller requests; an oversized body receives HTTP 400.
 
 Listeners browse public profiles without signing in. The root `/` shows profile
 selection; `/<slug>` opens a particular profile. See [Listening profiles](/guides/profiles)
@@ -56,7 +56,7 @@ see the [configuration reference](/reference/configuration). The former
 `ENABLE_LBZ_RELAY`, `LBZ_RELAY_URL` and `LBZ_RELAY_TOKEN` variables, with either
 prefix, were removed: the server ignores them and warns at startup. Relays already
 saved keep working. After upgrading from a Koito that used them, save the address and
-token on the profile before reconnecting players; listens received before that are
+token on the profile before reconnecting players, because listens received before that are
 not forwarded.
 
 ## Fill in missing MusicBrainz IDs
@@ -79,7 +79,7 @@ IDs blank and retains matched IDs as ListenBrainz declarations with their
 observation time in v2 exports. Stop forwarding for the profile to disable
 this lookup. Custom forwarding servers do not enable this feature.
 
-## NaviBeat statistics (first delivery)
+## NaviBeat statistics
 
 Your existing player key can also read **its own profile's statistics, including
 when the profile is private**. New keys work the same way; there is no separate
@@ -109,12 +109,11 @@ try the base ending in `/apis/listenbrainz/1` or adjust the entered base to obta
 `/apis/listenbrainz/1/validate-token`. Device compatibility remains unconfirmed;
 no new key format is introduced. See the [NaviBeat own-server guide](https://navibeat.app/wiki/use-my-own-server).
 
-This delivery implements only `GET /1/user/{slug}/listen-count`,
-`GET /1/stats/user/{slug}/artists` and `/recordings`, in addition to the existing
-submission and token-validation routes. Playing-now reads are also available.
+NaviBeat's shelf is expected to read `GET /1/user/{slug}/listen-count` and
+`GET /1/stats/user/{slug}/artists` and `/recordings`.
 The mapping of NaviBeat's shelf to these three statistics routes is an assumption
-based on its documentation, pending the device check. Feedback, recommendations, history, releases,
-listening activity and deletion are unavailable (404, with no effect).
+based on its documentation, pending the device check. Recommendations are not
+implemented.
 
 Statistics accept `range` (`all_time` by default), `count` (25 by default) and
 `offset` (0 by default). A count above 1000 is reduced to 1000; a count of zero
@@ -133,8 +132,7 @@ and the ListenBrainz listen count.
 
 The implemented subset is based on the [official server at
 `f332f815`](https://github.com/metabrainz/listenbrainz-server/tree/f332f815fba7779aa5e433ab33ca695ba1e06651).
-Use `/apis/listenbrainz/1` as the prefix. Release rankings, deletion and feedback
-remain unavailable; this is not the complete ListenBrainz API.
+Use `/apis/listenbrainz/1` as the prefix. This is a subset of the ListenBrainz API.
 
 | Method and path | Success | Authentication |
 | --- | --- | --- |
@@ -145,14 +143,19 @@ remain unavailable; this is not the complete ListenBrainz API.
 | `GET /user/{slug}/listen-count` | `200 {"payload":{"count":123}}` | Public anonymously; private with its own key |
 | `GET /stats/user/{slug}/artists` | `200` with `payload.artists`, pagination and snapshot fields | Same as listen-count |
 | `GET /stats/user/{slug}/recordings` | `200` with `payload.recordings`, pagination and snapshot fields | Same as listen-count |
+| `GET /stats/user/{slug}/releases` | `200` with `payload.releases`, pagination and snapshot fields | Same as listen-count |
+| `GET /stats/user/{slug}/listening-activity` | `200` with `payload.listening_activity` | Same as listen-count |
+| `POST /delete-listen` | `200 {"status":"ok"}`; see [Pano Scrobbler](/guides/pano-scrobbler/) | Profile key |
+
+Favorites use the three `feedback` routes described in
+[Recording feedback](/reference/recording-feedback/).
 
 Playing-now reads return at most one listen, with `track_metadata`, `user_name`
-and `playing_now: true`; they omit `listened_at` and MSIDs, matching the upstream
+and `playing_now: true`; they omit `listened_at` and MSIDs, like the upstream
 now-playing serializer. The payload always has `playing_now: true`, including
-when `count: 0` and `listens: []`. The existing ephemeral cache expires playback
-without adding history. Metadata reflects the current catalog title, artist
-names and available duration/recording MBID; original submission metadata such
-as release, track number and client fields is not retained by this cache.
+when `count: 0` and `listens: []`. The temporary cache expires playback without
+adding history. `track_metadata` repeats what the player submitted, and
+TuneTrail completes only the missing fields from its catalog.
 Dashboards can poll every 10 seconds within the shared request budget.
 Private profiles use their own key in `Authorization: Token YOUR_KEY`.
 
@@ -168,7 +171,8 @@ independently of the page; both are zero when that history is empty.
 
 Each item has `listened_at`, `inserted_at`, `user_name`, `recording_msid` and
 `track_metadata`. Metadata projects the current catalog: artist and track names,
-release name and available recording/artist/release/track MBIDs, duration in
+release name and available recording/artist/release/track MBIDs (also in
+`mbid_mapping`), duration in
 milliseconds, track and disc numbers. Unknown optional fields are omitted.
 Duration comes from the accepted listen's reported `duration` or `duration_ms`
 when available, including listens without an album; otherwise it falls back to
@@ -178,7 +182,7 @@ whole seconds when known, omitting it when unknown.
 TuneTrail does not retain the full original submission metadata or the history
 insertion timestamp (`inserted_at` is zero, the upstream unknown value). It does
 not reconstruct unknown metadata, original credits or numeric formatting such as
-track number `01`, and returns only the known `recording_mbid` in `mbid_mapping`.
+track number `01`.
 The upstream MusicBrainz mapping cache and its enriched credits/artwork are unavailable. Legacy
 undated events remain in web history but are excluded from this dated API.
 The [derived recording MSID](/reference/recording-msid/) uses the same
@@ -247,13 +251,13 @@ return 401; denied/missing read targets return 404; temporary history/statistics
 storage failures and playing-now lookup failures return 503. Unexpected server failures return 500. HTTP 204
 has no JSON envelope.
 
-All seven routes use `Cache-Control: private, no-store`; profile reads also vary
+ListenBrainz routes use `Cache-Control: private, no-store`; profile reads also vary
 by Authorization. This protects private and token-bearing responses. CORS allows
 `*`, Authorization and Content-Type, with a 21600-second preflight lifetime.
 `OPTIONS` succeeds without a token or rate-limit charge.
 
 The default request budget is **30 per IP per fixed 10-second window**, shared
-by the seven routes. Responses include `X-RateLimit-Limit`, `Remaining`, `Reset`
+by the ListenBrainz routes. Responses include `X-RateLimit-Limit`, `Remaining`, `Reset`
 (Unix seconds) and `Reset-In` (seconds), with CORS exposure headers. Exceeding
 the budget returns **429** in the same JSON error envelope. Follow `Reset-In`
 before retrying. As with the official server's defaults, ordinary keys do not
@@ -285,15 +289,13 @@ the same submission in the public ListenBrainz/MessyBrainz registry.
 
 Two existing client extensions remain: explicit playback-start timestamps in
 playing_now (ISSUE-189), and empty artist-MBID slots preserving Navidrome's
-positional credits. No history, feedback or deletion route is
-added by this delivery.
+positional credits.
 
 ### Client compatibility
 
 Pano sends its key on listen-count and chart requests, so its own private profile
-continues to work. Requests for other public profiles now work with that key;
-other private profiles remain hidden. Its releases/activity features still need
-routes outside this subset. Server-side request replay does not establish
+continues to work. Requests for other public profiles also work with that key;
+other private profiles remain hidden. Server-side request replay does not establish
 compatibility on an actual phone.
 
 multi-scrobbler uses the `listenbrainz` client with URL
@@ -305,5 +307,5 @@ without redirects. Dashboard reads moved to `/apis/tunetrail/v1/stats` and
 `/apis/tunetrail/v1/listens`. Browser history pages and Koito file imports remain
 available. Navidrome and the
 Jellyfin ListenBrainz plugin submit plays and validate keys; the inspected
-versions do not request these count/ranking routes. None of these clients
+versions do not request the count or ranking routes. None of these clients
 requires making a private profile public.

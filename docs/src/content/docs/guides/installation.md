@@ -59,8 +59,8 @@ values. To use other values, set `TUNETRAIL_DEFAULT_USERNAME` and
 [Configuration](/reference/configuration)).
 
 :::caution
-Change the default password in **Account → Password** after the first sign-in.
-Until you do, the Account page shows a warning.
+Change the default password in **My account → Account → Password** after the first sign-in.
+Until you do, the Account tab shows a warning.
 :::
 
 ## Listening profiles and upgrades

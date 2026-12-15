@@ -7,7 +7,7 @@ TuneTrail supports environment variables and an optional `conf.toml` for the set
 
 ## Variable names
 
-Since version 0.10 the variables use the `TUNETRAIL_` prefix, and each one also
+The variables use the `TUNETRAIL_` prefix, and each one also
 accepts a `_FILE` form whose file content is used as the value (for secrets).
 The earlier `KOITO_` names keep working until version 2.0, to ease upgrades:
 
@@ -197,8 +197,8 @@ prevent startup. Restart after editing them. A missing Portuguese message falls
 back to English. Adding another supported language currently also requires a
 code change; copying an extra JSON file alone will not enable it.
 
-Choose a language under **Settings → Appearance**; the choice is stored in a
-browser cookie. Without JavaScript, open the **Settings** disclosure on the page. “Use browser language” follows `Accept-Language`. The public and administrative interfaces, displayed dates, numbers and relative times support English and Brazilian Portuguese. The preference does not change profiles or time zones.
+Choose a language under **More → Theme and language**; the choice is stored in a
+browser cookie. “Use browser language” follows `Accept-Language`. The public and administrative interfaces, displayed dates, numbers and relative times support English and Brazilian Portuguese. The preference does not change profiles or time zones.
 
 ##### TUNETRAIL_WEB_DIR
 
@@ -210,16 +210,9 @@ browser cookie. Without JavaScript, open the **Settings** disclosure on the page
 
 ##### KOITO_WEB_UI
 
-- Default: `go`
-- Values: `go`; other values prevent startup.
-- Description: The Go interface provides server-rendered profile selection, home,
-  rankings, listening history, search, artist/album/track details and rewind.
-  Administration, profile management, import/export, media editing and reviewed
-  deletion/merging also use Go forms. Use “Manage this item” to sign in and edit;
-  history rows include a management link that works without JavaScript. Go mode
-  returns 404 for unsupported routes. The former `react` value is no longer
-  supported and must be removed from existing configurations. SQLite schema v3
-  and its existing data remain unchanged.
+The former `react` interface is gone. The only accepted value is `go`, which is
+also the default. Remove the variable from existing configurations: any other
+value prevents startup.
 
 The suffix `_FILE` is also supported for every environment variable. For example, `TUNETRAIL_SUBSONIC_PARAMS_FILE=/etc/tunetrail/subsonic-params` loads the value of `TUNETRAIL_SUBSONIC_PARAMS` from that file.
 
@@ -397,7 +390,7 @@ streaks use local calendar days. Weekly activity begins on Monday.
 - Description: A comma separated list of origins to allow CORS requests from. The special value `*` allows CORS requests from all origins.
 
 :::danger
-Environment variables below this notice are deprecated, and will not work with current versions of Koito.
+Environment variables below this notice are deprecated, and will not work with current versions of TuneTrail.
 :::
 
 ##### KOITO_SQLITE_ENABLED

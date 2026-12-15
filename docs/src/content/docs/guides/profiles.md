@@ -20,16 +20,16 @@ URL, avatar and protection indicator.
 Every signed-in user manages their own account and profile in one place,
 **My account** (`/account`), with the tabs **Account** (username, name, listen
 protection, password, avatar and session), **API keys**, **History** (import
-and export), **Relay** and **Rules**. The address never carries an ID: the
+and export), **Relay**, **ListenBrainz reconciliation** and **Home page**. The address never carries an ID: the
 target is always the signed-in user's own profile. The old addresses of your
 own profile, `/admin?profile=<id>` and `/account/profile`, redirect to `/account`.
 
-The **username** is also the profile address: `evertonberger` signs in and
-opens `/evertonberger`, and changing one changes the other. It takes 1 to 64
+The **username** is also the profile address: `maria` signs in and
+opens `/maria`, and changing one changes the other. It takes 1 to 64
 lowercase letters without accents, numbers and single hyphens, and cannot be a
 reserved word such as `admin`, `login` or `account`. A refused value is shown
-with the rule and, when possible, a converted suggestion (`Everton Berger`
-becomes `everton-berger`). The **name** is how TuneTrail shows the person and
+with the rule and, when possible, a converted suggestion (`Maria Silva`
+becomes `maria-silva`). The **name** is how TuneTrail shows the person and
 accepts any text. An older account whose sign-in name differs from its address
 keeps both until its first save, and the form says so beforehand.
 
@@ -115,10 +115,10 @@ History, playing-now, rankings and activity use the [ListenBrainz equivalents](/
 Management requires a signed-in owner or administrator, depending on the
 action. The legacy JSON login, logout, account, profile management, API-key, avatar, import and listen editing routes now return 404. Sign in at `/login` or `/admin` and use the protected administration forms instead. Export and the three administrative relay operations remain available.
 
-In the Go interface, profile selection and personal search also work without
-JavaScript. Appearance settings require JavaScript.
+Profile selection and personal search also work without JavaScript. Changing
+the theme requires JavaScript.
 
-## Go administration forms
+## Administration forms
 
 Forms work without JavaScript. Copy buttons and image drag-and-drop are optional
 enhancements; a file input and manual key selection remain available. A submitted

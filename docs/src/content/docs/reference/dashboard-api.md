@@ -60,6 +60,7 @@ All examples and numbers are fictional.
 | --- | --- | --- |
 | 1 | `GET /validate-token` | `{code:200,message:"Token valid.",valid:true,user_name:"casa"}`; header or upstream query fallback |
 | 1 | `GET /search/users` | `{users:[{user_name:slug}]}`; case-insensitive slug substring, at most 10 users in stable slug order, no authentication; `%` and `_` are literal; private profiles appear by name only, their data keeps the key gate |
+| 1 | `POST /delete-listen` | `{status:"ok"}`; removes the key's profile listens matching `recording_msid` and `listened_at` |
 | 1 | `POST /submit-listens` | `{status:"ok"}`; durable admission with asynchronous resolution and local metadata allowlist; playing-now may include a derived MSID |
 | 1 | `GET /user/{u}/listen-count` | `{payload:{count:123}}`; only dated history, private-profile key gate |
 | 1 | `GET /stats/user/{u}/artists` | `payload.artists[]` with `artist_name, artist_mbid, listen_count`, count/offset/total and snapshot bounds; 204 without dated data |
