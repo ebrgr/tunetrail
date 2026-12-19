@@ -64,6 +64,7 @@ export default defineConfig({
             { label: "Recording MSID", slug: "reference/recording-msid" },
             { label: "Recording feedback", slug: "reference/recording-feedback" },
             { label: "Dashboard reading API", slug: "reference/dashboard-api" },
+            { label: "ListenBrainz API coverage", slug: "reference/listenbrainz-coverage" },
           ],
         },
       ],
