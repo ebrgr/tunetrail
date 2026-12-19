@@ -1,5 +1,5 @@
 ---
-title: Editing Data
+title: Editing data
 description: How to edit artist, album, and track information in your TuneTrail instance.
 ---
 
@@ -44,7 +44,7 @@ same image, so upload the right one when a cover stays wrong. An image whose fil
 no longer downloads does not appear in the list; search it from the item's
 artwork task.
 
-#### Merging Items
+#### Merging items
 
 Open **Merge** on a track and choose the occurrence you want to reconcile.
 Search also finds tracks without an album, labeled **Unknown release**
@@ -129,7 +129,7 @@ no manual separation; for a track without an album, use the recording ID tools
 above (**Review separating this track**), which change the track's recording but
 do not move individual listens.
 
-#### Deleting Items
+#### Deleting items
 
 Use **Delete** and review the affected items and listens before confirming. Deleting a track occurrence removes its listens and keeps the other occurrences of the same recording. For a single listen, open the history in the relevant profile and select the event you want to remove.
 
@@ -160,8 +160,8 @@ seconds are not supported. The history's **Manage** link selects the exact liste
 for confirmation and returns to the filtered history after deletion.
 
 Deletion and merging require a separate global impact review and final POST.
-The review names the source, destination and surviving ID. **The current item
-starts as the source**; use Reverse direction to change that choice
+The review names the source, destination and surviving ID. The current item
+starts as the source; use Reverse direction to change that choice
 and always read the review.
 A changed catalog/history requires a fresh review. Artist and album merges keep
 the destination metadata and remove source aliases; they cannot be undone.
@@ -189,7 +189,7 @@ including their other tracks and album credits, before deciding that an old
 association is wrong. Do not delete the artist, album or track to remove a credit.
 
 For an administrator familiar with SQLite, the following is an offline,
-**single-association** repair. Stop every application instance, back up the
+single-association repair. Stop every application instance, back up the
 complete data directory (including SQLite sidecars), and first rehearse on a
 copy. Open the database with `sqlite3 tunetrail.db`, enable foreign keys and
 replace the example IDs with the pair you reviewed. This is not a bulk cleanup.

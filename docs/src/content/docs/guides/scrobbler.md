@@ -1,5 +1,5 @@
 ---
-title: Setting up the Scrobbler
+title: Setting up the scrobbler
 description: Configure per-profile player API keys and optional ListenBrainz forwarding.
 ---
 
@@ -81,8 +81,7 @@ this lookup. Custom forwarding servers do not enable this feature.
 
 ## NaviBeat statistics
 
-Your existing player key can also read **its own profile's statistics, including
-when the profile is private**. New keys work the same way; there is no separate
+Your existing player key can also read its own profile's statistics, including when the profile is private. New keys work the same way; there is no separate
 read permission or token format. Keep every key safe like a password. Revoke a
 lost device's key in **API keys**; that immediately stops both reading and sending.
 Other profiles' private statistics remain inaccessible to that key.
@@ -201,7 +200,7 @@ Send it with `Authorization: Token YOUR_PROFILE_KEY` and
 from 2002-10-01 onward, below the server time plus one hour. A request accepts
 at most 1000 listens and 10,240,000 raw bytes, including whitespace; the raw
 size must also fit 10,240 bytes multiplied by its listen count. Exceeding these
-limits returns **400**. All items are validated before admitting the batch.
+limits returns 400. All items are validated before admitting the batch.
 Unknown metadata still follows TuneTrail's existing ingestion allowlist;
 acknowledgement means durable admission, followed by asynchronous resolution.
 
@@ -218,9 +217,7 @@ The total field is `total_recording_count` instead of `total_artist_count`.
 Rankings group by names and available identities rather than occurrence IDs.
 TuneTrail calculates a consistent SQLite snapshot on demand and reports
 `source: "sqlite"`, never `clickhouse`. `last_updated` is the completed
-calculation time. No dated data for the selected range returns **204 with an
-empty body**; an offset beyond an existing ranking returns **200 with an empty
-array and its total**. TuneTrail does not maintain the upstream's delayed,
+calculation time. No dated data for the selected range returns 204 with an empty body; an offset beyond an existing ranking returns 200 with an empty array and its total. TuneTrail does not maintain the upstream's delayed,
 persisted statistics jobs or remote MusicBrainz artist/cover-art caches.
 
 ### Authentication, errors and transport
@@ -228,12 +225,12 @@ persisted statistics jobs or remote MusicBrainz artist/cover-art caches.
 Public profile reads ignore Authorization, including another profile's key or
 an invalid key, as the upstream public API does. Private profiles still require
 a valid key belonging to the requested profile; another key, no key or a browser
-session alone returns **404**, matching an unknown profile. This privacy rule is
+session alone returns 404, matching an unknown profile. This privacy rule is
 a deliberate TuneTrail deviation (decision-026). The key never grants access to
 another private profile.
 
-Token validation returns **200** with `valid: false` for an unknown or revoked
-key. A missing/empty token returns **400**. A header starting with `Token `,
+Token validation returns 200 with `valid: false` for an unknown or revoked
+key. A missing/empty token returns 400. A header starting with `Token `,
 case-insensitively, takes precedence; otherwise `?token=` supplies the legacy
 fallback. TuneTrail's request loggers omit query strings and Authorization.
 Prefer the header: an external reverse proxy or browser history can still retain
@@ -256,10 +253,10 @@ by Authorization. This protects private and token-bearing responses. CORS allows
 `*`, Authorization and Content-Type, with a 21600-second preflight lifetime.
 `OPTIONS` succeeds without a token or rate-limit charge.
 
-The default request budget is **30 per IP per fixed 10-second window**, shared
+The default request budget is 30 per IP per fixed 10-second window, shared
 by the ListenBrainz routes. Responses include `X-RateLimit-Limit`, `Remaining`, `Reset`
 (Unix seconds) and `Reset-In` (seconds), with CORS exposure headers. Exceeding
-the budget returns **429** in the same JSON error envelope. Follow `Reset-In`
+the budget returns 429 in the same JSON error envelope. Follow `Reset-In`
 before retrying. As with the official server's defaults, ordinary keys do not
 change the IP budget. TuneTrail has no upstream token whitelist or Redis counter
 service: counters are local to the server process and reset on restart. Separate
@@ -273,7 +270,7 @@ For `playing_now`, any nonempty `return_msid` value returns
 presence behavior, including `return_msid=false`. Without the parameter, the
 response is only `{"status":"ok"}`. Historical submissions do not return an MSID.
 
-The user-approved TuneTrail deviation is a **calculated UUID v5**, rather than
+The user-approved TuneTrail deviation is a calculated UUID v5, rather than
 an upstream-assigned random UUID stored in a submissions table. It requires no
 schema change and writes neither history nor ingestion receipts for playing_now.
 It is stable across requests, processes, restarts and backups/restores.

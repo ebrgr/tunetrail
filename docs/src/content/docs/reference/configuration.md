@@ -44,12 +44,12 @@ All settings below have corresponding environment variables named `TUNETRAIL_ENR
 | --- | --- | --- |
 | `enabled` | `true` | Global enrichment switch |
 | `history_enabled` | `true` | Automatically enrich existing history; turn off to pause the batch without stopping new listens |
-| `navidrome_per_minute`, `musicbrainz_per_minute`, `listenbrainz_per_minute` | `60` | Paced request ceiling per provider, 1–6000 per minute, within the service rate |
+| `navidrome_per_minute`, `musicbrainz_per_minute`, `listenbrainz_per_minute` | `60` | Paced request ceiling per provider, 1 to 6000 per minute, within the service rate |
 | `navidrome_enabled`, `musicbrainz_enabled`, `listenbrainz_enabled` | `true` | Per-source switch |
 | `navidrome_priority`, `musicbrainz_priority`, `listenbrainz_priority` | `100`, `150`, `200` | Order in both chains; lower comes first |
-| `navidrome_rate`, `listenbrainz_rate` | `1` | Maximum enrichment requests per second, 1–100 |
-| `musicbrainz_rate` | `0` | Extra enrichment limit per second, 1–100; `0` uses only the shared `musicbrainz.rate_limit` |
-| `navidrome_timeout`, `musicbrainz_timeout`, `listenbrainz_timeout` | `5`, `20`, `5` | Request timeout in seconds, 1–60 |
+| `navidrome_rate`, `listenbrainz_rate` | `1` | Maximum enrichment requests per second, 1 to 100 |
+| `musicbrainz_rate` | `0` | Extra enrichment limit per second, 1 to 100; `0` uses only the shared `musicbrainz.rate_limit` |
+| `navidrome_timeout`, `musicbrainz_timeout`, `listenbrainz_timeout` | `5`, `20`, `5` | Request timeout in seconds, 1 to 60 |
 
 Switches and order apply when saved. Rate limits and timeouts apply after restart. MusicBrainz enrichment always shares `musicbrainz.rate_limit` with the resolver. A positive `enrichment.musicbrainz_rate` adds a separate ceiling; it can never raise the shared limit. Connection tests use server-configured endpoints, and never accept an endpoint from the submitted request.
 
@@ -68,7 +68,7 @@ ListenBrainz is used for identifiers only. Tags are kept apart from genres, and 
 
 Available genres, tags and dates appear on track, album and artist pages with their source, separately for each profile. MusicBrainz genres and tags include attribution to MusicBrainz and its CC BY-NC-SA 3.0 license. Profile export files do not carry these values: only a database backup preserves them.
 
-The profile home shows listening hours in the request time zone, even when enrichment is disabled. When enrichment is enabled on the running server, it also shows genre, decade and country charts before the recent listening history. Rankings includes separate tabs for those categories, using the same period and time zone. Each category reports coverage as “based on X of Y listens”. A listen can count toward multiple distinct genres or countries, so category totals can exceed the number of listens. Decades use the first available date in this order: first recording date, recording year, first release date, release date; partial dates are supported.
+The profile home shows listening hours in the request time zone, even when enrichment is disabled. When enrichment is enabled on the running server, it also shows genre, decade and country charts before the recent listening history. Rankings includes separate tabs for those categories, using the same period and time zone. Each category reports coverage as "based on X of Y listens". A listen can count toward multiple distinct genres or countries, so category totals can exceed the number of listens. Decades use the first available date in this order: first recording date, recording year, first release date, release date; partial dates are supported.
 
 The home hides decades with no listens, while the decade ranking keeps the standard decade bins. Under each populated decade, the most-played album in that period is shown with its existing 64 px cover, album link and artist. Ties use the most recent listen within that decade and period. Standalone recordings without an album still count toward the decade, without an invented album entry.
 
@@ -120,7 +120,7 @@ allow_private_network = false
 force_tz = ""
 ```
 
-The `[relay]` section holds the two instance-wide network policies. `allow_http` permits relay delivery and token validation over HTTP, and `allow_private_network` lets any profile owner reach LAN services through GET `/validate-token` and POST `/submit-listens`. Both default to `false`, apply to every profile including non-root owners, and take effect only after a restart; private networks include loopback and link-local addresses, and cloud metadata addresses stay blocked. These two settings exist **only** in `conf.toml`: there are no environment variables for them — `RELAY_ALLOW_HTTP` and `RELAY_ALLOW_PRIVATE_NETWORK`, the names shown on the settings page, are internal identifiers, not variable names. See [active ingestion](/guides/active-ingestion/) for the permission order and the exact rules.
+The `[relay]` section holds the two instance-wide network policies. `allow_http` permits relay delivery and token validation over HTTP, and `allow_private_network` lets any profile owner reach LAN services through GET `/validate-token` and POST `/submit-listens`. Both default to `false`, apply to every profile including non-root owners, and take effect only after a restart; private networks include loopback and link-local addresses, and cloud metadata addresses stay blocked. These two settings exist only in `conf.toml`: there are no environment variables for them — `RELAY_ALLOW_HTTP` and `RELAY_ALLOW_PRIVATE_NETWORK`, the names shown on the settings page, are internal identifiers, not variable names. See [active ingestion](/guides/active-ingestion/) for the permission order and the exact rules.
 
 A nonempty direct environment variable takes priority over its `_FILE` value,
 then the TOML value, then the built-in default. An explicitly selected empty
@@ -168,7 +168,7 @@ existing data. Global changes take effect after a service or container restart.
 Variables supplied by the host, Compose or VS Code keep their precedence after
 restart. `tunetrail reset-password <username>` requires exactly one existing username and uses the same data directory and configuration, so an
 invalid configuration must be corrected before running that command too. It resets
-only that account’s password and sessions, preserves its role and activation state,
+only that account's password and sessions, preserves its role and activation state,
 and prints the new password once to command output, never to the logger. Missing,
 unknown or extra arguments fail without changing accounts. Pending accounts must
 use activation instead: the command refuses them without changes.
@@ -198,7 +198,7 @@ back to English. Adding another supported language currently also requires a
 code change; copying an extra JSON file alone will not enable it.
 
 Choose a language under **More → Theme and language**; the choice is stored in a
-browser cookie. “Use browser language” follows `Accept-Language`. The public and administrative interfaces, displayed dates, numbers and relative times support English and Brazilian Portuguese. The preference does not change profiles or time zones.
+browser cookie. "Use browser language" follows `Accept-Language`. The public and administrative interfaces, displayed dates, numbers and relative times support English and Brazilian Portuguese. The preference does not change profiles or time zones.
 
 ##### TUNETRAIL_WEB_DIR
 
@@ -217,7 +217,7 @@ value prevents startup.
 The suffix `_FILE` is also supported for every environment variable. For example, `TUNETRAIL_SUBSONIC_PARAMS_FILE=/etc/tunetrail/subsonic-params` loads the value of `TUNETRAIL_SUBSONIC_PARAMS` from that file.
 
 :::caution
-If the environment variable is defined without **and** with the suffix at the same time, the content of the environment variable without the `_FILE` suffix will have the higher priority.
+If the environment variable is defined without and with the suffix at the same time, the content of the environment variable without the `_FILE` suffix will have the higher priority.
 :::
 
 ##### TUNETRAIL_DEFAULT_USERNAME
@@ -247,7 +247,7 @@ If the environment variable is defined without **and** with the suffix at the sa
 This setting had no effect since the multiuser release and is no longer read
 at all. Defining any of `TUNETRAIL_LOGIN_GATE`, `KOITO_LOGIN_GATE`,
 `TUNETRAIL_LOGIN_GATE_FILE` or `KOITO_LOGIN_GATE_FILE` produces only a warning
-at startup and changes nothing. Remove the variable and use the profile’s
+at startup and changes nothing. Remove the variable and use the profile's
 **Require login to view listens** option to protect its listening history. See [Multiuser operations](/guides/multiuser-operations).
 
 ##### TUNETRAIL_BIND_ADDR
@@ -290,7 +290,7 @@ Administrators can read recent log lines at **Administration → Logs** (`/admin
 ##### TUNETRAIL_MUSICBRAINZ_RATE_LIMIT
 
 - Default: `1`
-- Description: The number of requests to send to the MusicBrainz server per second. Unless you are using your own MusicBrainz mirror, **do not touch this value**.
+- Description: The number of requests to send to the MusicBrainz server per second. Unless you are using your own MusicBrainz mirror, do not touch this value.
 
 ##### TUNETRAIL_CONFIG_DIR
 

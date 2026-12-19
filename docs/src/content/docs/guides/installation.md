@@ -70,7 +70,7 @@ You can find a full list of configuration options in the [configuration referenc
 
 If you don't want to use docker, you can also build the application from source.
 
-**Note that no support is provided when running TuneTrail built from source.**
+No support is provided for TuneTrail built from source.
 
 Install Go at the version declared in `go.mod` and `make`. The Go application
 builds with `CGO_ENABLED=0` and does not require libvips or a C compiler. Node.js

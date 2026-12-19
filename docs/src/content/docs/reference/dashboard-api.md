@@ -8,37 +8,37 @@ description: Stable ListenBrainz reads and the TuneTrail statistics extension fo
 Use the profile's URL name (for example, fictional `casa`) as `{u}`.
 Include any deployment subpath before `/apis`.
 
-1. **Stable ListenBrainz subset:** `/apis/listenbrainz/1`. This layer follows
+1. Stable ListenBrainz subset: `/apis/listenbrainz/1`. This layer follows
    upstream, with the deliberate differences below. It is not the complete API.
-2. **Stable TuneTrail extension:** `GET /apis/tunetrail/v1/stats` **by profile key**.
+2. Stable TuneTrail extension: `GET /apis/tunetrail/v1/stats` by profile key.
    Together with `GET /apis/tunetrail/v1/listens`, this preserves the existing
    key-based statistics and history formats.
-3. **Unstable internal API:** the remaining routes under `/apis/tunetrail/v1`,
+3. Unstable internal API: the remaining routes under `/apis/tunetrail/v1`,
    including `/profiles/{slug}/stats` and the three administrative relay operations. Sharing the
    namespace does not give these routes the stable layer 2 contract.
 
-All former `/apis/web/v1` addresses return **404 without redirects**, for every
+All former `/apis/web/v1` addresses return 404 without redirects, for every
 method, including preflight. Update manually configured healthchecks and monitors
 to `/apis/tunetrail/v1/health`. Browser URLs are unchanged.
 
 ## Keys and privacy
 
-Create and label **one profile API key per consumer**, for example “Homepage”
-and “Glance”, in **My account → API keys** (or select the profile in Administration).
+Create and label one profile API key per consumer, for example "Homepage"
+and "Glance", in **My account → API keys** (or select the profile in Administration).
 Revoke a consumer's key individually without deleting history or disconnecting
 other consumers. Use HTTPS and keep dashboard configuration private.
 
-Send `Authorization: Token YOUR_PROFILE_KEY`. There is **no read-only key**:
+Send `Authorization: Token YOUR_PROFILE_KEY`. There is no read-only key:
 this same key can submit listens. A dashboard key has the profile's existing
 player permissions; no extra credential or read scope is needed.
 
 ListenBrainz reads of public profiles work without a key and ignore credentials.
-Private profiles require their **own** key in that header; another profile's key,
+Private profiles require their own key in that header; another profile's key,
 a session cookie or `?token=` does not grant access. Denied and missing profiles
 both return 404. Only `validate-token` also accepts the upstream `?token=`
 fallback; prefer the header because external proxies may log URLs.
 
-The TuneTrail extension resolves its profile **from the key**, even with multiple
+The TuneTrail extension resolves its profile from the key, even with multiple
 profiles or a private profile. An explicit invalid/revoked key returns 401 and
 never falls back to a cookie or public profile. Its existing header parsing
 accepts case-insensitive `Token` and whitespace separators, but exactly one
@@ -131,15 +131,15 @@ ListenBrainz routes share a default budget of 30 requests per client IP per
 and `X-RateLimit-Reset-In` (seconds). Counters are per server process, reset on
 restart, and are disabled by the existing `DISABLE_RATE_LIMIT` option.
 
-**Compatibility deviation:** `/stats` keeps unlimited reads. Its same four
+Compatibility deviation: `/stats` keeps unlimited reads. Its same four
 headers describe a separate, advisory 30-per-10-second budget; remaining reaches
 zero but no 429 is introduced, and it does not consume ListenBrainz's budget.
 The advisory headers remain available when enforcement is disabled.
 OPTIONS does not consume either budget. Existing error statuses are retained,
 including 500 on statistics failure rather than LB read failures' 503.
 
-Refresh `/stats` every **60 seconds or more**. Playing-now can refresh every
-**10 seconds**. Account for all consumers sharing the same IP and back off on
+Refresh `/stats` every 60 seconds or more. Playing-now can refresh every
+10 seconds. Account for all consumers sharing the same IP and back off on
 429 using the reset headers.
 
 ## Homepage customapi
@@ -172,9 +172,9 @@ To show the dated total, use
 `https://music.example/apis/listenbrainz/1/user/casa/listen-count` and map
 `payload.count` instead. Keep the header for a private profile.
 
-## Glance custom-api — syntax NOT TESTED
+## Glance custom-api (syntax not tested)
 
-This is an illustrative configuration; **Glance syntax is NOT TESTED**.
+This is an illustrative configuration; Glance syntax is not tested.
 Verify it against your installed version before relying on it. The example
 uses a 1-minute cache and a separate labeled profile key.
 
@@ -197,16 +197,16 @@ A playing-now widget can request
 ## Change policy
 
 Layer 1 follows the upstream ListenBrainz contract, with intentional differences
-listed here. Layer 2 accepts **only additive fields**: clients must ignore
+listed here. Layer 2 accepts only additive fields: clients must ignore
 unknown fields; existing fields and their meaning remain compatible.
 Layer 3 has no stability guarantee.
 
-Removals are announced only through CHANGELOG, across **two versions**:
+Removals are announced only through CHANGELOG, across two versions:
 a `Deprecated` notice in one version, then `Removed` in a later version.
 There is no extra dashboard action or acknowledgement flow.
 
 Exception (decisions 028/029, option A): one release moves the two key-based reads
-and all remaining web routes to `/apis/tunetrail/v1` and removes the old addresses with a **Breaking** notice,
+and all remaining web routes to `/apis/tunetrail/v1` and removes the old addresses with a Breaking notice,
 without a prior Deprecated release. `GET` and `OPTIONS /apis/web/v1/stats` and
 slugless `GET /apis/web/v1/listens` return 404 without redirects. Stop
 multi-scrobbler before updating, then switch to its `listenbrainz` client.
@@ -215,8 +215,7 @@ The browser pages `/listens` and `/{profile}/listens` are unchanged.
 
 ## Legacy route equivalents
 
-The legacy reads with ListenBrainz equivalents below now return **404 without
-redirects** (ISSUE-333), and the removals below also apply under `/apis/tunetrail/v1` (ISSUE-351).
+The legacy reads with ListenBrainz equivalents below now return 404 without redirects (ISSUE-333), and the removals below also apply under `/apis/tunetrail/v1` (ISSUE-351).
 A ListenBrainz equivalent changes the parameters and response shape; update
 clients accordingly. ListenBrainz paths below
 are relative to `/apis/listenbrainz/1`.
@@ -238,7 +237,7 @@ are relative to `/apis/listenbrainz/1`.
 | `/profiles/{u}/{artist,album,track}/{id}`, child artists/aliases reads | Removed; use browser entity pages and their administration edit forms |
 
 Scoped and slugless summary, search, first-activity and catalog reads (including
-interest, aliases and album/track artists) return **404 without redirects**.
+interest, aliases and album/track artists) return 404 without redirects.
 For local numeric IDs, the retained key-based `/apis/tunetrail/v1/listens`
 response includes catalog metadata. ListenBrainz rankings identify music through
 names and MBIDs; they do not expose local catalog IDs.
@@ -277,7 +276,7 @@ All nine ranking ranges are accepted: `all_time`, `week`, `this_week`,
 Releases use count (25 default, 1000 maximum) and non-negative offset.
 
 Activity follows upstream's distinct comparison windows: week/month/year and
-quarter/half_yearly compare the two previous periods; “this” ranges start in
+quarter/half_yearly compare the two previous periods; "this" ranges start in
 the previous period and end at today's UTC midnight. Week/month/quarter buckets
 are days, year/half_yearly buckets are months, and all_time buckets are years
 with dated listens. Labels use English calendar names. Bucket to_ts is inclusive;

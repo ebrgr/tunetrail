@@ -221,7 +221,7 @@ Public HTTPS addresses are always allowed. HTTP and private, loopback and
 link-local addresses need the two global options below. Cloud metadata and
 other forbidden ranges stay blocked.
 
-**Relay environment variables:** `ENABLE_LBZ_RELAY`, `LBZ_RELAY_URL` and
+Relay environment variables: `ENABLE_LBZ_RELAY`, `LBZ_RELAY_URL` and
 `LBZ_RELAY_TOKEN` are no longer read, with either prefix. The server warns at
 startup if one is set. Save the destination on the profile's **Relay** tab.
 
@@ -239,7 +239,7 @@ allow_http = false
 allow_private_network = false
 ```
 
-Both flags apply to **every profile, including non-root owners**. With
+Both flags apply to every profile, including non-root owners. With
 `allow_private_network` enabled, any profile owner can reach LAN services
 via GET `{base}/validate-token` and POST `{base}/submit-listens`, including
 loopback and link-local addresses. Permanently forbidden ranges remain blocked.
@@ -368,7 +368,7 @@ data also removes these entries.
 Use listen deletion for receipts linked to a listen. Listens already sent to
 a relay remain at the destination.
 
-## Origins in the Health Inbox
+## Origins in the Health inbox
 
 **Health → Inbox** groups receipts by API key (or file import) and client.
 The **Client / player** filter matches the exact group label, including case,
@@ -415,22 +415,22 @@ remain unchanged.
 ## Discoveries in Rewind
 
 Monthly and yearly Rewind show the number and percentage of artists, known
-releases and recordings first heard in that profile’s history. Each category
+releases and recordings first heard in that profile's history. Each category
 also links to its most played discovery, even when it falls outside the overall
 top five. Equal play counts are resolved by identity ID for a stable result.
 
 These percentages use distinct items heard during the selected period, rather
 than the number of plays. Unknown releases do not count as albums; artists and
 recordings remain visible when album metadata is absent. A category with no
-items shows “No data”; a category with no discoveries shows 0% without a leader.
+items shows "No data"; a category with no discoveries shows 0% without a leader.
 
 A listen before January 1, 1971 UTC has no reliable date. Any such listen of an
-item anywhere in this profile’s history prevents assigning its discovery to a
-month or year. Dated plays still count in that period. The profile’s selected
+item anywhere in this profile's history prevents assigning its discovery to a
+month or year. Dated plays still count in that period. The profile's selected
 timezone defines its calendar boundaries; the UTC cutoff also applies, and an
-ongoing period ends at the captured current time. Another profile’s history has
+ongoing period ends at the captured current time. Another profile's history has
 no effect. Retroactive imports, deletions and identity merges may change these
-results. This differs from “New” in rankings, which compares the previous period.
+results. This differs from "New" in rankings, which compares the previous period.
 
 ## Administration API removal
 

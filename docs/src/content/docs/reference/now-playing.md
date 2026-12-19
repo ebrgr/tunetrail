@@ -9,7 +9,7 @@ Public profiles need no key; protected profiles require
 this ListenBrainz read.
 
 Both legacy routes, `/apis/web/v1/profiles/{slug}/now-playing` and
-`/apis/web/v1/now-playing`, return **404 without redirects**.
+`/apis/web/v1/now-playing`, return 404 without redirects.
 
 HTTP 200 uses the ListenBrainz envelope:
 
@@ -49,13 +49,13 @@ outbound requests, so it needs no port forwarding.
 | `GET /apis/tunetrail/v1/display/events?user={slug}` | [Event stream](#event-stream) of the same state |
 | `GET /apis/tunetrail/v1/display/cover?user={slug}` | The current track's cover as a 64×64 WebP |
 
-Public profiles need no key. Private profiles require one of **their own** API
+Public profiles need no key. Private profiles require one of their own API
 keys in `Authorization: Token YOUR_PROFILE_KEY`; a browser session does not
 authorize these routes. A missing profile, a private profile without a valid key
 and another profile's key all return the same `404`.
 
-There is no read-only key: a key stored on a device can also **submit and delete
-listens**. Create a separate key for the device so you can revoke it, and use
+There is no read-only key: a key stored on a device can also submit and delete
+listens. Create a separate key for the device so you can revoke it, and use
 HTTPS over untrusted networks.
 
 ```json
@@ -104,16 +104,16 @@ data: {"token":"none","playing":false}
   current state; another follows each new notification and the end of a track.
 - A `: ping` comment arrives every 25 seconds. If nothing arrives for about a
   minute, reconnect.
-- The server ends every stream after **5 minutes**; reconnect. It also ends it when
+- The server ends every stream after 5 minutes; reconnect. It also ends it when
   access is withdrawn: at once when the key is revoked or the profile turns
   private in the web interface.
-- At most **4 streams per IP address and 16 in total** are open at a time,
+- At most 4 streams per IP address and 16 in total are open at a time,
   counted apart from the web interface's. Over the limit the answer is `503` with
   `Retry-After`; poll `/display` meanwhile. Each connection also counts toward
   the request limit above.
 
-Behind a reverse proxy, the events route must **not be buffered, cached or
-compressed**, and its read timeout must be longer than 25 seconds. TuneTrail
+Behind a reverse proxy, the events route must not be buffered, cached or
+compressed, and its read timeout must be longer than 25 seconds. TuneTrail
 sends `X-Accel-Buffering: no`, which nginx honours unless configured to ignore it.
 
 ## Internal playback lifetime
@@ -121,26 +121,26 @@ sends `X-Accel-Buffering: no`, which nginx honours unless configured to ignore i
 Players submit `playing_now` to `/apis/listenbrainz/1/submit-listens` with the
 profile's API key.
 
-The **duration** of a playback is the positive `additional_info.duration`
+The duration of a playback is the positive `additional_info.duration`
 (seconds) or `duration_ms` (at least 1000) the player submitted, otherwise the
 catalog's. The same value sets the expiry and is shown in the browser and in the
 network display state. When neither source has one, the duration is omitted and
-the entry lasts **10 minutes**.
+the entry lasts 10 minutes.
 
 The optional `listened_at` supplies the playback start in Unix seconds.
-TuneTrail accepts it only if it is no more than **5 seconds ahead of receipt
-time**, and no older than the duration (10 minutes when unknown). An implausible
+TuneTrail accepts it only if it is no more than 5 seconds ahead of receipt
+time, and no older than the duration (10 minutes when unknown). An implausible
 value falls back to receipt time. Without `listened_at`, a new track starts at
 receipt time.
 
 A notification for the same resolved track in the same profile, while its cache
-entry is still live, is **ignored**, as in listenbrainz-server: the start, the
+entry is still live, is ignored, as in listenbrainz-server: the start, the
 deadline, the submitted metadata and the display token do not change, whatever
 its `listened_at`. Changing tracks starts a new playback; returning to a previous
 track also starts a new playback. A notification received after expiration starts
 a new playback even if the track is the same.
 
-The entry expires at **start plus duration**. Because repeats are ignored, a
+The entry expires at start plus duration. Because repeats are ignored, a
 pause is not accounted for: a paused track can leave before it ends. Playback
 state is isolated per profile and stored only in memory; a server restart clears
 it. Missing or deleted tracks are cleared on read.

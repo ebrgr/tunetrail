@@ -1,5 +1,5 @@
 ---
-title: Navidrome Quickstart
+title: Navidrome quickstart
 description: How to set up TuneTrail to work with your Navidrome instance.
 ---
 

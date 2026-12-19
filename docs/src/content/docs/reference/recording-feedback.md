@@ -38,6 +38,6 @@ matching listen. Adding or correcting an MBID does not rewrite old preferences.
 Deleting listens or merging catalog entries does not delete feedback.
 
 [Archive version 4](/guides/importing/#favorites-in-version-4) exports and restores
-preferences, including those without listens. Versions 1–3 remain readable.
+preferences, including those without listens. Versions 1 to 3 remain readable.
 
 The endpoint shapes follow the [ListenBrainz recording feedback contract](https://listenbrainz.readthedocs.io/en/latest/users/api/recordings.html).

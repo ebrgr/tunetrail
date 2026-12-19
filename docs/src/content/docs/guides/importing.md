@@ -1,5 +1,5 @@
 ---
-title: Importing Data
+title: Importing data
 description: How to import your existing listening history from other services into TuneTrail.
 ---
 
@@ -91,7 +91,7 @@ endpoint, produces a separate package: the artist and album covers of the
 profile's history, the version 4 history they belong to and a manifest with the
 size and SHA-256 of each file. The package has no size limit.
 
-**Restoring it is only possible from a folder on the server.** Neither the screen
+Restoring it is only possible from a folder on the server. Neither the screen
 nor the HTTP upload accepts it.
 
 1. In the destination installation, create the account and profile.
@@ -132,14 +132,14 @@ and those are kept.
 If the restore does not finish, listens and covers already saved stay, and loading
 the same package again from the import folder adds only what is missing:
 
-- **Server stopped during the restore:** the file is still in the import folder.
+- Server stopped during the restore: the file is still in the import folder.
   Start the server again.
 - **Restore failed at startup** (for example a full disk or a busy database): the
   file stays in the import folder and the log shows the error. Fix the cause and
   restart. Until the package finishes or you remove it, startup does not run the
   automatic cover search. A package refused for its content does not hold the
   search; replace the file.
-- **Restore requested through the HTTP API by file name:** after a failure the file
+- Restore requested through the HTTP API by file name: after a failure the file
   is moved to `import_failed/<profile-id>/`, with a prefix added to its name. If
   the server stops during the request, it is left in `import_staging` under a name
   ending in `-manual`. In both cases stop TuneTrail, move the file back to the
@@ -258,7 +258,7 @@ pages of 50, filter by declared origin and UTC dates, or inspect ambiguous and
 invalid rows separately. Origin names are reported by clients, not proof of
 which application submitted a listen. The origin prefers the declared service,
 then service name, media player, original submitting client and current submitting
-client. Equivalent labels share a filter; “via” identifies a different current
+client. Equivalent labels share a filter; "via" identifies a different current
 sender. Ambiguous rows cannot be imported through this screen and no override
 is offered. **Do not import**, for an item or a page selection, remembers a reversible
 choice for this profile and ListenBrainz account. **Restore** makes it available
@@ -289,7 +289,7 @@ resume automatically after a server restart, including between receipt
 admission and its checkpoint. Metadata enrichment runs separately in the
 background and does not block the import.
 
-After local receipt processing, **Import completed: N listens** reports the
+After local receipt processing, Import completed: N listens reports the
 number actually imported in that operation. A received/review warning appears
 only while there are pending receipts. Imported or already recorded listens are
 omitted from every reconciliation list and pending count, including on a fresh
@@ -307,7 +307,7 @@ imports are not forwarded to the relay.
 Reconciliation jobs and exclusions live in the private `reconciliation/`
 directory under the configuration directory. Account names are not used as
 filenames and the relay token is never copied there. Keep that directory in a
-**full configuration-directory backup made with TuneTrail stopped**, together
+full configuration-directory backup made with TuneTrail stopped, together
 with the matching database, configuration and images. A SQLite-only backup or
 profile JSON export does not preserve these choices. Restoring the matching
 private directory restores exclusions and recovery checkpoints. Deleting a
@@ -324,8 +324,7 @@ labels are normalized only when read; the recorded client grouping is unchanged.
 `origin_url` is limited to 2,048 bytes, HTTP(S) only; userinfo, query parameters
 and fragments are removed. Oversized or invalid URLs are omitted.
 
-The full SQLite backup preserves this evidence. **The current TuneTrail profile
-JSON/package export and restoration do not preserve these raw origin fields**;
+The full SQLite backup preserves this evidence. The current TuneTrail profile JSON/package export and restoration do not preserve these raw origin fields;
 they retain the existing client/catalog/provenance projection. A historical
 receipt cannot gain missing fields retroactively: a richer keyed retry keeps the
 original snapshot and records an immutable observation without creating a listen
@@ -340,7 +339,7 @@ analysis. No chart is included in reconciliation.
 Version 4 adds an optional `favorites` array. Each item has `recording_mbid` or
 `recording_msid`, `score` (1 or -1), and `created_at` (Unix seconds). Favorites
 without listens are included. Restore keeps the newer timestamp when an identity
-already has feedback in the destination profile. Versions 1–3 have no favorites;
+already has feedback in the destination profile. Versions 1 to 3 have no favorites;
 restoring them leaves existing favorites unchanged. Optional unknown fields are
 ignored, allowing later optional archive additions without another version bump.
 Whole-database backups also preserve feedback.

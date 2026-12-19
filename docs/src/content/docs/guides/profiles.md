@@ -18,9 +18,9 @@ URL, avatar and protection indicator.
 ## Manage profiles
 
 Every signed-in user manages their own account and profile in one place,
-**My account** (`/account`), with the tabs **Account** (username, name, listen
-protection, password, avatar and session), **API keys**, **History** (import
-and export), **Relay**, **ListenBrainz reconciliation** and **Home page**. The address never carries an ID: the
+**My account** (`/account`), with the tabs Account (username, name, listen
+protection, password, avatar and session), API keys, History (import
+and export), Relay, ListenBrainz reconciliation and Home page. The address never carries an ID: the
 target is always the signed-in user's own profile. The old addresses of your
 own profile, `/admin?profile=<id>` and `/account/profile`, redirect to `/account`.
 
@@ -59,7 +59,7 @@ Each profile starts with an API key. Create additional labelled keys for players
 copy them into the appropriate player's settings, or revoke them to stop future
 submissions. Keys cannot be transferred between people. A player's key selects
 its profile; it does not authorize profile management or other administration.
-See [Setting up the Scrobbler](/guides/scrobbler).
+See [Setting up the scrobbler](/guides/scrobbler).
 
 The owner or an administrator can import or export history and configure relay.
 The **Health** page shows recent submissions, relay failures and deduplication
@@ -78,7 +78,7 @@ fingerprint**, **Genres, decades and countries**, **Reported software** and
 choice belongs to the profile: you and every visitor see the same Home page, and
 only the owner can change it, not an administrator acting on your account.
 
-Hiding a section tidies the Home page; it does not restrict access. The same data
+Hiding a section changes only what the Home page shows. The same data
 stays available elsewhere, such as Rewind, the genre, decade and country
 rankings and the read APIs. To restrict who can read your history, require login
 on the profile. The choice is not part of the history export.
@@ -160,8 +160,8 @@ If any profile read fails, the reference is
 unavailable. This aggregate does not unlock protected pages or display individual
 profiles' measures. The Rewind page does not show this section.
 
-The facts title follows the chosen window. Night listens run from **18:00
-inclusive to 06:00 exclusive** in the selected timezone. Weeks with listens count
+The facts title follows the chosen window. Night listens run from 18:00
+inclusive to 06:00 exclusive in the selected timezone. Weeks with listens count
 ISO weeks touched by dated listens; the period streak counts consecutive civil
 dates inside the window. All omits facts already present in historical stats.
 
@@ -176,14 +176,14 @@ All Home block titles use the same inset and space above their content. The
 fingerprint axes and software segments show short values on mouse hover or keyboard
 focus, using the same tooltips as the rest of the interface. The period facts keep night listens, active weeks, the period streak and artists
 heard for the first time where applicable. The new-artist fact is omitted in All.
-Large quick-fact and period-fact values use the theme’s primary color.
+Large quick-fact and period-fact values use the theme's primary color.
 
 ## History achievements
 
 The Home shows the two most recently earned family badges beside the all-time
 statistics, with **+N groups** linking to `/<slug>/milestones` when more families
-have been earned. Each family contributes its highest earned level. This is a
-presentation limit, not a catalog rule. **View achievements**, also available under
+have been earned. Each family contributes its highest earned level. The limit applies
+only to how Home shows badges. **View achievements**, also available under
 **More**, opens the collection of 35 levels in seven groups: plays, distinct
 tracks, artists, albums, registered time, days with music and longest streak.
 Icons, group colors and written criteria work without tooltips or JavaScript.

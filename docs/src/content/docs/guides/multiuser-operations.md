@@ -141,7 +141,7 @@ only by the operator or service account.
 
 Start the version appropriate to the snapshot to roll back, or the target
 TuneTrail version to repeat the migration. Check startup, history totals,
-account access and key assignments before switching traffic. Keep in mind that
+account access and key assignments before switching traffic. Remember that
 a restored relay queue reflects the snapshot time and external deliveries
 already made still exist.
 

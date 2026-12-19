@@ -6,10 +6,10 @@ description: Send plays from Scrobblet, multi-scrobbler and other collectors to 
 A collector watches a player or a streaming account and sends each play to
 TuneTrail through the ListenBrainz API. TuneTrail has no built-in collector for
 plays from Spotify, Deezer or TIDAL. To bring in Spotify history files, see
-[Importing Data](/guides/importing).
+[Importing data](/guides/importing).
 
 Every setup needs the API key of one profile (**My account → API keys**). The key
-decides which history receives the plays. See [Setting up the Scrobbler](/guides/scrobbler).
+decides which history receives the plays. See [Setting up the scrobbler](/guides/scrobbler).
 
 Examples below use `https://your-tunetrail.example`.
 
@@ -18,7 +18,7 @@ Examples below use `https://your-tunetrail.example`.
 Tested with multi-scrobbler commit `9838aef` (after 0.21.6) running from source.
 Use the `listenbrainz` client for public or private profiles.
 
-**Stop multi-scrobbler before updating TuneTrail.** After updating, remove
+Stop multi-scrobbler before updating TuneTrail. After updating, remove
 `koito.json`, create `listenbrainz.json` below, then start multi-scrobbler again
 and check that it connects and delivers a new play. The retired Koito reads return
 404 without redirects; an old client cannot deliver plays reliably.
@@ -65,24 +65,24 @@ Add the source settings (`SCROBBLET_SOURCE` and its variables) as described in t
 ## Deezer
 
 Deezer is not a TuneTrail source: its official developer API no longer accepts new
-applications. These routes come from each project's documentation and were **not
-tested** with TuneTrail:
+applications. These routes come from each project's documentation and were not
+tested with TuneTrail:
 
-- **[Pano Scrobbler](/guides/pano-scrobbler)** reads what the Deezer app is
+- [Pano Scrobbler](/guides/pano-scrobbler) reads what the Deezer app is
   playing on the same Android or desktop device. This is the first option to try.
-- **multi-scrobbler's [Deezer source](https://docs.multi-scrobbler.app/configuration/sources/deezer/)**
+- multi-scrobbler's [Deezer source](https://docs.multi-scrobbler.app/configuration/sources/deezer/)
   reads the account history through an unofficial method. Its documentation warns
   that this likely breaks Deezer's terms, requires Premium and can stop working at
   any time.
 
 ## TIDAL
 
-TuneTrail has no TIDAL source either. These routes were **not tested** with a
+TuneTrail has no TIDAL source either. These routes were not tested with a
 TIDAL account:
 
-- **[Pano Scrobbler](/guides/pano-scrobbler)** reads what the TIDAL app is playing
+- [Pano Scrobbler](/guides/pano-scrobbler) reads what the TIDAL app is playing
   on the same device.
-- **[TIDAL Hi-Fi](https://github.com/Mastermindzh/tidal-hifi)**, an unofficial
+- [TIDAL Hi-Fi](https://github.com/Mastermindzh/tidal-hifi), an unofficial
   desktop app, sends ListenBrainz plays itself. In its ListenBrainz settings,
   enter the key as the token and the full submission address as the API URL:
   `https://your-tunetrail.example/apis/listenbrainz/1/submit-listens`.

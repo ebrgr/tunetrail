@@ -41,13 +41,13 @@ export default defineConfig({
             { label: "Adding users", slug: "guides/adding-users" },
             { label: "Social cards", slug: "guides/social-cards" },
             { label: "Multiuser operations", slug: "guides/multiuser-operations" },
-            { label: "Importing Data", slug: "guides/importing" },
+            { label: "Importing data", slug: "guides/importing" },
             { label: "Listening history ingestion", slug: "guides/active-ingestion" },
             { label: "Metadata rules", slug: "guides/metadata-rules" },
-            { label: "Setting up the Scrobbler", slug: "guides/scrobbler" },
+            { label: "Setting up the scrobbler", slug: "guides/scrobbler" },
             { label: "Setting up Pano Scrobbler", slug: "guides/pano-scrobbler" },
             { label: "External collectors", slug: "guides/collectors" },
-            { label: "Editing Data", slug: "guides/editing" },
+            { label: "Editing data", slug: "guides/editing" },
           ],
         },
         {
@@ -59,7 +59,7 @@ export default defineConfig({
         {
           label: "Reference",
           items: [
-            { label: "Configuration Options", slug: "reference/configuration" },
+            { label: "Configuration options", slug: "reference/configuration" },
             { label: "Now-playing API", slug: "reference/now-playing" },
             { label: "Recording MSID", slug: "reference/recording-msid" },
             { label: "Recording feedback", slug: "reference/recording-feedback" },

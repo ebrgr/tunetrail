@@ -85,7 +85,7 @@ original entry. Create each one, preview it, then turn it on.
 To remove only one exact form, a literal **Remove suffix** rule with
 ` (Deluxe Edition)` is enough.
 
-Keep in mind:
+Things to know:
 
 - Only new listens from players change. Listens already in the history keep the
   edition in their text.
