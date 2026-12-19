@@ -126,10 +126,10 @@ func TestDisplayCover389(t *testing.T) {
 	require.Equal(t, "image/webp", open.Header().Get("Content-Type"))
 	require.Equal(t, "RIFF", open.Body.String()[:4])
 
-	// A repeated notification renews the token and keeps the cover URL.
+	// A repeated notification is ignored: same token and cover URL (ISSUE-393).
 	play389(t, a, "Song 389")
 	repeat := state389(t, a, "user=default", "")
-	require.NotEqual(t, public["token"], repeat["token"])
+	require.Equal(t, public["token"], repeat["token"])
 	require.Equal(t, public["imageUrl"], repeat["imageUrl"])
 	makePrivate389(t, a)
 

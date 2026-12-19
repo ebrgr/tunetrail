@@ -102,13 +102,10 @@ func PublishNowPlaying(ctx context.Context, store listenCatalogStore, opts Submi
 	return nil
 }
 
-// setNowPlaying preserves timestamp-free repeats only while the same resolved
-// track is live. Explicit implausible timestamps fall back to receipt time.
-// Each newer notification replaces the previous metadata snapshot.
-//
-// A repeat that keeps the start (no timestamp, or the same one) proves the track
-// is still on, but not how far into it: after a pause, start plus duration is too
-// early. Such a repeat expires a full duration after its receipt (ISSUE-393).
+// setNowPlaying publishes a new playback. As in listenbrainz-server, a repeated
+// notification for the track that is still live is ignored: start, deadline,
+// metadata and token stay (ISSUE-393). Explicit implausible timestamps fall back
+// to receipt time.
 func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt time.Time, meta listening.SubmittedMetadata) {
 	const futureTolerance = 5 * time.Second
 	duration := 10 * time.Minute
@@ -116,26 +113,19 @@ func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt t
 	if seconds := meta.Duration(track.Duration); seconds > 0 {
 		duration = time.Duration(seconds) * time.Second
 	}
-	key := fmt.Sprintf("now-playing:%d", profile)
-	memkv.Store.Update(key, func(value interface{}, found bool) (interface{}, time.Time) {
+	startedAt := receivedAt
+	if !requestedAt.IsZero() && !requestedAt.After(receivedAt.Add(futureTolerance)) && !requestedAt.Before(receivedAt.Add(-duration)) {
+		startedAt = requestedAt
+	}
+	sameTrack := func(value interface{}) bool {
 		previous, ok := value.(listening.NowPlayingEntry)
-		repeat := found && ok && previous.TrackID == track.ID &&
-			(requestedAt.IsZero() || requestedAt.Equal(previous.StartedAt))
-		startedAt := receivedAt
-		if repeat {
-			startedAt = previous.StartedAt
-		} else if !requestedAt.IsZero() && !requestedAt.After(receivedAt.Add(futureTolerance)) && !requestedAt.Before(receivedAt.Add(-duration)) {
-			startedAt = requestedAt
-		}
-		expiresFrom := startedAt
-		// A start slightly ahead of receipt must not be shortened by the repeat rule.
-		if repeat && receivedAt.After(startedAt) {
-			expiresFrom = receivedAt
-		}
-		return listening.NowPlayingEntry{TrackID: track.ID, StartedAt: startedAt, Metadata: meta}, expiresFrom.Add(duration)
-	})
-	// Signal live streams outside the store lock (ISSUE-084).
-	listening.Notify(profile)
+		return ok && previous.TrackID == track.ID
+	}
+	entry := listening.NowPlayingEntry{TrackID: track.ID, StartedAt: startedAt, Metadata: meta}
+	// Signal live streams outside the store lock (ISSUE-084), only on a change.
+	if memkv.Store.SetUnless(fmt.Sprintf("now-playing:%d", profile), sameTrack, entry, startedAt.Add(duration)) {
+		listening.Notify(profile)
+	}
 }
 
 // resolveListenAssociation resolves shared catalog identity under the caller's

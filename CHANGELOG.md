@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- "Now playing" no longer disappears while a track is still playing after the player notifies it again, and expires by the same duration it shows, preferring the player's over the catalog's (ISSUE-393).
+- "Now playing" expires by the same duration it shows, preferring the player's over the catalog's, and a repeated notification of the same track is ignored, as in ListenBrainz (ISSUE-393).
 
 ## [0.0.234] - 2026-12-19
 

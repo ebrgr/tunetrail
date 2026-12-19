@@ -47,46 +47,43 @@ func TestNowPlayingUsesReceiptTimeWithoutAdmittingHistory(t *testing.T) {
 	require.GreaterOrEqual(t, int64(first["started_at"].(float64)), before)
 	require.LessOrEqual(t, int64(first["started_at"].(float64)), time.Now().Unix())
 	require.Equal(t, "First 189", first["track"].(map[string]interface{})["title"])
-	// A supplied start is observable even on a repeat of the same resolved track.
+	// A live repeat of the same resolved track is ignored (ISSUE-393).
 	explicit := time.Now().Unix() - 30
-	r = a.request("POST", submit, playingBody189("First 189", explicit, 180), "phone-key", false)
-	require.Equal(t, 200, r.Code, r.Body.String())
-	require.Equal(t, float64(explicit), playingState333(t, a, api)["started_at"])
-	r = a.request("POST", submit, playingBody189("First 189", 0, 180), "first-key", false)
-	require.Equal(t, 200, r.Code, r.Body.String())
-	require.Equal(t, float64(explicit), playingState333(t, a, api)["started_at"])
+	for _, at := range []int64{explicit, 0} {
+		r = a.request("POST", submit, playingBody189("First 189", at, 180), "phone-key", false)
+		require.Equal(t, 200, r.Code, r.Body.String())
+		require.Equal(t, first["started_at"], playingState333(t, a, api)["started_at"])
+	}
 	// The same shared track starts independently in a different profile.
 	r = a.request("POST", submit, playingBody189("First 189", explicit-10, 180), "second-key", false)
 	require.Equal(t, 200, r.Code, r.Body.String())
 	require.Equal(t, float64(explicit-10), playingState333(t, a, 2)["started_at"])
-	require.Equal(t, float64(explicit), playingState333(t, a, api)["started_at"])
+	require.Equal(t, first["started_at"], playingState333(t, a, api)["started_at"])
 	r = a.request("POST", submit, playingBody189("Second 189", 0, 180), "first-key", false)
 	require.Equal(t, 200, r.Code, r.Body.String())
 	changed := playingState333(t, a, api)
-	require.Greater(t, changed["started_at"].(float64), float64(explicit))
+	require.GreaterOrEqual(t, changed["started_at"].(float64), first["started_at"].(float64))
 	require.Equal(t, "Second 189", changed["track"].(map[string]interface{})["title"])
-	for _, at := range []int64{time.Now().Unix() + 60, time.Now().Unix() - 181} {
+	// An implausible start on a new playback falls back to receipt time.
+	for i, at := range []int64{time.Now().Unix() + 60, time.Now().Unix() - 181, 0, -62135596800} {
+		body := playingBody189(fmt.Sprintf("Implausible %d", i), at, 180)
+		if at <= 0 {
+			// Explicit epoch zero and Go's zero time are invalid, rather than absent.
+			body = strings.Replace(playingBody189(fmt.Sprintf("Implausible %d", i), 0, 180), `"payload":[{`, fmt.Sprintf(`"payload":[{"listened_at":%d,`, at), 1)
+		}
 		before = time.Now().Unix()
-		r = a.request("POST", submit, playingBody189("Second 189", at, 180), "first-key", false)
+		r = a.request("POST", submit, body, "first-key", false)
 		require.Equal(t, 200, r.Code, r.Body.String())
 		started := int64(playingState333(t, a, api)["started_at"].(float64))
-		require.GreaterOrEqual(t, started, before)
+		require.GreaterOrEqual(t, started, before, "timestamp %d", at)
 		require.LessOrEqual(t, started, time.Now().Unix())
 	}
+	r = a.request("POST", submit, playingBody189("Second 189", 0, 180), "first-key", false)
+	require.Equal(t, 200, r.Code, r.Body.String())
 	for _, table := range []string{"listens", "ingest_events", "outbox"} {
 		n, err := a.store.Count("SELECT count(*) FROM " + table)
 		require.NoError(t, err)
 		require.Zero(t, n, table+" must not be written by playing_now")
-	}
-	// Explicit epoch zero and Go's zero-time timestamp are invalid, rather than absent.
-	for _, invalid := range []int64{0, -62135596800} {
-		r = a.request("POST", submit, playingBody189("Second 189", explicit, 180), "first-key", false)
-		require.Equal(t, 200, r.Code, r.Body.String())
-		invalidBody := strings.Replace(playingBody189("Second 189", 0, 180), `"payload":[{`, fmt.Sprintf(`"payload":[{"listened_at":%d,`, invalid), 1)
-		before = time.Now().Unix()
-		r = a.request("POST", submit, invalidBody, "first-key", false)
-		require.Equal(t, 200, r.Code, r.Body.String())
-		require.GreaterOrEqual(t, int64(playingState333(t, a, api)["started_at"].(float64)), before, "invalid timestamp %d", invalid)
 	}
 	// Finalized listens still use durable admission and the original client timestamp.
 	const historical int64 = 1700000000

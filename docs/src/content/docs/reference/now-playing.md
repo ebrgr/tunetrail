@@ -134,23 +134,16 @@ value falls back to receipt time. Without `listened_at`, a new track starts at
 receipt time.
 
 A notification for the same resolved track in the same profile, while its cache
-entry is still live, **keeps the stored start** if it has no `listened_at` or the
-same one, even after that start is older than the duration. A plausible,
-different `listened_at` replaces the start. Changing tracks starts a new
-playback; returning to a previous track also starts a new playback. A
-notification received after expiration starts a new playback even if the track is
-the same.
+entry is still live, is **ignored**, as in listenbrainz-server: the start, the
+deadline, the submitted metadata and the display token do not change, whatever
+its `listened_at`. Changing tracks starts a new playback; returning to a previous
+track also starts a new playback. A notification received after expiration starts
+a new playback even if the track is the same.
 
-A new playback expires at **start plus duration**. A notification that keeps the
-stored start expires **one full duration after it is received** (or at start plus
-duration, if later), because TuneTrail does not know how far into the track the
-player is, for example after a pause. So a track can stay listed for up to one
-duration after the player stops following such a notification, and `startedAt`
-plus `duration` in the display state can lie in the past while it is playing.
-A pause that outlasts the remaining time still ends the entry until the player
-notifies again. Playback state is isolated per profile and stored only in
-memory; a server restart clears it. Missing or deleted tracks are cleared on
-read.
+The entry expires at **start plus duration**. Because repeats are ignored, a
+pause is not accounted for: a paused track can leave before it ends. Playback
+state is isolated per profile and stored only in memory; a server restart clears
+it. Missing or deleted tracks are cleared on read.
 
 The internal start controls cache expiry and the browser's playback state;
 it is not exposed by the ListenBrainz response. Clients cannot estimate progress

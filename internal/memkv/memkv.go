@@ -72,6 +72,19 @@ func (s *InMemoryStore) Update(key string, update func(interface{}, bool) (inter
 	s.setLocked(key, next, expiresAt)
 }
 
+// SetUnless stores value unless keep accepts the live entry, which then stays
+// untouched: same value, deadline and version (ISSUE-393). It reports a write.
+func (s *InMemoryStore) SetUnless(key string, keep func(interface{}) bool, value interface{}, expiresAt time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	previous, found := s.data[key]
+	if found && (previous.expiresAt.IsZero() || time.Now().Before(previous.expiresAt)) && keep(previous.value) {
+		return false
+	}
+	s.setLocked(key, value, expiresAt)
+	return true
+}
+
 // setLocked gives every write a distinct version while the caller holds mu.
 func (s *InMemoryStore) setLocked(key string, value interface{}, expiresAt time.Time) {
 	s.nextVersion++
