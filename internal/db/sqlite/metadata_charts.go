@@ -11,6 +11,8 @@ import (
 )
 
 // readMetadataCharts weights distinct metadata values by the profile's listens in the interval.
+// ISSUE-395: the coverage of each chart and the last listen of each decade's candidate albums are
+// computed in one pass each; both used to be subqueries repeated per row.
 func (s *Sqlite) readMetadataCharts(ctx context.Context, tf db.Timeframe) ([]db.MetadataChartRow, error) {
 	if db.ProfileID(ctx) <= 0 {
 		return nil, fmt.Errorf("metadata charts: profile required")

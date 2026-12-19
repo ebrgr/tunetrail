@@ -289,7 +289,7 @@ type rediscoveryEntry struct {
 	failed          bool
 	next            time.Time
 	done            chan struct{}
-	// Last revalidation, reused while nothing was written to the database.
+	// Last revalidation, reused while dataVersion stands still.
 	checked                      []rediscoveryRow
 	checkedArtists               []rediscoveryArtistRow
 	checkedVersion, checkedUntil int64

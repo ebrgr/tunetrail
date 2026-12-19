@@ -143,24 +143,30 @@ func (s *Sqlite) ProfileAwards(ctx context.Context, zone *time.Location, now tim
 		return nil, err
 	}
 	progress.pending = nil
-	// The version read before the history is the cache key: a related write that lands meanwhile
-	// moves it, and the award rows written above are not related writes (ISSUE-395).
-	progress.version = version
-	if s.awardsCache.entries == nil {
-		s.awardsCache.entries = map[awardCacheKey]*awardProgress{}
+	// ISSUE-395: a related write that landed during this read leaves nothing cached, as before;
+	// the award rows written above are not related writes and do not move the version.
+	current, err := s.dataVersion(ctx)
+	if err != nil {
+		return awards, nil // The transaction succeeded; an optional cache probe cannot undo it.
 	}
-	for i, k := range s.awardsCache.order {
-		if k == key {
-			s.awardsCache.order = append(s.awardsCache.order[:i], s.awardsCache.order[i+1:]...)
-			break
+	if current == version {
+		progress.version = version
+		if s.awardsCache.entries == nil {
+			s.awardsCache.entries = map[awardCacheKey]*awardProgress{}
 		}
+		for i, k := range s.awardsCache.order {
+			if k == key {
+				s.awardsCache.order = append(s.awardsCache.order[:i], s.awardsCache.order[i+1:]...)
+				break
+			}
+		}
+		s.awardsCache.order = append(s.awardsCache.order, key)
+		if len(s.awardsCache.order) > 4 {
+			delete(s.awardsCache.entries, s.awardsCache.order[0])
+			s.awardsCache.order = s.awardsCache.order[1:]
+		}
+		s.awardsCache.entries[key] = progress
 	}
-	s.awardsCache.order = append(s.awardsCache.order, key)
-	if len(s.awardsCache.order) > 4 {
-		delete(s.awardsCache.entries, s.awardsCache.order[0])
-		s.awardsCache.order = s.awardsCache.order[1:]
-	}
-	s.awardsCache.entries[key] = progress
 	return awards, nil
 }
 

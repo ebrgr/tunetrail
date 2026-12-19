@@ -21,6 +21,8 @@ const enrichmentProgressTotalsSQL = `WITH work AS (
  coalesce(sum(working IS NOT 1 AND failed=1),0)
  FROM work`
 
+// ISSUE-395: failures per provider come from one grouped read, driven by the runs through
+// CROSS JOIN so that the profile's events are not rescanned.
 // EnrichmentProgress reads only the selected profile; idle statistics never acquire the writer lock.
 func (s *Sqlite) EnrichmentProgress(ctx context.Context, profile int32) (db.EnrichmentProgress, error) {
 	p := db.EnrichmentProgress{Paused: !s.enrichmentHistory.Load()}
