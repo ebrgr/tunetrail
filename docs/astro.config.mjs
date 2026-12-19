@@ -47,6 +47,7 @@ export default defineConfig({
             { label: "Setting up the scrobbler", slug: "guides/scrobbler" },
             { label: "Setting up Pano Scrobbler", slug: "guides/pano-scrobbler" },
             { label: "External collectors", slug: "guides/collectors" },
+            { label: "LED displays", slug: "guides/led-displays" },
             { label: "Editing data", slug: "guides/editing" },
           ],
         },
