@@ -3,8 +3,8 @@ package sqlite
 import (
 	"context"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/db"
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 )
 
 // ISSUE-395: the health-center listing reads its source badges here, with a fixed number of

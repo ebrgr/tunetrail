@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // ISSUE-395: the chart aggregate is the slowest read of the home and metadata pages, so its rows
