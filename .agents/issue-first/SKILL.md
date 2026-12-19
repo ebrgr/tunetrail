@@ -58,7 +58,7 @@ Para um bug, reproduza-o ou localize a causa no código antes de registrar. Uma 
 tarefa nomeia a causa, não só o sintoma.
 
 ### 2. Procurar antes de criar
-`gh issue list -R ebrgr/TuneTrail --search "<termos>"` para as do GitHub e `backlog search "<termos>" --plain` / `backlog task list --exclude-status Done --plain` para as locais.
+`gh issue list -R ebrgr/tunetrail --search "<termos>"` para as do GitHub e `backlog search "<termos>" --plain` / `backlog task list --exclude-status Done --plain` para as locais.
 Prefira comentar ou estender uma tarefa existente a duplicá-la.
 
 ### 3. Registrar
