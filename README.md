@@ -10,6 +10,8 @@ A self-hosted listening history.
 
 A single Go server with HTML and minimal JavaScript: no React, no CGO, no libvips.
 
+**Live demo:** http://tunetrail.brgr-lab.com.br/
+
 </div>
 
 TuneTrail is a self-hosted listening history. It records what you play, accepts scrobbles from any ListenBrainz-compatible player and turns them into statistics for artists, albums and tracks. 
