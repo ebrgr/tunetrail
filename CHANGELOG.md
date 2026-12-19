@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-19
+
+### Changed
+
+- First release of the 0.1 line, with a public documentation site and a live demo. The application is the same as 0.0.236.
+
 ## [0.0.236] - 2026-12-19
 
 ### Changed
