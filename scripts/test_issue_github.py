@@ -205,7 +205,7 @@ class GitHubTaskTests(unittest.TestCase):
                          ["ISSUE-001: English title", "ISSUE-002: English title"])
         self.assertIn("Depends on: ISSUE-002 (#2)\n", self.issues()[0]["body"])
         self.assertIn("- [x] It works", self.issues()[0]["body"])
-        self.assertEqual(self.labels(2), {"bug", "ingest", "aberta"})
+        self.assertEqual(self.labels(2), {"bug", "ingest", "open"})
         self.assertEqual(self.issues()[0]["milestone"], "Phase 3 · Integrations")
         # Held back and in-progress tasks stay; moved ones are gone, not archived.
         self.assertEqual(self.local_files(), ["issue-003 - x.md", "issue-004 - x.md"])

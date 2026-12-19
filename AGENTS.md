@@ -113,7 +113,7 @@ Ferramenta instalada no sistema (`brew install backlog-md`); a configuração fi
 
 Toda tarefa nova nasce no GitHub; as anteriores à ISSUE-277 ainda em andamento seguem locais até o aceite. Uma tarefa está no GitHub **ou** é local, nunca nos dois: quando vai para o GitHub, a cópia local é apagada. Estudos, roadmaps, decisões e evidências continuam em `backlog/`. `backlog/github.json` guarda o mapa `ISSUE-NNN` → número (não o edite).
 
-- No GitHub a issue fica **aberta ou fechada**, sem PR para fechar, com um label de estado: `aberta`, `em andamento` ou `fechada`. **Fechar é decisão do usuário.** Nunca feche, reabra ou cancele uma issue sem ele pedir.
+- No GitHub a issue fica **aberta ou fechada**, sem PR para fechar, com um label de estado: `open`, `em andamento` ou `fechada`. **Fechar é decisão do usuário.** Nunca feche, reabra ou cancele uma issue sem ele pedir.
 - Fechada como *completed* = aceita (`make issue.accept ISSUE=N MSG="..."`, só depois de o usuário aprovar); *not planned* = cancelada. Se ele fechar ou reabrir à mão, ajuste o label.
 - `make issue.new` abre a tarefa só no GitHub, com texto **em inglês** (repositório público). Não se criam mais tarefas locais (decisão do usuário em 16/12/2026): não use `LOCAL=1`.
 - Leia com `gh issue view N -R ebrgr/TuneTrail`; use o `gh` sempre com `-R` (é um fork).

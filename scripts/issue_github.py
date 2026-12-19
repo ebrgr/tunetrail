@@ -4,7 +4,7 @@ A task is either local (Backlog.md only) or on GitHub (the issue is its only rec
 backlog/github.json maps ISSUE-NNN to the issue number and is the switch: without it, or
 with ISSUE_GITHUB=0, nothing here is used.
 
-A task there is open or closed, and a label mirrors where it is: "aberta", "em andamento"
+A task there is open or closed, and a label mirrors where it is: "open", "em andamento"
 or "fechada" (the user's own names). Closing as completed is the user's
 acceptance (no pull request is involved); closing as not planned cancels it. Every call
 names the repository explicitly: this one is a fork, and gh could otherwise pick the
@@ -20,7 +20,7 @@ import subprocess
 
 TIMEOUT = 30
 CRITERIA_HEADING = "## Acceptance criteria"
-OPEN_LABEL, STARTED_LABEL, CLOSED_LABEL = "aberta", "em andamento", "fechada"
+OPEN_LABEL, STARTED_LABEL, CLOSED_LABEL = "open", "em andamento", "fechada"
 STATE_LABELS = {OPEN_LABEL, STARTED_LABEL, CLOSED_LABEL}
 TYPE_LABELS = {"docs": "documentation"}
 TYPES = {"bug", "feature", "enhancement", "documentation", "chore", "spike", "task"}

@@ -48,7 +48,7 @@ Aguardando aceite é opcional: o usuário pode aceitar direto de Em andamento.
 | Registrar | `make issue.new T="Title" TYPE=bug L=ui D="..."` | Calcula o próximo NNN e abre `ISSUE-NNN: Title` no GitHub (sem cópia local) |
 | Iniciar | `make issue.start ISSUE=60` | Cria/abre a branch `<tipo>/issue-060-<slug>` a partir do `main`, marca Em andamento e comenta |
 | Enviar para aceite (opcional) | `make issue.review ISSUE=60 MSG="Verificação: ..."` | Roda `make check`; se verde, marca Aguardando aceite com o comentário. **Avise o usuário** |
-| Aceite | *usuário* | Só o usuário aprova. Depois registre: `make issue.accept ISSUE=60 MSG="approved by the user on DD/MM/YYYY"` (no GitHub comenta e fecha a issue como *completed*; em tarefa local marca Done com o comentário `Aceite:`). No GitHub há aberta ou fechada, com label `aberta`, `em andamento` ou `fechada`, e fechar é decisão do usuário |
+| Aceite | *usuário* | Só o usuário aprova. Depois registre: `make issue.accept ISSUE=60 MSG="approved by the user on DD/MM/YYYY"` (no GitHub comenta e fecha a issue como *completed*; em tarefa local marca Done com o comentário `Aceite:`). No GitHub há aberta ou fechada, com label `open`, `em andamento` ou `fechada`, e fechar é decisão do usuário |
 | Publicar | `make issue.publish ISSUE=60` (`DRY=1` para simular, `PUSH=1` para enviar) | Ver abaixo |
 
 `ISSUE` aceita `60`, `060` ou `ISSUE-060`.
