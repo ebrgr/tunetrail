@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"github.com/stretchr/testify/require"
 )
 

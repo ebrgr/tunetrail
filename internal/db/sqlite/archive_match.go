@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/google/uuid"
 	"golang.org/x/text/unicode/norm"
 )

@@ -5,8 +5,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // NavProfile is the profile shown by the shared sidebar, whatever page model it came from.

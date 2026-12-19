@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
-	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/settings"
-	"github.com/ebrgr/TuneTrail/internal/webassets"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/enrichment"
+	"github.com/ebrgr/tunetrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/settings"
+	"github.com/ebrgr/tunetrail/internal/webassets"
 )
 
 // settingSpec places each field in a card; Group is one of settingGroups (ISSUE-127).

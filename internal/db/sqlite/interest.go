@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // GetInterest computes N evenly-spaced listen-count buckets spanning the entity's

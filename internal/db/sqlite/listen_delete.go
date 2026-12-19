@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // deleteCandidate pairs one candidate listen row with its event identity.

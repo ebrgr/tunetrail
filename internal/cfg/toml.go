@@ -10,7 +10,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/ebrgr/TuneTrail/internal/settings"
+	"github.com/ebrgr/tunetrail/internal/settings"
 )
 
 // Origin preserves the source contract for existing callers.

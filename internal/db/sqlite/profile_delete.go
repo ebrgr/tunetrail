@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // profileDeleteSelection uses binary primary-name equality and the entire unordered credit set.

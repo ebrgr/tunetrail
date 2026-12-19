@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/internal/utils"
 	"github.com/stretchr/testify/require"
 )
 

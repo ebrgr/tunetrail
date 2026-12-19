@@ -4,8 +4,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/listening"
 )
 
 // Rules exposes the pure catalog to persistence without coupling SQLite to presentation.

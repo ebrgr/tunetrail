@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/memkv"
+	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/google/uuid"
 )
 

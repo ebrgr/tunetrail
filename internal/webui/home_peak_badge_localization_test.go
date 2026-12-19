@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 )
 
 // TestHomeBadgesLocalizeApprovedPeakCard checks real HTML against a fixed civil date.

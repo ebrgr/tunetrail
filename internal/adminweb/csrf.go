@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/google/uuid"
 )
 

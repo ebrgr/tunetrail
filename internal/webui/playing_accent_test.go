@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/coveraccent"
+	"github.com/ebrgr/tunetrail/internal/coveraccent"
 )
 
 func plainAccent(t *testing.T, c color.RGBA) coveraccent.Palette {

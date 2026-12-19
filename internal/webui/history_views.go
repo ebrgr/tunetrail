@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // The history page has three views of the same listens, chosen by ordinary GET links (ISSUE-368).

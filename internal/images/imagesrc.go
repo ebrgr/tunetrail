@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/ebrgr/TuneTrail/internal/imagefetch"
-	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/imagefetch"
+	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/google/uuid"
 )
 

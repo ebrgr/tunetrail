@@ -3,7 +3,7 @@ package types
 import (
 	"context"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 )
 
 const (

@@ -3,13 +3,13 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/ebrgr/TuneTrail/engine/middleware"
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/export"
-	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/engine/middleware"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/export"
+	"github.com/ebrgr/tunetrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/utils"
 )
 
 // exportResponse tracks whether the streaming response already started.

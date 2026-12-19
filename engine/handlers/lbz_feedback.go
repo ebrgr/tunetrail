@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/engine/middleware"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	feedbackview "github.com/ebrgr/TuneTrail/internal/feedback"
-	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/engine/middleware"
+	"github.com/ebrgr/tunetrail/internal/db"
+	feedbackview "github.com/ebrgr/tunetrail/internal/feedback"
+	"github.com/ebrgr/tunetrail/internal/listenbrainz"
+	"github.com/ebrgr/tunetrail/internal/utils"
 	"github.com/google/uuid"
 )
 

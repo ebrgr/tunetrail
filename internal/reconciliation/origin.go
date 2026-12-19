@@ -1,7 +1,7 @@
 package reconciliation
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"strings"
 )
 

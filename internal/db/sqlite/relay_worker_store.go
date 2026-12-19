@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 )
 
 // RelayTarget checks that the credential and permission snapshot still belongs to the claim.

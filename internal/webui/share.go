@@ -12,13 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/card"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
-	"github.com/ebrgr/TuneTrail/internal/imageurl"
-	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/summary"
-	"github.com/ebrgr/TuneTrail/internal/webquery"
+	"github.com/ebrgr/tunetrail/internal/card"
+	"github.com/ebrgr/tunetrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/imageurl"
+	"github.com/ebrgr/tunetrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/summary"
+	"github.com/ebrgr/tunetrail/internal/webquery"
 )
 
 // Social cards of the rewind (ISSUE-099). Both routes run after the profile read

@@ -1,8 +1,8 @@
 package webui
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/httpx"
+	"github.com/ebrgr/tunetrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/httpx"
 	"net/http"
 	"net/url"
 	"regexp"

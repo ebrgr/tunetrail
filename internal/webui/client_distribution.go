@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // SoftwareSlice is one segment of the stacked bar and one legend row.

@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
-	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/enrichment"
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/stretchr/testify/require"
 )
 

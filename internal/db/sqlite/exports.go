@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // exportPageQuery seeks one profile's events in event_id order. The insertion boundary is the row key of

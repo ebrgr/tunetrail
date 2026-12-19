@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"log"
 	"math"
 	"net/http"
@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/summary"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/summary"
 )
 
 func TestRewindSQLiteAndSummaryService(t *testing.T) {

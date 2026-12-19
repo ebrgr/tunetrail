@@ -10,7 +10,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/google/uuid"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"

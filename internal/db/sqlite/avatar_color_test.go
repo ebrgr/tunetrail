@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"github.com/stretchr/testify/require"
 )
 

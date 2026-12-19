@@ -16,7 +16,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
+	migrations "github.com/ebrgr/tunetrail/db/migrations_sqlite"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 	sqlite3 "modernc.org/sqlite"

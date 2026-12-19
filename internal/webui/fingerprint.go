@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // FingerprintMeasure retains an explicit unavailable state instead of inventing zero percentages.

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/engine/middleware"
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/engine/middleware"
+	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/stretchr/testify/require"
 )
 

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/milestones"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/milestones"
 )
 
 // loadMilestones keeps current criteria separate from permanent profile-owned earned awards.

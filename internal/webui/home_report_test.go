@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
-	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 )
 
 // TestHomePeriodNightAndWeeks315 uses real SQL to cover the exact local hour boundaries and ISO year edges.

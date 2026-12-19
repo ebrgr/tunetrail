@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 const healthDeliveryJoin = ` LEFT JOIN outbox o ON o.profile_id=e.profile_id AND o.event_id=e.event_id

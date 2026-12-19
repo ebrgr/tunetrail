@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 )
 
 func TestRewindSelectionAndTimezone(t *testing.T) {

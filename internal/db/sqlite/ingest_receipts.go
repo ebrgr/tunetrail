@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/dedup"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/dedup"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/google/uuid"
 	sqlitedriver "modernc.org/sqlite"
 	sqlitecodes "modernc.org/sqlite/lib"

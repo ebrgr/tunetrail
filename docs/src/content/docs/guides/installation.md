@@ -62,7 +62,7 @@ docker compose stop             # stop; your data stays in ./tunetrail
 You can pin a version by replacing `latest` with a tag such as `0.0.219`.
 The repository also ships `deploy/compose.yaml`, which reads its settings from a
 `.env` file. Use it if you already have a deployment from an earlier version and
-follow the [upgrade table](https://github.com/ebrgr/TuneTrail/blob/main/DEPLOYMENT.md#update-an-existing-deployment-environment).
+follow the [upgrade table](https://github.com/ebrgr/tunetrail/blob/main/DEPLOYMENT.md#update-an-existing-deployment-environment).
 
 You can find a full list of configuration options in the [configuration reference](/reference/configuration/).
 
@@ -80,7 +80,7 @@ detector needs a C compiler.
 Then, clone the repository and execute the build command using the included Makefile:
 
 ```sh
-git clone https://github.com/ebrgr/TuneTrail.git && cd TuneTrail
+git clone https://github.com/ebrgr/tunetrail.git && cd tunetrail
 make build
 ```
 

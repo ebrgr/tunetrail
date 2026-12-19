@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/card"
+	"github.com/ebrgr/tunetrail/internal/card"
 )
 
 var shareAlt = regexp.MustCompile(`<img src="[^"]*card\.png[^"]*" alt="([^"]*)"`)

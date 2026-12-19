@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	feedbackview "github.com/ebrgr/TuneTrail/internal/feedback"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/db"
+	feedbackview "github.com/ebrgr/tunetrail/internal/feedback"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 )
 
 // TestRediscoveryHome renders the section above the recent history, localized and independent

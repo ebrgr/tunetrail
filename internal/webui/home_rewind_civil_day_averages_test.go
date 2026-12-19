@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 )
 
 // issue176PageStore seeds catalog, profiles and 31 listens in 2026 before the

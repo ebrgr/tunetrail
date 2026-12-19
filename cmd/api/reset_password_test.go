@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/models"
 	"golang.org/x/crypto/bcrypt"
 )
 

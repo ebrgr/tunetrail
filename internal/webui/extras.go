@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/card"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/extras"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/card"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/extras"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 )

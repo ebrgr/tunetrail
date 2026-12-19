@@ -11,11 +11,11 @@ import (
 	"path"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/export"
-	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/export"
+	"github.com/ebrgr/tunetrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/utils"
 )
 
 // ErrInvalidFile marks input rejected before or during parsing.

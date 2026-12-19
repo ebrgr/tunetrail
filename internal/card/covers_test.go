@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/imagecache"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/imagecache"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/google/uuid"
 )
 

@@ -2,8 +2,8 @@ package engine
 
 import (
 	"context"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/reconciliation"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/reconciliation"
 )
 
 // startReconciliation attaches durable local import admission to the server's worker lifecycle.

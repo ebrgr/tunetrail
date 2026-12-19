@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/adminui"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/adminui"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 	"github.com/stretchr/testify/require"
 )
 

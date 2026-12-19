@@ -11,8 +11,8 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/imagecache"
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/imagecache"
+	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )

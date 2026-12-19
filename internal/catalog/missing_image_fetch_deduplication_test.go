@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
-	"github.com/ebrgr/TuneTrail/internal/images"
-	"github.com/ebrgr/TuneTrail/internal/imageurl"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/images"
+	"github.com/ebrgr/tunetrail/internal/imageurl"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )

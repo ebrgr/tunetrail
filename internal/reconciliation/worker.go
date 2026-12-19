@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
-	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/logger"
 )
 
 type workMarker struct{ ID string }

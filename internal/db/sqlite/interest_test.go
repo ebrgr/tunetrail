@@ -3,12 +3,12 @@ package sqlite
 import (
 	"context"
 	"errors"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"math"
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 func assertInterestMembership(t *testing.T, stamps []int64, buckets []db.InterestBucket, now int64) {

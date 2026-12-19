@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"text/template"
 
-	"github.com/ebrgr/TuneTrail/internal/httpx"
+	"github.com/ebrgr/tunetrail/internal/httpx"
 	goi18n "github.com/nicksnyder/go-i18n/v2/i18n"
 	"golang.org/x/text/language"
 )

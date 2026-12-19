@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/relay"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/relay"
 )
 
 // Store exposes only transactional claims and sanitized delivery state.

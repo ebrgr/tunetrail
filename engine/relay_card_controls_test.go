@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/relay"
+	"github.com/ebrgr/tunetrail/internal/relay"
 	"github.com/stretchr/testify/require"
 )
 

@@ -13,8 +13,8 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/rs/zerolog"
 
-	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/utils"
 )
 
 const requestIDKey MiddlwareContextKey = "requestID"

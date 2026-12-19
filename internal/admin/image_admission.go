@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/ebrgr/TuneTrail/internal/imagepipeline"
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 )
 
 type admissionKey struct{}

@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/imagepipeline"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 	"github.com/stretchr/testify/require"
 )
 

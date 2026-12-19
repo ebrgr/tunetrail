@@ -5,12 +5,12 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/utils"
 	"github.com/go-chi/chi/v5"
 )
 

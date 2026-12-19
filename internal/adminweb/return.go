@@ -1,6 +1,6 @@
 package adminweb
 
-import "github.com/ebrgr/TuneTrail/internal/httpx"
+import "github.com/ebrgr/tunetrail/internal/httpx"
 
 // ServerSettingsSections preserves the shared ordered configuration documents.
 var ServerSettingsSections = httpx.ServerSettingsSections

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"golang.org/x/time/rate"
 )
 

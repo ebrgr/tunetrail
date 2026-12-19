@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail"
-	"github.com/ebrgr/TuneTrail/internal/version"
+	"github.com/ebrgr/tunetrail"
+	"github.com/ebrgr/tunetrail/internal/version"
 )
 
 type newsResponse struct {

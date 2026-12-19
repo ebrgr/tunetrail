@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/imagecache"
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/catalog"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/imagepipeline"
+	"github.com/ebrgr/tunetrail/imagecache"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/catalog"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )

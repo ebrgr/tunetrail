@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/export"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/export"
+	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/stretchr/testify/require"
 )
 

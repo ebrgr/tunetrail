@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/ebrgr/TuneTrail/engine"
-	"github.com/ebrgr/TuneTrail/internal/version"
+	"github.com/ebrgr/tunetrail/engine"
+	"github.com/ebrgr/tunetrail/internal/version"
 )
 
 var Version = version.Current

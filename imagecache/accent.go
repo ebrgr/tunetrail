@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ebrgr/TuneTrail/internal/coveraccent"
-	"github.com/ebrgr/TuneTrail/internal/imagepipeline"
+	"github.com/ebrgr/tunetrail/internal/coveraccent"
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 	"github.com/google/uuid"
 )
 

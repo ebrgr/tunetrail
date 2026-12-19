@@ -6,8 +6,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/utils"
 )
 
 func ResetPassword(getenv func(string) string, w io.Writer, version string, args ...string) error {

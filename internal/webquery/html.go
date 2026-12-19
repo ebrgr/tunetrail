@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // HTML validates presentation requests without changing the legacy JSON parser.

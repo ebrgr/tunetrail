@@ -3,8 +3,8 @@ package webui
 import (
 	"context"
 	"fmt"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/logger"
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 )

@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )

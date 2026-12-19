@@ -35,7 +35,7 @@ function visit(seen, { blocked = false, otherModal = false, automatic = true, re
   };
   const more = { open: true };
   const trigger = {
-    href: 'https://github.com/ebrgr/TuneTrail', isConnected: true,
+    href: 'https://github.com/ebrgr/tunetrail', isConnected: true,
     addEventListener: (_, fn) => { listeners.open = fn; },
     closest: () => more, focus() { trigger.focused = true; },
   };
@@ -130,7 +130,7 @@ test('failure leaves no empty modal or acknowledgement and manual navigation sta
     assert.equal(page.dialog.open, false);
     assert.equal(page.marker(), '0.142');
     await page.reopen();
-    assert.deepEqual(page.navigation, ['https://github.com/ebrgr/TuneTrail']);
+    assert.deepEqual(page.navigation, ['https://github.com/ebrgr/tunetrail']);
     assert.equal(page.marker(), '0.142');
   }
 });

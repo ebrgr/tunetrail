@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/imagepipeline"
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 )
 
 type call struct {

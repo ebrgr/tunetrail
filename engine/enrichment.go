@@ -5,11 +5,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
-	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
-	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/mbz"
 )
 
 type enrichmentResolver interface {

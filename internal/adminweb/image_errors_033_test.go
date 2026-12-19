@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/imagepipeline"
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 )
 
 // TestImageErrorContract033 keeps busy and unsupported images distinct for users.

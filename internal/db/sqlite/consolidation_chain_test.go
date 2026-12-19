@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
+	migrations "github.com/ebrgr/tunetrail/db/migrations_sqlite"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 )

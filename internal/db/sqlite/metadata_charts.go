@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/imageurl"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/imageurl"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // readMetadataCharts weights distinct metadata values by the profile's listens in the interval.

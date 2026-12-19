@@ -1,12 +1,12 @@
 package webui
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/listening"
-	"github.com/ebrgr/TuneTrail/internal/milestones"
-	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/webassets"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/milestones"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/webassets"
 	"net/url"
 	"slices"
 	"strings"

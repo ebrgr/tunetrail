@@ -8,11 +8,11 @@ import (
 	"path"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/importer"
-	"github.com/ebrgr/TuneTrail/internal/mbz"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/importer"
+	"github.com/ebrgr/tunetrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/utils"
 	"github.com/google/uuid"
 )
 

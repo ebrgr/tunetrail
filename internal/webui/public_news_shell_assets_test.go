@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/version"
+	"github.com/ebrgr/tunetrail/internal/version"
 )
 
 // TestNewsAvailableToVisitors verifies the shell carries no history or version catalog.

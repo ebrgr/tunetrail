@@ -16,9 +16,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/lbtraffic"
-	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
-	"github.com/ebrgr/TuneTrail/internal/retry"
+	"github.com/ebrgr/tunetrail/internal/lbtraffic"
+	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
+	"github.com/ebrgr/tunetrail/internal/retry"
 )
 
 // Deliverer makes one bounded delivery attempt. It is safe for concurrent use.

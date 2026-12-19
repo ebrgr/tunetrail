@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 )
 
 // EnrichmentProvider is one stored registry row: effective choices (Enabled, Priority) next to

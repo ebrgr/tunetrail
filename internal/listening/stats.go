@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 type Stats struct {

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
+	"github.com/ebrgr/tunetrail/internal/db"
+	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 )
 
 var errRelayRuntimeMissing = errors.New("relay runtime is not configured")

@@ -1,12 +1,12 @@
 package handlers
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/webquery"
+	"github.com/ebrgr/tunetrail/internal/webquery"
 	"net/http"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/utils"
 )
 
 func GetListensHandler(store db.ListenStore) func(w http.ResponseWriter, r *http.Request) {

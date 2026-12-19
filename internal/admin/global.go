@@ -2,8 +2,8 @@ package admin
 
 import (
 	"context"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // DeleteCatalogItem preserves the legacy JSON deletion contract behind the shared policy.

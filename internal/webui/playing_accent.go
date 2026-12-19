@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/imagecache"
-	"github.com/ebrgr/TuneTrail/internal/coveraccent"
+	"github.com/ebrgr/tunetrail/imagecache"
+	"github.com/ebrgr/tunetrail/internal/coveraccent"
 )
 
 // playingAccent returns the cover's three colours as "L C H,L C H,L C H" (OKLCH) for

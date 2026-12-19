@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 	sqlite3 "modernc.org/sqlite"
 )
 

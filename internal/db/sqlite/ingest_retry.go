@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/logger"
 )
 
 const (

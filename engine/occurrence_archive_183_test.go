@@ -7,7 +7,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/export"
+	"github.com/ebrgr/tunetrail/internal/export"
 	"github.com/stretchr/testify/require"
 )
 

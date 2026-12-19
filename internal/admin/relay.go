@@ -2,9 +2,9 @@ package admin
 
 import (
 	"context"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/relay"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/relay"
 )
 
 // Relay returns sensitive values only to the profile owner or an administrator.

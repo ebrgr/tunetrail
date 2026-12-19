@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ebrgr/TuneTrail/imagecache"
-	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/ebrgr/tunetrail/imagecache"
+	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/google/uuid"
 )
 

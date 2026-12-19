@@ -3,7 +3,7 @@ package utils_test
 import (
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/internal/utils"
 	"github.com/stretchr/testify/assert"
 )
 

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/settings"
+	"github.com/ebrgr/tunetrail/internal/settings"
 )
 
 const (

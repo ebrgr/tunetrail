@@ -5,13 +5,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/ebrgr/TuneTrail/internal/export"
+	"github.com/ebrgr/tunetrail/internal/export"
 	"net/url"
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	feedbackview "github.com/ebrgr/TuneTrail/internal/feedback"
+	"github.com/ebrgr/tunetrail/internal/db"
+	feedbackview "github.com/ebrgr/tunetrail/internal/feedback"
 	"github.com/stretchr/testify/require"
 )
 

@@ -11,11 +11,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/adminui"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
-	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/adminui"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )

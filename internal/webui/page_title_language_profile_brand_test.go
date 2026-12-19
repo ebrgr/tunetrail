@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
-	"github.com/ebrgr/TuneTrail/internal/webassets"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/webassets"
 )
 
 func TestPageTitlesFollowLanguageAndProfile(t *testing.T) {

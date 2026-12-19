@@ -1,6 +1,6 @@
 package relay
 
-import "github.com/ebrgr/TuneTrail/internal/relay/policy"
+import "github.com/ebrgr/tunetrail/internal/relay/policy"
 
 type Permission = policy.Permission
 type Permissions = policy.Permissions

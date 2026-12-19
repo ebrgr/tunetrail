@@ -4,7 +4,7 @@ package milestones
 import (
 	"strconv"
 
-	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/listening"
 )
 
 // Level has a stable rule ID shared with future achievement implementations.

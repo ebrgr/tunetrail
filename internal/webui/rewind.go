@@ -10,10 +10,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/summary"
-	"github.com/ebrgr/TuneTrail/internal/webquery"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/summary"
+	"github.com/ebrgr/tunetrail/internal/webquery"
 )
 
 // serveRewind renders period data only after profile visibility checks (ISSUE-375: no fingerprint read).

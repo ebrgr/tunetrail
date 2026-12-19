@@ -3,7 +3,7 @@ package db
 import (
 	"context"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 )
 
 // MetadataRuleStore keeps the literal metadata rules (ISSUE-193). Since ISSUE-270 they are server-wide:

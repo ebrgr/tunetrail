@@ -2,7 +2,7 @@ package importer_test
 
 import (
 	"archive/zip"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"

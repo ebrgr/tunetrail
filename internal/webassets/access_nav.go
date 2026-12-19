@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/url"
 
-	"github.com/ebrgr/TuneTrail/internal/httpx"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/httpx"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // AccountDestination is the account document open to every authenticated session (ISSUE-125).

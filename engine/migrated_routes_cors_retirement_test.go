@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 )

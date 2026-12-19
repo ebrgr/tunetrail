@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 )
 
 // RediscoveryView is the "worth rediscovering" section of the Home page (ISSUE-301). Its

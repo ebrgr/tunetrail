@@ -9,7 +9,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/rs/zerolog"
 )
 
@@ -169,7 +169,7 @@ func TestComponentFromExternalFunctions(t *testing.T) {
 		"github.com/pressly/goose/v3.(*Migrator).up":         "goose/v3",
 		"github.com/pressly/goose/v3.X":                      "goose/v3",
 		"net/http.(*Server).logf":                            "net/http",
-		"github.com/ebrgr/TuneTrail/engine/handlers.Handler": "engine/handlers",
+		"github.com/ebrgr/tunetrail/engine/handlers.Handler": "engine/handlers",
 	} {
 		if got := componentFrom(fn); got != want {
 			t.Errorf("componentFrom(%q) = %q, want %q", fn, got, want)

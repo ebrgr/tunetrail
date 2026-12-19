@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/stretchr/testify/require"
 )
 

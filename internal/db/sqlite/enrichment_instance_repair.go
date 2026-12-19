@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 )
 
 // repairLegacyMusicBrainzInstances rewrites, at startup, the MusicBrainz instance columns that

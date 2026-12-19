@@ -1,9 +1,9 @@
 package adminweb
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/webassets"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/webassets"
 )
 
 // AccessNavigation supplies the same policy used by the destination handlers.

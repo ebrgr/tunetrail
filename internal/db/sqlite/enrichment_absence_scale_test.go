@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/enrichment"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"github.com/stretchr/testify/require"
 )
 

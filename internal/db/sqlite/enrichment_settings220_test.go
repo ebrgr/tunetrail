@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/enrichment"
 	"github.com/stretchr/testify/require"
 )
 

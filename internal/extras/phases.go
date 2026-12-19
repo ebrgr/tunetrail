@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // Phase rule (ISSUE-367). Every threshold is relative to the period, never a fixed

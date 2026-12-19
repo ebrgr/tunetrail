@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 )
 
 // Status describes a completed lookup independently of the ingest state.

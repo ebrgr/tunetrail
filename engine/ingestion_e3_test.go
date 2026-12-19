@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/importer"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/importer"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/stretchr/testify/require"
 )
 

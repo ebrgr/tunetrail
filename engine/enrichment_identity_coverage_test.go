@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
-	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/enrichment"
+	"github.com/ebrgr/tunetrail/internal/mbz"
 )
 
 // TestIdentityProviderCoverage makes a newly registered identity source require its own simulated case.

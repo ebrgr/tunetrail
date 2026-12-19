@@ -3,8 +3,8 @@ package engine
 import (
 	"fmt"
 
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 	"golang.org/x/crypto/bcrypt"
 )
 

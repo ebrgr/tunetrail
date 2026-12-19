@@ -2,13 +2,13 @@ package webui
 
 import (
 	"bytes"
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 )
 
 // TestLocalizedRelativeTime checks thresholds without modifying the original clock or timezone.

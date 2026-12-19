@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"strings"
 
-	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
+	migrations "github.com/ebrgr/tunetrail/db/migrations_sqlite"
 )
 
 // validateSchemaLayout checks columns, constraints, indexes and guards against

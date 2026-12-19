@@ -9,12 +9,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/export"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/export"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/importer"
-	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/importer"
+	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/stretchr/testify/require"
 )
 

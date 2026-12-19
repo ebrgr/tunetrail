@@ -8,9 +8,9 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
-	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 	"github.com/google/uuid"
 )
 

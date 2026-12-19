@@ -1,9 +1,9 @@
 package adminweb
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/httpx"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/httpx"
+	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/google/uuid"
 	"net/http"
 )

@@ -6,10 +6,10 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/adminweb"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // mediaDestination retains personal public reads and global administrative access to survivors.

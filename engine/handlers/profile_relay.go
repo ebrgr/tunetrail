@@ -1,10 +1,10 @@
 package handlers
 
 import (
-	"github.com/ebrgr/TuneTrail/engine/middleware"
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/relay"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/engine/middleware"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/relay"
+	"github.com/ebrgr/tunetrail/internal/utils"
 	"net/http"
 	"time"
 )

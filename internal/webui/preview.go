@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/i18n"
-	"github.com/ebrgr/TuneTrail/internal/version"
-	"github.com/ebrgr/TuneTrail/internal/webassets"
+	"github.com/ebrgr/tunetrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/version"
+	"github.com/ebrgr/tunetrail/internal/webassets"
 )
 
 var files = webassets.FS{Prefix: "public"}

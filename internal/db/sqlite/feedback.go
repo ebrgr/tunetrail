@@ -3,7 +3,7 @@ package sqlite
 import (
 	"context"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // SetRecordingFeedback stores only the destination profile and preserves newer restore values.

@@ -3,8 +3,8 @@ package engine
 import (
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )

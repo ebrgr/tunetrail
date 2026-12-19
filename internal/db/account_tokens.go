@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/google/uuid"
 )
 

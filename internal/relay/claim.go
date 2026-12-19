@@ -1,6 +1,6 @@
 package relay
 
-import "github.com/ebrgr/TuneTrail/internal/relay/policy"
+import "github.com/ebrgr/tunetrail/internal/relay/policy"
 
 // Compatibility sentinels retain the same error identity across both package paths.
 var (

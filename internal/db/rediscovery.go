@@ -3,7 +3,7 @@ package db
 import (
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // RediscoveryMonths is the fixed pause after which a much played recording is suggested again.

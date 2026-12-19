@@ -19,7 +19,7 @@ import (
 	"testing"
 )
 
-const modulePath = "github.com/ebrgr/TuneTrail"
+const modulePath = "github.com/ebrgr/tunetrail"
 
 // Packages are named by their directory relative to the module root.
 const (

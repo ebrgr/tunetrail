@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/engine/handlers"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
-	"github.com/ebrgr/TuneTrail/internal/listening"
-	"github.com/ebrgr/TuneTrail/internal/summary"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/engine/handlers"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/summary"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 )
 
 // issue176Fixture reproduces the ISSUE-176 data: twenty listens per day on the

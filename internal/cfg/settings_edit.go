@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/settings"
+	"github.com/ebrgr/tunetrail/internal/settings"
 )
 
 // settingField maps the supported environment names to their TOML location and type.

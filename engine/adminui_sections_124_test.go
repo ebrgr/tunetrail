@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/adminui"
+	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )

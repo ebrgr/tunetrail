@@ -3,8 +3,8 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/utils"
 )
 
 type ServerConfig struct {

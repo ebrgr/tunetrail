@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/adminui"
-	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/adminui"
+	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/stretchr/testify/require"
 )
 

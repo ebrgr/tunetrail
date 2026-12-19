@@ -3,9 +3,9 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/ebrgr/TuneTrail/engine/middleware"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/utils"
+	"github.com/ebrgr/tunetrail/engine/middleware"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/utils"
 )
 
 func ListProfilesHandler(store db.ProfileStore) http.HandlerFunc {

@@ -23,7 +23,7 @@ variables, including `TUNETRAIL_DATA_DIR`, `TUNETRAIL_ADMIN_PASSWORD` and
 `TUNETRAIL_IMAGE_TAG`. This is separate from application compatibility above.
 Before upgrading, rename the seven deployment keys once in `deploy/.env`,
 keeping their values. See the complete old-to-new name table and commands in
-[DEPLOYMENT.md](https://github.com/ebrgr/TuneTrail/blob/main/DEPLOYMENT.md#update-an-existing-deployment-environment).
+[DEPLOYMENT.md](https://github.com/ebrgr/tunetrail/blob/main/DEPLOYMENT.md#update-an-existing-deployment-environment).
 An absent or empty `TUNETRAIL_ADMIN_PASSWORD` fails Compose validation.
 
 ## Server configuration tabs

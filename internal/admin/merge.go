@@ -2,8 +2,8 @@ package admin
 
 import (
 	"context"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // ValidateMerge rejects malformed identities before the transactional existence checks.

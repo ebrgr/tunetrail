@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 func (s *Sqlite) CountListens(ctx context.Context, timeframe db.Timeframe) (int64, error) {

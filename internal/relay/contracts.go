@@ -3,7 +3,7 @@ package relay
 import (
 	"net/netip"
 
-	"github.com/ebrgr/TuneTrail/internal/relay/policy"
+	"github.com/ebrgr/tunetrail/internal/relay/policy"
 )
 
 type Class = policy.Class

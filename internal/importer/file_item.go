@@ -6,8 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ebrgr/TuneTrail/internal/export"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/export"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 )
 
 // ErrRequiredTextTooLarge can be shown without exposing the imported text.

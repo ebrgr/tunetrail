@@ -1,8 +1,8 @@
 package webui
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/version"
-	"github.com/ebrgr/TuneTrail/internal/webassets"
+	"github.com/ebrgr/tunetrail/internal/version"
+	"github.com/ebrgr/tunetrail/internal/webassets"
 	"net/http"
 )
 

@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )

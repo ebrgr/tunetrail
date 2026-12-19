@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
+	"github.com/ebrgr/tunetrail/internal/listenbrainz"
 	"github.com/stretchr/testify/require"
 )
 

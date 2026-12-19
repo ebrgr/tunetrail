@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	feedbackview "github.com/ebrgr/TuneTrail/internal/feedback"
-	"github.com/ebrgr/TuneTrail/internal/listening"
-	"github.com/ebrgr/TuneTrail/internal/memkv"
+	"github.com/ebrgr/tunetrail/internal/db"
+	feedbackview "github.com/ebrgr/tunetrail/internal/feedback"
+	"github.com/ebrgr/tunetrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/stretchr/testify/require"
 )
 

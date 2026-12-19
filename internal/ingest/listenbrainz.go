@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
+	"github.com/ebrgr/tunetrail/internal/listenbrainz"
 	"github.com/google/uuid"
 )
 

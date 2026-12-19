@@ -10,7 +10,7 @@ import { checkLinks } from "./integrations/check-links.mjs";
 // GitHub Pages project address of this repository. A custom domain needs `site` set to it
 // and `base` set to "/"; nothing else changes (ISSUE-048).
 const site = "https://ebrgr.github.io";
-const base = "/TuneTrail";
+const base = "/tunetrail";
 
 // https://astro.build/config
 export default defineConfig({
@@ -28,7 +28,7 @@ export default defineConfig({
         {
           icon: "github",
           label: "GitHub",
-          href: "https://github.com/ebrgr/TuneTrail",
+          href: "https://github.com/ebrgr/tunetrail",
         },
       ],
       sidebar: [

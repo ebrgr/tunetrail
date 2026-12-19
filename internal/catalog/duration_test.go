@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/catalog"
-	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/catalog"
+	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

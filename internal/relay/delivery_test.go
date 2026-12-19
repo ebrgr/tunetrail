@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
-	"github.com/ebrgr/TuneTrail/internal/retry"
+	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
+	"github.com/ebrgr/tunetrail/internal/retry"
 	"github.com/stretchr/testify/require"
 )
 

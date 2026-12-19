@@ -2,7 +2,7 @@ package sqlite
 
 import (
 	"context"
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	"github.com/ebrgr/tunetrail/internal/enrichment"
 )
 
 // ResolveNextEnrichment keeps the ISSUE-174 entry point: one provider, no fallback.

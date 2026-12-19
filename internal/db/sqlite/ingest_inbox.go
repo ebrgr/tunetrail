@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // Count complete days from the frozen projection, subtracting internal checkpoints because its

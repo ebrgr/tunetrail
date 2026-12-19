@@ -2,7 +2,7 @@ package webui
 
 import (
 	"bytes"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/stretchr/testify/require"
 	"testing"
 )

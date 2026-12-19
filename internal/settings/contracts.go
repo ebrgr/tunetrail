@@ -65,5 +65,5 @@ const (
 	SUBSONIC_URL_ENV              = "KOITO_SUBSONIC_URL"
 	SUBSONIC_PARAMS_ENV           = "KOITO_SUBSONIC_PARAMS"
 	FORCE_TZ                      = "KOITO_FORCE_TZ"
-	ProjectURL                    = "https://github.com/ebrgr/TuneTrail"
+	ProjectURL                    = "https://github.com/ebrgr/tunetrail"
 )

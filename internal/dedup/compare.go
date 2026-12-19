@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 )

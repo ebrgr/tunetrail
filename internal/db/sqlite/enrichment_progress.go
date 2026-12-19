@@ -2,7 +2,7 @@ package sqlite
 
 import (
 	"context"
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // ISSUE-377: enrichmentProgressTotalsSQL pins idx_ingest_occurrence on the ingest_events join. Without it the planner

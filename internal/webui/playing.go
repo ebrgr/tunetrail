@@ -3,7 +3,7 @@ package webui
 import (
 	"fmt"
 
-	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/listening"
 )
 
 // playingItem whitelists the public card fields, preferring this playback's metadata.

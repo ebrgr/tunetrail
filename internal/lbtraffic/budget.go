@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/retry"
+	"github.com/ebrgr/tunetrail/internal/retry"
 )
 
 var budget struct {

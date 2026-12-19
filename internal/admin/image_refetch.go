@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/catalog"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/catalog"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // refetchTimeout keeps one request below the usual reverse proxy limit of a minute.

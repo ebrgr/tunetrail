@@ -3,7 +3,7 @@ package webui
 import (
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/webassets"
+	"github.com/ebrgr/tunetrail/internal/webassets"
 	"golang.org/x/text/language"
 )
 

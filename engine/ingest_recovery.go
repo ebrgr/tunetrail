@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/mbz"
 )
 
 type ingestResolver interface {

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/ebrgr/TuneTrail/internal/webui"
+	"github.com/ebrgr/tunetrail/internal/webui"
 	"log"
 	"net"
 	"net/http"

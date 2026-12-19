@@ -2,7 +2,7 @@ package ingest
 
 import (
 	"encoding/json"
-	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
+	"github.com/ebrgr/tunetrail/internal/listenbrainz"
 	"github.com/stretchr/testify/require"
 	"strings"
 	"testing"

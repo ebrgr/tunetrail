@@ -34,7 +34,7 @@ COPY langs/ ./langs/
 ARG TUNETRAIL_VERSION=0.0.236
 LABEL org.opencontainers.image.title="TuneTrail" \
       org.opencontainers.image.description="ListenBrainz-compatible scrobbling with simple public listening profiles" \
-      org.opencontainers.image.source="https://github.com/ebrgr/TuneTrail" \
+      org.opencontainers.image.source="https://github.com/ebrgr/tunetrail" \
       org.opencontainers.image.version=$TUNETRAIL_VERSION
 # Keep data directory, bind address and port configurable at runtime.
 # Defaults are /etc/tunetrail, all interfaces and port 4110.

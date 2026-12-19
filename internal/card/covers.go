@@ -7,8 +7,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/imagecache"
-	"github.com/ebrgr/TuneTrail/internal/imagepipeline"
+	"github.com/ebrgr/tunetrail/imagecache"
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 	"github.com/google/uuid"
 )
 

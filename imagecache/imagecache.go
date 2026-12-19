@@ -15,10 +15,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/imagefetch"
-	"github.com/ebrgr/TuneTrail/internal/imagepipeline"
-	"github.com/ebrgr/TuneTrail/internal/imagework"
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/imagefetch"
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
+	"github.com/ebrgr/tunetrail/internal/imagework"
 	"github.com/google/uuid"
 )
 

@@ -112,7 +112,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for setup, upgrades and local builds. If you 
 
 ## Contributing
 
-Bug reports and feature ideas are welcome as [GitHub issues](https://github.com/ebrgr/TuneTrail/issues). Open tasks from the roadmap are mirrored there, so check for an existing issue first. If you plan a code change, open an issue to talk it through, then read [DEVELOPMENT.md](DEVELOPMENT.md) and run `make check` before you send anything.
+Bug reports and feature ideas are welcome as [GitHub issues](https://github.com/ebrgr/tunetrail/issues). Open tasks from the roadmap are mirrored there, so check for an existing issue first. If you plan a code change, open an issue to talk it through, then read [DEVELOPMENT.md](DEVELOPMENT.md) and run `make check` before you send anything.
 
 ## Development
 

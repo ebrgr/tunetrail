@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // Minimums of the genre flow (ISSUE-367): below them the view explains why instead of drawing.

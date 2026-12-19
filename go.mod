@@ -1,4 +1,4 @@
-module github.com/ebrgr/TuneTrail
+module github.com/ebrgr/tunetrail
 
 go 1.26.12
 

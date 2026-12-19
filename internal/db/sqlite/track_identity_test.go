@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )

@@ -7,10 +7,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
-	"github.com/ebrgr/TuneTrail/internal/images"
-	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/images"
+	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )

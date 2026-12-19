@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/rs/zerolog"
 )
 
@@ -34,7 +34,7 @@ type componentKey struct{}
 
 // modulePrefix is the import path of this module; it delimits package paths
 // when deriving the component of a log line from the call stack.
-const modulePrefix = "github.com/ebrgr/TuneTrail/"
+const modulePrefix = "github.com/ebrgr/tunetrail/"
 
 // moduleRoot is the module directory on disk, derived from this file
 // (<root>/internal/logger/logger.go), so components survive inlining and any

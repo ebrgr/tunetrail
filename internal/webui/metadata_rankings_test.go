@@ -1,7 +1,7 @@
 package webui
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"strings"
 	"testing"
 )

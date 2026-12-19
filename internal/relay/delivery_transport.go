@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
+	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 )
 
 // Allowlist grants exceptions by endpoint host:port or resolved IP/CIDR.

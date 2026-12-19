@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
+	"github.com/ebrgr/tunetrail/internal/db"
+	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 	"github.com/google/uuid"
 )
 

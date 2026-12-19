@@ -2,14 +2,14 @@ package webui
 
 import (
 	"encoding/json"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/engine/handlers"
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/engine/handlers"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // TestHistoryHTMLAndJSONShareCivilMonthBounds checks an independent Kathmandu fixture.

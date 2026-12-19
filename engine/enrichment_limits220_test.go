@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
-	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 	"github.com/stretchr/testify/require"
 )
 

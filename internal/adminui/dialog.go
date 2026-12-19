@@ -3,7 +3,7 @@ package adminui
 import (
 	"net/http"
 
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/adminweb"
 )
 
 // dialogRequested scopes progressive enhancement to a media task dialog.

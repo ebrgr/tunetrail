@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/db"
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 )
 
 type enrichmentReasonKey struct {

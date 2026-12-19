@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 )
 
 const historicalSource = "enrichment-history"

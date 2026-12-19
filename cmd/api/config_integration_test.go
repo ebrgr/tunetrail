@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 )
 
 // TestTOMLStartupAndReset verifies the real command uses the same _FILE directory for both operations.

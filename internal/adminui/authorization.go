@@ -1,8 +1,8 @@
 package adminui
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/db"
 	"net/http"
 	"strings"
 )

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/stretchr/testify/require"
 )
 

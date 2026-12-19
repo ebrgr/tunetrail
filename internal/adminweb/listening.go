@@ -3,8 +3,8 @@ package adminweb
 import (
 	"net/http"
 
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // CanReadListening resolves a human session only when anonymous access is denied.

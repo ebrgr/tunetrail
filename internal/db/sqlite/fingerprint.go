@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // GetListeningFingerprint returns clock, recording and artist aggregates in one statement.

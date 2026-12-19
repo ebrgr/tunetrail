@@ -7,8 +7,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 )
 
 // saveNativeOccurrenceAliases adds only names with an unambiguous owner under the resolver lock.

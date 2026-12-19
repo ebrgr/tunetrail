@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
-	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 )
 
 // enrichmentLimit applies a separate request budget without changing the shared service budget.

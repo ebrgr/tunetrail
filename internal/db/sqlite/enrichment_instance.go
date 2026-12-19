@@ -3,7 +3,7 @@ package sqlite
 import (
 	"database/sql/driver"
 
-	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 	sqlite3 "modernc.org/sqlite"
 )
 

@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/settings"
+	"github.com/ebrgr/tunetrail/internal/settings"
 )
 
 var (

@@ -1,8 +1,8 @@
 package engine
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/adminui"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/adminui"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 )
 
 // adminSettings binds the UI configuration operations to the process configuration.

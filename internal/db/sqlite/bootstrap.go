@@ -15,8 +15,8 @@ import (
 	"strings"
 	"syscall"
 
-	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
-	"github.com/ebrgr/TuneTrail/internal/logger"
+	migrations "github.com/ebrgr/tunetrail/db/migrations_sqlite"
+	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/pressly/goose/v3"
 	"github.com/rs/zerolog"
 	sqlitedriver "modernc.org/sqlite"

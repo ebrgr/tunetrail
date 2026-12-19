@@ -12,7 +12,7 @@ func TestUserAgentIdentifiesTuneTrail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "TuneTrail/0.9 ( https://github.com/ebrgr/TuneTrail )"; c.userAgent != want {
+	if want := "TuneTrail/0.9 ( https://github.com/ebrgr/tunetrail )"; c.userAgent != want {
 		t.Fatalf("User-Agent %q, want %q", c.userAgent, want)
 	}
 	if strings.Contains(strings.ToLower(c.userAgent), "koito") {

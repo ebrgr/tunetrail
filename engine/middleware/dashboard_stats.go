@@ -4,10 +4,10 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/listenbrainz"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // DashboardStatsRead preserves decision-025 resolution using only profile and user stores.

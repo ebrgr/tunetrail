@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // TestInterestCurveStaysWithinEachInterval detects overshoot below zero and above peaks.

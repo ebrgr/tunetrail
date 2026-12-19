@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/httpx"
+	"github.com/ebrgr/tunetrail/internal/httpx"
 )
 
 var routeSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

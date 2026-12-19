@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sync"
 
-	migrations_sqlite "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
+	migrations_sqlite "github.com/ebrgr/tunetrail/db/migrations_sqlite"
 	"github.com/google/uuid"
 	"github.com/pressly/goose/v3"
 	sqlitedriver "modernc.org/sqlite"

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/adminui"
+	"github.com/ebrgr/tunetrail/internal/adminui"
 
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +24,7 @@ func TestAdminActionsItemsByRole(t *testing.T) {
 	a := newProfileTestApp(t)
 	body := a.request(http.MethodGet, "/default", "", "", false).Body.String()
 	visitor := adminActions(t, body)
-	require.Contains(t, body, `href="https://github.com/ebrgr/TuneTrail"`)
+	require.Contains(t, body, `href="https://github.com/ebrgr/tunetrail"`)
 	require.Contains(t, body, `rel="noopener"`)
 	require.Contains(t, visitor, `href="/login?next=%2Fdefault"`)
 	require.NotContains(t, visitor, "/admin/settings")

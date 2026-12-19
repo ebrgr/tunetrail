@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
-	"github.com/ebrgr/TuneTrail/internal/mbz"
-	"github.com/ebrgr/TuneTrail/internal/relay"
-	"github.com/ebrgr/TuneTrail/internal/relayoutbox"
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/relay"
+	"github.com/ebrgr/tunetrail/internal/relayoutbox"
 	"github.com/stretchr/testify/require"
 )
 

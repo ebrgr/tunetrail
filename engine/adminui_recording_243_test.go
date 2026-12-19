@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/adminui"
+	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/stretchr/testify/require"
 )
 

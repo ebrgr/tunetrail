@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 
-	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
+	migrations "github.com/ebrgr/tunetrail/db/migrations_sqlite"
 )
 
 // rediscoveryMeasureDB builds a temporary file database with the production DSN and opens it as the

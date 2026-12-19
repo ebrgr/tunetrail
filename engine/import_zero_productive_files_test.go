@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/importer"
-	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/importer"
+	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/stretchr/testify/require"
 )
 

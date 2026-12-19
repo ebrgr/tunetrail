@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
-	"github.com/ebrgr/TuneTrail/internal/lbtraffic"
-	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
-	"github.com/ebrgr/TuneTrail/internal/relay"
-	"github.com/ebrgr/TuneTrail/internal/version"
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/lbtraffic"
+	"github.com/ebrgr/tunetrail/internal/listenbrainz"
+	"github.com/ebrgr/tunetrail/internal/relay"
+	"github.com/ebrgr/tunetrail/internal/version"
 )
 
 var officialTransport = relay.PublicHTTPSTransport()
@@ -68,7 +68,7 @@ func (c Client) request(ctx context.Context, method, path, token string) (*http.
 		return nil, ErrRemote
 	}
 	req.Header.Set("Authorization", "Token "+token)
-	req.Header.Set("User-Agent", "TuneTrail/"+version.Current+" (https://github.com/ebrgr/TuneTrail)")
+	req.Header.Set("User-Agent", "TuneTrail/"+version.Current+" (https://github.com/ebrgr/tunetrail)")
 	req.Header.Set("Accept", "application/json")
 	client := http.Client{}
 	if c.Base == "" {

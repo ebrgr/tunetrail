@@ -3,7 +3,7 @@ package imagework
 import (
 	"context"
 	"errors"
-	"github.com/ebrgr/TuneTrail/internal/imagepipeline"
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 	"sync/atomic"
 	"testing"
 	"time"

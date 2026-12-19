@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
-	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
-	"github.com/ebrgr/TuneTrail/internal/retry"
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
+	"github.com/ebrgr/tunetrail/internal/retry"
 	"github.com/google/uuid"
 )
 

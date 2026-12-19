@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/dedup"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/dedup"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 )
 
 // PreviewReconciliation reads candidates in one snapshot without admitting receipts or enriching metadata.

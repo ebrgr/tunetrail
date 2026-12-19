@@ -2,7 +2,7 @@ package enrichment
 
 import (
 	"fmt"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"net/http"
 	"net/http/httptest"
 	"strings"

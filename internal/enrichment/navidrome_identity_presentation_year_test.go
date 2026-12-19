@@ -2,7 +2,7 @@ package enrichment
 
 import (
 	"encoding/json"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"

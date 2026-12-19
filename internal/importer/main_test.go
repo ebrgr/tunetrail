@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 )
 
 // TestMain pins the process-wide configuration once (cfg.Load is a sync.Once):

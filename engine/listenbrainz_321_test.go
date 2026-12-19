@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/engine/middleware"
+	"github.com/ebrgr/tunetrail/engine/middleware"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )

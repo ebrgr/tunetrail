@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/ebrgr/tunetrail/internal/logger"
 )
 
 type blockedAddress struct{ code, category string }

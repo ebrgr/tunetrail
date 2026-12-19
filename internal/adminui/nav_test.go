@@ -1,11 +1,11 @@
 package adminui
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/admin"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // TestAdminNavAdaptsProfile checks the administration's adapter to the shared sidebar.

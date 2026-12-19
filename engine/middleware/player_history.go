@@ -3,7 +3,7 @@ package middleware
 import (
 	"net/http"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // profileReadStore supplies profile resolution and session authorization for listening reads.

@@ -1,7 +1,7 @@
 package webui
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"

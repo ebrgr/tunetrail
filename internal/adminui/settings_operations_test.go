@@ -1,6 +1,6 @@
 package adminui
 
-import "github.com/ebrgr/TuneTrail/internal/cfg"
+import "github.com/ebrgr/tunetrail/internal/cfg"
 
 // settingsOperations supplies cfg operations to synthetic configuration stores.
 type settingsOperations struct{}

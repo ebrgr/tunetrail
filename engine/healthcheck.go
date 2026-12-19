@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/cfg"
 )
 
 // HealthCheck asks the running server for its health on the configured address

@@ -2,7 +2,7 @@
 package enrichment
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/enrichment/types"
 )
 
 type Status = types.Status

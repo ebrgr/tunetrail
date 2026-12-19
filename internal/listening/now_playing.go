@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/memkv"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/memkv"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 // SubmittedMetadata carries the playing_now submission that the public

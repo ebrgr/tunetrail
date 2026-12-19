@@ -2,7 +2,7 @@ package webui
 
 import (
 	"encoding/json"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 )
 
 // TestTranslatedRewindAndPartialFailures checks populated content and safe failure messages.

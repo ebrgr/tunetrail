@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
+	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 )
 
 // RelayStatus reads the relay state of one profile without its credential, DNS or network (ISSUE-268).

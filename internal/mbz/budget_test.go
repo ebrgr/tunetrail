@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/queue"
+	"github.com/ebrgr/tunetrail/queue"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )

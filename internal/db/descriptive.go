@@ -1,6 +1,6 @@
 package db
 
-import "github.com/ebrgr/TuneTrail/internal/models"
+import "github.com/ebrgr/tunetrail/internal/models"
 
 // DescriptiveValue retains the source needed to attribute displayed metadata.
 type DescriptiveValue struct {

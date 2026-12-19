@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/listenbrainz"
 )
 
 // ListenBrainzProtocol supplies crossdomain headers even on errors and non-browser requests.
