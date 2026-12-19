@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.235] - 2026-12-19
+
 ### Fixed
 
 - "Now playing" expires by the same duration it shows, preferring the player's over the catalog's, and a repeated notification of the same track is ignored, as in ListenBrainz (ISSUE-393).
