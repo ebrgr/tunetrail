@@ -47,26 +47,43 @@ func (n NowPlaying) DisplayInfo() (album string, duration int32) {
 	if album == strings.TrimSpace(n.Track.Title) {
 		album = ""
 	}
-	duration = n.Track.Duration
-	var submitted struct {
-		Release string `json:"release_name"`
-		Info    struct {
-			Duration   int32 `json:"duration"`
-			DurationMs int32 `json:"duration_ms"`
-		} `json:"additional_info"`
+	if name := strings.TrimSpace(n.Submitted.fields().Release); name != "" {
+		album = name
 	}
-	// Invalid cached JSON degrades to catalog data; ingestion normally validates it.
-	if json.Unmarshal(n.Submitted.TrackMeta, &submitted) == nil {
-		if name := strings.TrimSpace(submitted.Release); name != "" {
-			album = name
-		}
-		if submitted.Info.Duration > 0 {
-			duration = submitted.Info.Duration
-		} else if submitted.Info.DurationMs >= 1000 {
-			duration = submitted.Info.DurationMs / 1000
-		}
+	return album, n.Submitted.Duration(n.Track.Duration)
+}
+
+// Duration returns the playback length in seconds: the submitted one when positive,
+// otherwise the catalog's. Zero means unknown. The cache expiry and the reported
+// duration both come from here, so they cannot disagree (ISSUE-393).
+func (m SubmittedMetadata) Duration(catalog int32) int32 {
+	info := m.fields().Info
+	if info.Duration > 0 {
+		return info.Duration
 	}
-	return album, duration
+	if info.DurationMs >= 1000 {
+		return info.DurationMs / 1000
+	}
+	return max(catalog, 0)
+}
+
+// submittedFields are the parts of the submission that override the catalog.
+type submittedFields struct {
+	Release string `json:"release_name"`
+	Info    struct {
+		Duration   int32 `json:"duration"`
+		DurationMs int32 `json:"duration_ms"`
+	} `json:"additional_info"`
+}
+
+// fields decodes the overrides. Invalid cached JSON degrades to catalog data
+// (ISSUE-393); ingestion normally validates it.
+func (m SubmittedMetadata) fields() submittedFields {
+	var fields submittedFields
+	if json.Unmarshal(m.TrackMeta, &fields) != nil {
+		return submittedFields{}
+	}
+	return fields
 }
 
 // ReadNowPlaying pairs the token with the submitted snapshot and clears only the stale entry observed.

@@ -119,22 +119,38 @@ sends `X-Accel-Buffering: no`, which nginx honours unless configured to ignore i
 ## Internal playback lifetime
 
 Players submit `playing_now` to `/apis/listenbrainz/1/submit-listens` with the
-profile's API key. The optional `listened_at` supplies the playback start in Unix
-seconds. TuneTrail accepts it only if it is no more than **5 seconds ahead of
-receipt time**, and no older than the track's duration. When duration is unknown,
-the maximum age is **10 minutes**. An implausible value falls back to receipt time.
+profile's API key.
 
-Without `listened_at`, a new track starts at receipt time. A repeated notification
-for the same resolved track in the same profile, while its cache entry is
-still live, keeps the stored start. A plausible explicit `listened_at` replaces
-the start even for a repeated track. Changing tracks starts a new playback;
-returning to a previous track also starts a new playback. A notification received
-after expiration starts a new playback even if the track is the same.
+The **duration** of a playback is the positive `additional_info.duration`
+(seconds) or `duration_ms` (at least 1000) the player submitted, otherwise the
+catalog's. The same value sets the expiry and is shown in the browser and in the
+network display state. When neither source has one, the duration is omitted and
+the entry lasts **10 minutes**.
 
-The entry expires at **start plus track duration**, or start plus **10 minutes**
-when duration is unknown. Repeated timestamp-free notifications do not extend
-that deadline. Playback state is isolated per profile and stored only in memory;
-a server restart clears it. Missing or deleted tracks are cleared on read.
+The optional `listened_at` supplies the playback start in Unix seconds.
+TuneTrail accepts it only if it is no more than **5 seconds ahead of receipt
+time**, and no older than the duration (10 minutes when unknown). An implausible
+value falls back to receipt time. Without `listened_at`, a new track starts at
+receipt time.
+
+A notification for the same resolved track in the same profile, while its cache
+entry is still live, **keeps the stored start** if it has no `listened_at` or the
+same one, even after that start is older than the duration. A plausible,
+different `listened_at` replaces the start. Changing tracks starts a new
+playback; returning to a previous track also starts a new playback. A
+notification received after expiration starts a new playback even if the track is
+the same.
+
+A new playback expires at **start plus duration**. A notification that keeps the
+stored start expires **one full duration after it is received** (or at start plus
+duration, if later), because TuneTrail does not know how far into the track the
+player is, for example after a pause. So a track can stay listed for up to one
+duration after the player stops following such a notification, and `startedAt`
+plus `duration` in the display state can lie in the past while it is playing.
+A pause that outlasts the remaining time still ends the entry until the player
+notifies again. Playback state is isolated per profile and stored only in
+memory; a server restart clears it. Missing or deleted tracks are cleared on
+read.
 
 The internal start controls cache expiry and the browser's playback state;
 it is not exposed by the ListenBrainz response. Clients cannot estimate progress

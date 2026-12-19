@@ -81,33 +81,73 @@ func TestNowPlayingRepeatsAndChanges(t *testing.T) {
 	})
 }
 
-// TestNowPlayingExpiry proves repeats cannot extend the original deadline.
+// TestNowPlayingExpiry covers the deadline of a first notification and of repeats
+// that keep the start, which count a full duration from their receipt (ISSUE-393).
 func TestNowPlayingExpiry(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		duration int32
+		catalog  int32
+		meta     string
 		lifetime time.Duration
 	}{
-		{"known duration", 180, 180 * time.Second},
-		{"unknown duration", 0, 10 * time.Minute},
+		{"catalog duration", 180, "", 180 * time.Second},
+		{"unknown duration", 0, "", 10 * time.Minute},
+		{"submitted seconds beat catalog", 22, `{"additional_info":{"duration":600}}`, 600 * time.Second},
+		{"submitted milliseconds beat catalog", 600, `{"additional_info":{"duration_ms":266000}}`, 266 * time.Second},
+		{"invalid submission uses catalog", 180, `{"additional_info":{"duration":-1,"duration_ms":999}}`, 180 * time.Second},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				t.Cleanup(func() { memkv.Store.Delete("now-playing:18904") })
-				a := &models.Track{ID: 1, Duration: tc.duration}
-				first := time.Now()
-				setNowPlaying(18904, a, first.Add(-30*time.Second), first, listening.SubmittedMetadata{})
-				time.Sleep(tc.lifetime - 31*time.Second)
-				setNowPlaying(18904, a, time.Time{}, time.Now(), listening.SubmittedMetadata{})
-				require.Equal(t, first.Add(-30*time.Second), playback189(t, 18904).StartedAt)
-				time.Sleep(time.Second)
-				_, found := memkv.Store.Get("now-playing:18904")
-				require.False(t, found, "must expire at start plus lifetime")
-				setNowPlaying(18904, a, time.Time{}, time.Now(), listening.SubmittedMetadata{})
-				require.Equal(t, time.Now(), playback189(t, 18904).StartedAt)
+		for _, explicit := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/explicit=%t", tc.name, explicit), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					t.Cleanup(func() { memkv.Store.Delete("now-playing:18904") })
+					a := &models.Track{ID: 1, Duration: tc.catalog}
+					meta := listening.SubmittedMetadata{TrackMeta: []byte(tc.meta)}
+					first := time.Now()
+					start := first.Add(-20 * time.Second)
+					live := func() bool {
+						_, found := memkv.Store.Get("now-playing:18904")
+						return found
+					}
+					setNowPlaying(18904, a, start, first, meta)
+					_, expiresAt := listening.State(18904)
+					require.Equal(t, start.Add(tc.lifetime), expiresAt)
+					// The repeat arrives just before the end, as after a pause.
+					time.Sleep(tc.lifetime - 21*time.Second)
+					var requested time.Time
+					if explicit {
+						requested = start
+					}
+					setNowPlaying(18904, a, requested, time.Now(), meta)
+					require.Equal(t, start, playback189(t, 18904).StartedAt)
+					// Past start plus duration, and past the duration since that start.
+					time.Sleep(tc.lifetime - time.Second)
+					require.True(t, live(), "a repeated track must outlive start plus duration")
+					setNowPlaying(18904, a, requested, time.Now(), meta)
+					require.Equal(t, start, playback189(t, 18904).StartedAt)
+					time.Sleep(tc.lifetime - time.Second)
+					require.True(t, live())
+					time.Sleep(time.Second)
+					require.False(t, live(), "must expire one duration after the last repeat")
+					setNowPlaying(18904, a, time.Time{}, time.Now(), meta)
+					require.Equal(t, time.Now(), playback189(t, 18904).StartedAt)
+				})
 			})
-		})
+		}
 	}
+}
+
+// TestNowPlayingRepeatWithFutureStart keeps the deadline of a start that is ahead
+// of receipt within the tolerance (ISSUE-393).
+func TestNowPlayingRepeatWithFutureStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		t.Cleanup(func() { memkv.Store.Delete("now-playing:18906") })
+		a := &models.Track{ID: 1, Duration: 180}
+		start := time.Now().Add(5 * time.Second)
+		setNowPlaying(18906, a, start, time.Now(), listening.SubmittedMetadata{})
+		setNowPlaying(18906, a, time.Time{}, time.Now(), listening.SubmittedMetadata{})
+		_, expiresAt := listening.State(18906)
+		require.Equal(t, start.Add(180*time.Second), expiresAt)
+	})
 }
 
 // TestNowPlayingConcurrentRepeats preserves the first live start under concurrent notifications.
