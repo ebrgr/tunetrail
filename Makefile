@@ -125,7 +125,7 @@ build: api.build
 multiuser.check: api.build
 	python3 scripts/validate_multiuser.py --binary ./tunetrail
 
-# The TuneTrail 0.0.N patch version increases once per accepted task, in the commit
+# The TuneTrail patch version increases once per accepted task, in the commit
 # created by issue.publish; version.bump stays available for manual use.
 .PHONY: version.check version.bump
 version.check:

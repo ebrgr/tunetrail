@@ -118,7 +118,7 @@ Bug reports and feature ideas are welcome as [GitHub issues](https://github.com/
 
 ## Development
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) and the [development roadmap](<backlog/docs/roadmaps/doc-001 - ROADMAP.md>). The current source version is **TuneTrail 0.0.236**; the 0.0.N version advances once per accepted task, when `make issue.publish` publishes it (for example, 0.0.142 to 0.0.143), and `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
+See [DEVELOPMENT.md](DEVELOPMENT.md) and the [development roadmap](<backlog/docs/roadmaps/doc-001 - ROADMAP.md>). The current source version is **TuneTrail 0.0.236**; the patch number advances once per accepted task, when `make issue.publish` publishes it (for example, 0.1.0 to 0.1.1), and `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
 
 ## Origin
 

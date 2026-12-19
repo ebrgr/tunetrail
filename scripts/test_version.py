@@ -165,9 +165,27 @@ class VersionTests(unittest.TestCase):
                     result = self.run_version(flag)
                     self.assertEqual(result.returncode == 0, accepted, result.stderr)
 
+    def test_new_release_line(self):
+        # A new line restarts the patch count and still ranks above every earlier version.
+        for parent in ["0.141", "0.0.236"]:
+            with self.subTest(parent=parent):
+                self.files(parent)
+                self.commit()
+                self.files("0.1.0")
+                self.commit()
+                self.assertEqual(self.run_version("--check-parent").returncode, 0)
+        result = self.run_version("--bump")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.1.1\n")
+        self.commit()
+        self.assertEqual(self.run_version("--check-parent").returncode, 0)
+        self.files("0.0.300")
+        self.commit()
+        self.assertNotEqual(self.run_version("--check-not-lower").returncode, 0)
+
     def test_invalid_version_rejected(self):
-        # Current source versions require canonical 0.0.N without leading zeroes.
-        for version in ["0.0.03", "0.141", "0.3.2", "1.0", "0.0.3-SUM-RC3"]:
+        # Current source versions require canonical 0.M.N without leading zeroes.
+        for version in ["0.0.03", "0.01.0", "0.141", "1.0", "1.0.0", "0.0.3-SUM-RC3"]:
             with self.subTest(version=version):
                 self.files(version)
                 self.assertNotEqual(self.run_version().returncode, 0)

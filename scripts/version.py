@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check or increment the TuneTrail 0.0.N version before committing."""
+"""Check or increment the TuneTrail 0.M.N version before committing."""
 import argparse
 from pathlib import Path
 import re
@@ -24,16 +24,17 @@ PLACES = {
         "Current source: **TuneTrail @**",
     ],
 }
-PATTERN = r"0\.0\.(0|[1-9]\d*)"
-# Historical 0.N releases share the same sequence number as the new patch field.
-PREVIOUS_PATTERN = r"0\.(?:0\.)?(0|[1-9]\d*)"
+# The minor field names the release line (0.1 since 19/12/2026); the patch field restarts with each line.
+PATTERN = r"0\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+# Historical 0.N releases belong to line 0.0: their N is the patch field.
+PREVIOUS_PATTERN = r"0\.(?:(0|[1-9]\d*)\.)?(0|[1-9]\d*)"
 LEGACY_PATTERN = r"\d+\.\d+\.\d+-SUM-RC[1-9]\d*"
 
 
 def place_pattern(place):
     # Match a declared place holding any well-formed version, with the text around it kept in two groups.
     before, after = place.split("@")
-    return re.compile("(" + re.escape(before) + r")0\.0\.(?:0|[1-9]\d*)(" + re.escape(after) + ")")
+    return re.compile("(" + re.escape(before) + r")0\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(" + re.escape(after) + ")")
 
 
 def synchronized(contents, current, replacement):
@@ -53,9 +54,9 @@ def synchronized(contents, current, replacement):
 
 
 def main():
-    # Compare release sequence numbers across the historical 0.N to 0.0.N transition.
+    # Compare (line, patch) pairs, including the historical 0.N parents.
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bump", action="store_true", help="Increment the 0.0.N patch version and synchronize current files")
+    parser.add_argument("--bump", action="store_true", help="Increment the patch version and synchronize current files")
     parser.add_argument("--check-parent", action="store_true", help="Require a higher version than the parent commit (publish commits)")
     # CI checks ordinary commits: since ISSUE-060 the version rises once per published task, not per commit.
     parser.add_argument("--check-not-lower", action="store_true", help="Allow the parent's version but reject a lower one (CI)")
@@ -63,8 +64,9 @@ def main():
     current = SOURCE.read_text().strip()
     match = re.fullmatch(PATTERN, current)
     if not match:
-        raise SystemExit("Invalid TuneTrail 0.0.N version: " + current)
-    next_version = f"0.0.{int(match[1]) + 1}"
+        raise SystemExit("Invalid TuneTrail 0.M.N version: " + current)
+    next_version = f"0.{match[1]}.{int(match[2]) + 1}"
+    number = (int(match[1]), int(match[2]))
     contents = {name: (ROOT / name).read_text() for name in PLACES}
     bumped = synchronized(contents, current, next_version)
     if args.check_parent or args.check_not_lower:
@@ -72,12 +74,13 @@ def main():
         if parent.returncode == 0:
             parent_version = parent.stdout.strip()
             previous = re.fullmatch(PREVIOUS_PATTERN, parent_version)
-            if previous and args.check_parent and int(match[1]) <= int(previous[1]):
+            older = (int(previous[1] or 0), int(previous[2])) if previous else None
+            if previous and args.check_parent and number <= older:
                 raise SystemExit("Increment the version before committing: make version.bump")
-            if previous and int(match[1]) < int(previous[1]):
+            if previous and number < older:
                 raise SystemExit(f"Version decreased from {parent_version} to {current}")
             # Allow the first TuneTrail commit to advance beyond the initial 0.3.
-            if not previous and not (re.fullmatch(LEGACY_PATTERN, parent_version) and int(match[1]) >= 3):
+            if not previous and not (re.fullmatch(LEGACY_PATTERN, parent_version) and number >= (0, 3)):
                 raise SystemExit("Unsupported previous version or invalid SUM migration: " + parent_version)
     if args.bump:
         for name, text in bumped.items():
