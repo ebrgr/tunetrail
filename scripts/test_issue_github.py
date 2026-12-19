@@ -293,7 +293,7 @@ class GitHubTaskTests(unittest.TestCase):
         issue = self.issues()[0]
         self.assertEqual((issue["state"], issue["stateReason"]), ("CLOSED", "COMPLETED"))
         self.assertEqual(issue["comments"][-1]["body"], "Accepted: approved")
-        self.assertEqual(self.labels(), {"bug", "ingest", "fechada"})
+        self.assertEqual(self.labels(), {"bug", "ingest", "closed"})
         # Accepted now: publishing gets past the status checks and stops at the missing branch.
         self.assertIn("nenhuma branch", self.script("issue.py", "publish", "1", "--dry-run").stderr)
 
@@ -311,12 +311,12 @@ class GitHubTaskTests(unittest.TestCase):
         self.cycle("start", "1")
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "fix/issue-001-english-title")
         self.assertEqual(self.issues()[0]["comments"][-1]["body"], "Work started on branch `fix/issue-001-english-title`.")
-        self.assertEqual(self.labels(), {"bug", "ingest", "em andamento"})
+        self.assertEqual(self.labels(), {"bug", "ingest", "in progress"})
         private = self.script("issue.py", "review", "1", "-m", "Checked, see backlog/evidencias/x")
         self.assertIn("referência a arquivo local", private.stderr)
         self.cycle("review", "1", "-m", "Verified: make check passes.")
         self.assertEqual(self.issues()[0]["comments"][-1]["body"], "Verified: make check passes.")
-        self.assertEqual((self.issues()[0]["state"], self.labels()), ("OPEN", {"bug", "ingest", "em andamento"}))
+        self.assertEqual((self.issues()[0]["state"], self.labels()), ("OPEN", {"bug", "ingest", "in progress"}))
 
     def test_a_task_that_only_exists_on_github_needs_it_reachable(self):
         self.moved()

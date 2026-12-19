@@ -158,7 +158,7 @@ def read_task(num):
 
 def move_task(num, task, status, note, public_note, assign=True):
     # Status change plus the reason, in whichever record holds the task. On GitHub the reason is
-    # a public comment (English) and the only label change is to "em andamento".
+    # a public comment (English) and the only label change is to "in progress".
     ref = task_id(num)
     if task.get("github"):
         github = mirror()

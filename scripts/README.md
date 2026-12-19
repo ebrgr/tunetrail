@@ -81,7 +81,7 @@ Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commit
 
 Uma tarefa ou é **local** (Backlog.md) ou está **no GitHub**; nunca nos dois. `backlog/github.json` guarda o mapa `ISSUE-NNN` → número e é a chave: sem ele, ou com `ISSUE_GITHUB=0`, tudo continua local. Arquivos de estudo, decisões e evidências continuam locais.
 
-No GitHub uma tarefa está **aberta ou fechada**, sem PR, e um label acompanha: `open`, `em andamento` (posto por `start`/`worktree`) ou `fechada` (posto por `accept`). Fechar ou reabrir à mão no GitHub não troca o label. Fechar é decisão do usuário: fechada como *completed* é o aceite; como *not planned*, cancelada.
+No GitHub uma tarefa está **aberta ou fechada**, sem PR, e um label acompanha: `open`, `in progress` (posto por `start`/`worktree`) ou `closed` (posto por `accept`). Fechar ou reabrir à mão no GitHub não troca o label. Fechar é decisão do usuário: fechada como *completed* é o aceite; como *not planned*, cancelada.
 
 - `make issue.migrate [DIR=..] [APPLY=1]` move tarefas abertas que não estão em execução, a partir de arquivos em inglês (um por tarefa); simula por padrão, pode ser repetido e **apaga** a cópia local.
 - `make issue.new` abre a tarefa só no GitHub (texto em inglês); `LOCAL=1` mantém local uma tarefa sensível.
