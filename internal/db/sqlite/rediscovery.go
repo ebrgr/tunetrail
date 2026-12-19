@@ -311,9 +311,12 @@ func (c *rediscoveryCache) close() {
 	c.wg.Wait()
 }
 
-// dataVersion changes on every commit made by another connection, so it covers new listens,
-// imports, deletions, merges and splits without any schema change.
+// dataVersion changes on new listens, imports, deletions, merges, splits and every other write
+// that can change a listening page; see changeTracker. No schema change is involved.
 func (s *Sqlite) dataVersion(ctx context.Context) (int64, error) {
+	if s.changes != nil {
+		return s.changes.settledGeneration(ctx, s.statsConnection, s.settleConnection)
+	}
 	var version int64
 	err := s.statsConnection.QueryRowContext(ctx, `PRAGMA data_version`).Scan(&version)
 	return version, err

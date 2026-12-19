@@ -32,8 +32,9 @@ func (s *Sqlite) EnrichmentProgress(ctx context.Context, profile int32) (db.Enri
 	// A working historical call may be waiting for the provider budget; failures are retried later.
 	p.Waiting = 0
 	rows, err := s.db.QueryContext(ctx, `SELECT p.id,p.enabled,p.available,
- (SELECT count(DISTINCT e.occurrence_id) FROM enrichment_provider_runs r JOIN ingest_events e USING(receipt_id)
- WHERE e.profile_id=? AND r.provider=p.id AND r.state='failed') FROM enrichment_providers p ORDER BY priority,id`, profile)
+ coalesce(f.n,0) FROM enrichment_providers p
+ LEFT JOIN (SELECT r.provider,count(DISTINCT e.occurrence_id) n FROM enrichment_provider_runs r CROSS JOIN ingest_events e USING(receipt_id)
+ WHERE r.state='failed' AND e.profile_id=? GROUP BY r.provider) f ON f.provider=p.id ORDER BY priority,id`, profile)
 	if err != nil {
 		return p, err
 	}

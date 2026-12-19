@@ -59,8 +59,8 @@ func (s *Sqlite) ProfileAwards(ctx context.Context, zone *time.Location, now tim
 		return nil, ctx.Err()
 	}
 	defer func() { <-s.awardsCache.gate }()
-	var version int64
-	if err := s.statsConnection.QueryRowContext(ctx, `PRAGMA data_version`).Scan(&version); err != nil {
+	version, err := s.dataVersion(ctx)
+	if err != nil {
 		return nil, err
 	}
 	key := awardCacheKey{profile, zone.String()}
@@ -69,16 +69,11 @@ func (s *Sqlite) ProfileAwards(ctx context.Context, zone *time.Location, now tim
 	if warm && cached.version == version && cached.count == count && (cached.nextFuture == 0 || cached.nextFuture > now.Unix()) && cached.lastAt <= now.Unix() {
 		return readProfileAwards(ctx, s.db, profile)
 	}
-	// A dedicated connection distinguishes our award inserts from concurrent source writes.
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close()
-	var ownBefore int64
-	if err = conn.QueryRowContext(ctx, `PRAGMA data_version`).Scan(&ownBefore); err != nil {
-		return nil, err
-	}
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -148,32 +143,24 @@ func (s *Sqlite) ProfileAwards(ctx context.Context, zone *time.Location, now tim
 		return nil, err
 	}
 	progress.pending = nil
-	var ownAfter, observerAfter int64
-	if err = s.statsConnection.QueryRowContext(ctx, `PRAGMA data_version`).Scan(&observerAfter); err != nil {
-		return awards, nil // The transaction succeeded; an optional cache probe cannot undo it.
+	// The version read before the history is the cache key: a related write that lands meanwhile
+	// moves it, and the award rows written above are not related writes (ISSUE-395).
+	progress.version = version
+	if s.awardsCache.entries == nil {
+		s.awardsCache.entries = map[awardCacheKey]*awardProgress{}
 	}
-	if err = conn.QueryRowContext(ctx, `PRAGMA data_version`).Scan(&ownAfter); err != nil {
-		return awards, nil
+	for i, k := range s.awardsCache.order {
+		if k == key {
+			s.awardsCache.order = append(s.awardsCache.order[:i], s.awardsCache.order[i+1:]...)
+			break
+		}
 	}
-	// Reading the observer first prevents a concurrent commit from being absorbed into our cache key.
-	if ownBefore == ownAfter {
-		progress.version = observerAfter
-		if s.awardsCache.entries == nil {
-			s.awardsCache.entries = map[awardCacheKey]*awardProgress{}
-		}
-		for i, k := range s.awardsCache.order {
-			if k == key {
-				s.awardsCache.order = append(s.awardsCache.order[:i], s.awardsCache.order[i+1:]...)
-				break
-			}
-		}
-		s.awardsCache.order = append(s.awardsCache.order, key)
-		if len(s.awardsCache.order) > 4 {
-			delete(s.awardsCache.entries, s.awardsCache.order[0])
-			s.awardsCache.order = s.awardsCache.order[1:]
-		}
-		s.awardsCache.entries[key] = progress
+	s.awardsCache.order = append(s.awardsCache.order, key)
+	if len(s.awardsCache.order) > 4 {
+		delete(s.awardsCache.entries, s.awardsCache.order[0])
+		s.awardsCache.order = s.awardsCache.order[1:]
 	}
+	s.awardsCache.entries[key] = progress
 	return awards, nil
 }
 

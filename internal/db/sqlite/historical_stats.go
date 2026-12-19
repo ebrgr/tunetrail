@@ -41,11 +41,19 @@ func newStatsStore(database *sql.DB, dsn string) (*Sqlite, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("statistics connection: %w", err), observer.Close(), database.Close())
 	}
-	return &Sqlite{db: database, statsObserver: observer, statsConnection: conn, absenceKinds: defaultAbsenceKinds,
+	settler, err := observer.Conn(context.Background())
+	if err == nil {
+		_, err = settler.ExecContext(context.Background(), `PRAGMA busy_timeout=20`)
+	}
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("statistics settle connection: %w", err), observer.Close(), database.Close())
+	}
+	return &Sqlite{db: database, statsObserver: observer, statsConnection: conn, settleConnection: settler,
+		changes: trackChanges(dsn), dsn: dsn, absenceKinds: defaultAbsenceKinds,
 		rediscovery: newRediscoveryCache()}, nil
 }
 
-// ReadHistoricalStats caches only completed historical reads. A changed database version
+// ReadHistoricalStats caches only completed historical reads. A changed data version
 // discards the fill, so a concurrent write can never publish stale values under a new key.
 func (s *Sqlite) ReadHistoricalStats(ctx context.Context, zone *time.Location, now time.Time) (db.HistoricalStats, error) {
 	return s.readHistoricalFacts(ctx, zone, now, false)
@@ -71,13 +79,14 @@ func (s *Sqlite) readHistoricalFacts(ctx context.Context, zone *time.Location, n
 		return read()
 	}
 	key := historicalStatsKey{db.ProfileID(ctx), zone.String(), db.CivilDayKey(now.In(zone))}
-	var version, sequence int64
-	if err := s.statsConnection.QueryRowContext(ctx, `PRAGMA data_version`).Scan(&version); err != nil {
+	var sequence int64
+	version, err := s.dataVersion(ctx)
+	if err != nil {
 		return db.HistoricalStats{}, fmt.Errorf("statistics version: %w", err)
 	}
 	var latest sql.NullInt64
-	// Health depends only on immutable past seconds. data_version on the dedicated
-	// observer detects every committed write; do not add the panel's sequence scan to Health.
+	// Health depends only on immutable past seconds. dataVersion
+	// detects every related write; do not add the panel's sequence scan to Health.
 	if !undatedOnly {
 		if err := s.queryRowContext(ctx, `SELECT COALESCE(MAX(export_sequence),0) FROM listens`).Scan(&sequence); err != nil {
 			return db.HistoricalStats{}, fmt.Errorf("statistics sequence: %w", err)
@@ -100,8 +109,8 @@ func (s *Sqlite) readHistoricalFacts(ctx context.Context, zone *time.Location, n
 	if err != nil {
 		return value, err
 	}
-	var after int64
-	if err := s.statsConnection.QueryRowContext(ctx, `PRAGMA data_version`).Scan(&after); err != nil {
+	after, err := s.dataVersion(ctx)
+	if err != nil {
 		return db.HistoricalStats{}, fmt.Errorf("statistics version after read: %w", err)
 	}
 	if cacheable && version == after {

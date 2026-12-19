@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
@@ -303,38 +304,42 @@ func (s *Sqlite) absenceCategoryPage(ctx context.Context, profile int32, page in
 	if err != nil {
 		return nil, err
 	}
-	// Read source values once per item and reuse them for every provider badge.
-	for i := range items {
-		review, err := s.MetadataReview(ctx, profile, db.EnrichmentAbsenceRef{Kind: items[i].Kind, ID: items[i].ID})
-		if err != nil {
+	// ISSUE-395: read the values and provider answers of the whole page at once, per kind.
+	values := map[db.EnrichmentAbsenceKind]map[int64][]string{}
+	evidence := map[db.EnrichmentAbsenceKind]map[int64]map[string]absenceEvidence{}
+	for _, kind := range absenceKindOrder {
+		ids := byKind[kind]
+		if len(ids) == 0 {
+			continue
+		}
+		if values[kind], err = s.absenceValueSources(ctx, profile, kind, ids); err != nil {
 			return nil, err
 		}
+		if evidence[kind], err = s.absenceRunEvidence(ctx, profile, kind, ids, labels[kind]); err != nil {
+			return nil, err
+		}
+	}
+	for i := range items {
+		found := values[items[i].Kind][items[i].ID]
 		for _, source := range attendingFor(attending, items[i].Kind) {
 			name := absenceSourceNames[source.source]
 			if name == "" {
 				name = source.source
 			}
 			mark := marked[items[i].Kind][items[i].ID][source.source]
-			state, reason, err := s.absenceSourceState(ctx, profile, db.EnrichmentAbsenceRef{Kind: items[i].Kind, ID: items[i].ID}, source, mark, review.Values)
-			if err != nil {
-				return nil, err
-			}
+			state, reason := s.absenceSourceState(profile, items[i].ID, source, mark, slices.Contains(found, source.source), evidence[items[i].Kind][items[i].ID][source.provider])
 			items[i].Sources = append(items[i].Sources, db.EnrichmentAbsenceSource{Source: source.source, Name: name, Marked: mark, State: state, Reason: reason})
 		}
 		// Keep contributors visible even if their provider is no longer configured.
-		for _, value := range review.Values {
-			known := false
-			for _, source := range items[i].Sources {
-				known = known || source.Source == value.Source
-			}
-			if known {
+		for _, contributor := range found {
+			if slices.ContainsFunc(items[i].Sources, func(v db.EnrichmentAbsenceSource) bool { return v.Source == contributor }) {
 				continue
 			}
-			name := absenceSourceNames[value.Source]
+			name := absenceSourceNames[contributor]
 			if name == "" {
-				name = value.Source
+				name = contributor
 			}
-			items[i].Sources = append(items[i].Sources, db.EnrichmentAbsenceSource{Source: value.Source, Name: name, State: "found"})
+			items[i].Sources = append(items[i].Sources, db.EnrichmentAbsenceSource{Source: contributor, Name: name, State: "found"})
 		}
 	}
 

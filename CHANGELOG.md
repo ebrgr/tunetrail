@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Ingestion health and the genre, decade and country views load faster on large histories: the list of missing metadata reads each page in one pass, and charts and statistics are recomputed only when the data they show changes, not after relay deliveries, sign-ins or background enrichment bookkeeping (ISSUE-395).
+
 ## [0.0.235] - 2026-12-19
 
 ### Fixed

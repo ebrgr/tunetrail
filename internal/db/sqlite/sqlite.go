@@ -19,9 +19,14 @@ import (
 const defaultItemsPerPage = 20
 
 type Sqlite struct {
-	db                   *sql.DB
-	statsObserver        *sql.DB
-	statsConnection      *sql.Conn
+	db              *sql.DB
+	statsObserver   *sql.DB
+	statsConnection *sql.Conn
+	// settleConnection and changes back dataVersion (ISSUE-395).
+	settleConnection     *sql.Conn
+	changes              *changeTracker
+	chartsCache          metadataChartsCache
+	dsn                  string
 	statsCache           historicalStatsCache
 	awardsCache          awardsCache
 	occurrenceProofCache occurrenceReleaseCache
@@ -75,6 +80,7 @@ func newDatabase(allowCreate bool) (*Sqlite, error) {
 		return nil, fmt.Errorf("sqlite.New: bootstrap: %w", err)
 	}
 	dsn := sqliteURI(databasePath) + "?mode=rw&_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)&_pragma=synchronous(FULL)"
+	trackChanges(dsn)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.New: open: %w", err)
@@ -95,6 +101,7 @@ func NewInMemory() (*Sqlite, error) {
 	memoryMu.Lock()
 	defer memoryMu.Unlock()
 	dsn := memoryDSN()
+	trackChanges(dsn)
 	sqldb, err := openMemory(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
@@ -149,6 +156,10 @@ func (s *Sqlite) Close(_ context.Context) {
 	}
 	if s.statsConnection != nil {
 		s.statsConnection.Close()
+		if s.settleConnection != nil {
+			s.settleConnection.Close()
+			changeTrackers.Delete(s.dsn)
+		}
 		s.statsObserver.Close()
 	}
 	s.db.Close()
