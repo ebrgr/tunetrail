@@ -96,7 +96,9 @@ def target_repo(value):
     repo = value or slug_of("origin")
     if not repo:
         raise issue.Fail("não sei o repositório; use --repo dono/nome")
-    if repo.lower() in {(slug_of(r) or "").lower() for r in ("upstream", "koito")} or repo.lower().startswith("gabehf/"):
+    # An "upstream" pointing at our own repository is not the original project.
+    original = {(slug_of(r) or "").lower() for r in ("upstream", "koito")} - {(slug_of("origin") or "").lower()}
+    if repo.lower() in original or repo.lower().startswith("gabehf/"):
         raise issue.Fail(f"{repo} é o projeto original; recusado")
     return repo
 
