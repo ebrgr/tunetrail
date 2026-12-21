@@ -31,7 +31,8 @@ func (s *Sqlite) EnrichmentProgress(ctx context.Context, profile int32) (db.Enri
 		return p, err
 	}
 	p.Pending = p.Total - p.Completed - p.Working - p.Failed
-	// A working historical call may be waiting for the provider budget; failures are retried later.
+	// A working historical call may be waiting for the provider budget. Failed includes jobs whose
+	// retries are exhausted, so its label promises none (ISSUE-397).
 	p.Waiting = 0
 	rows, err := s.db.QueryContext(ctx, `SELECT p.id,p.enabled,p.available,
  coalesce(f.n,0) FROM enrichment_providers p

@@ -282,7 +282,7 @@ func TestEnrichmentChainRecoveryKeepsFinalAnswers(t *testing.T) {
 	require.True(t, found)
 	require.Equal(t, []string{"b"}, calls, "the final answer of the first source is not asked again")
 	require.Equal(t, "found", jobState(t, s, id))
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_jobs WHERE receipt_id=? AND attempts=2`, id))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_jobs WHERE receipt_id=? AND attempts=1`, id), "recovery spends no retry")
 	require.Equal(t, []string{"source-b/identity=failed"}, chainRuns(t, s, id))
 }
 
@@ -513,7 +513,7 @@ func TestEnrichmentExhaustedRecoveryRemovesSuccessKeepsFailure(t *testing.T) {
 	}
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 	id := chainReceipt(t, s, "Exhausted", 1700003600)
-	execSQL(t, s, `UPDATE enrichment_jobs SET state='working',lease='expired',lease_until=0,attempts=2 WHERE receipt_id=?`, id)
+	execSQL(t, s, `UPDATE enrichment_jobs SET state='working',lease='expired:recovery',lease_until=0,attempts=2 WHERE receipt_id=?`, id)
 	execSQL(t, s, `INSERT INTO enrichment_provider_runs VALUES(?,'one','identity','found','fixture',1),(?,'two','identity','failed','fixture',1)`, id, id)
 	c, err := s.claimEnrichment(t.Context())
 	require.NoError(t, err)

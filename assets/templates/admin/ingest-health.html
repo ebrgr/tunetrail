@@ -316,7 +316,7 @@
       <dt>{{tr "admin.enrichment.pending" "Pending"}}</dt><dd>{{.Enrichment.Pending}}</dd>
       <dt>{{tr "admin.enrichment.working" "Processing"}}</dt><dd>{{.Enrichment.Working}}</dd>
       <dt>{{tr "admin.enrichment.waiting" "Waiting for provider limit"}}</dt><dd>{{.Enrichment.Waiting}}</dd>
-      <dt>{{tr "admin.enrichment.failed" "Failed; awaiting retry"}}</dt><dd>{{.Enrichment.Failed}}</dd>
+      <dt>{{tr "admin.enrichment.failed" "Failed"}}</dt><dd>{{.Enrichment.Failed}}</dd>
     </dl>
     <ul>
     {{range .Enrichment.Providers}}<li>{{.Name}} —
@@ -338,7 +338,7 @@
       {{template "admin/absence-list" (absenceList .Absences.Partial .)}}
     </details>
     <details>
-      <summary>{{tr "admin.health.provider_failures" "Provider failures, awaiting retry"}} ({{.Absences.FailureCount}})</summary>
+      <summary>{{tr "admin.health.provider_failures" "Provider failures"}} ({{.Absences.FailureCount}})</summary>
       {{template "admin/absence-list" (absenceList .Absences.Failures .)}}
     </details>
     {{if .Absences.More}}
@@ -644,7 +644,7 @@
  {{if eq .State "found"}}{{tr "admin.health.source_found" "found data"}}
  {{else if eq .State "absent"}}{{tr "admin.health.source_absent" "has none"}}
  {{else if eq .State "ambiguous"}}{{tr "admin.health.source_ambiguous" "needs review"}}
- {{else if eq .State "failed"}}{{tr "admin.health.source_failed" "failed, awaiting retry"}}
+ {{else if eq .State "failed"}}{{tr "admin.health.source_failed" "failed"}}
  {{else}}{{tr "admin.health.source_not_consulted" "not consulted"}}{{end}}
  {{if .Reason}} · {{template "admin/metadata-reason" .Reason}}{{end}}</span>{{end}}</span>
   <button type="submit" class="admin-button account-action metadata-review-open" form="metadata-open-{{.Kind}}-{{.ID}}"

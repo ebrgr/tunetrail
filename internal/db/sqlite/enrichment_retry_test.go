@@ -99,3 +99,30 @@ func TestEnrichmentFailureIsLogged(t *testing.T) {
 	require.Contains(t, out.String(), `"attempt":1`)
 	require.NotContains(t, out.String(), "secret")
 }
+
+// TestEnrichmentRestartDuringRetryKeepsRetrying covers a process restart in the middle of a retry
+// pass: the expired lease is recovered once, without giving up the partial success (ISSUE-397).
+func TestEnrichmentRestartDuringRetryKeepsRetrying(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	r := historyRegistry(t, s, func(context.Context, enrichment.Request) enrichment.Result {
+		return enrichment.Result{Status: enrichment.Found, Retryable: true}
+	})
+	id := chainReceipt(t, s, "Partial", 1700000001)
+	_, err := s.ResolveNextEnrichmentChain(t.Context(), r)
+	require.NoError(t, err)
+	require.Equal(t, "found", jobState(t, s, id))
+	elapseBackoff(t, s)
+	// Each claim below is abandoned, as a restart would do.
+	abandon := func() enrichmentClaim {
+		c, err := s.claimEnrichment(t.Context())
+		require.NoError(t, err)
+		execSQL(t, s, `UPDATE enrichment_jobs SET lease_until=0 WHERE receipt_id=? AND state='working'`, id)
+		return c
+	}
+	require.Equal(t, 2, abandon().attempts, "the retry pass")
+	recovered := abandon()
+	require.NotEmpty(t, recovered.lease, "one restart must not close the job")
+	require.Equal(t, 2, recovered.attempts, "recovery does not spend the retry budget")
+	require.Empty(t, abandon().lease, "a pass that keeps dying is still closed")
+	require.Equal(t, "failed", jobState(t, s, id))
+}

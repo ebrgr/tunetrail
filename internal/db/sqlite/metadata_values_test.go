@@ -131,5 +131,5 @@ func TestMetadataLeaseRecovery(t *testing.T) {
 	require.True(t, found)
 	require.Equal(t, 1, scalar(t, reopened, `SELECT count(*) FROM metadata_values m JOIN ingest_events e USING(profile_id,event_id)
 		JOIN enrichment_jobs j USING(receipt_id)
-		WHERE e.receipt_id=? AND j.attempts=2 AND j.state='found' AND e.state='accepted'`, id))
+		WHERE e.receipt_id=? AND j.attempts=1 AND j.state='found' AND e.state='accepted'`, id))
 }

@@ -174,7 +174,7 @@ func TestEnrichmentDisabledAndExpiredLease(t *testing.T) {
 	require.True(t, found)
 	require.NoError(t, err)
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_jobs WHERE receipt_id=? AND state='disabled'`, id))
-	execSQL(t, s, `UPDATE enrichment_jobs SET state='working',lease='expired',lease_until=0,attempts=2 WHERE receipt_id=?`, id)
+	execSQL(t, s, `UPDATE enrichment_jobs SET state='working',lease='expired:recovery',lease_until=0,attempts=2 WHERE receipt_id=?`, id)
 	found, err = s.ResolveNextEnrichment(t.Context(), nil)
 	require.True(t, found)
 	require.NoError(t, err)

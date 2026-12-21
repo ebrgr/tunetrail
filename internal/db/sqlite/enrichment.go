@@ -449,8 +449,9 @@ func (s *Sqlite) enrichmentPrior(ctx context.Context, c enrichmentClaim, exceptS
 
 // claimEnrichment bounds failed lookups to enrichmentMaxAttempts passes with a growing delay. New
 // and recovered work is claimed before retries, so a source that keeps failing cannot hold the
-// queue. attempts counts every pass: a lease that expires on the second or a later one closes the
-// receipt as failed, and a stored provider failure still earns it the delayed retries (ISSUE-397).
+// queue. Crash recovery has its own budget: an expired lease is taken over once, marked in the
+// lease value without spending an attempt, and a pass that dies again is closed as failed
+// (ISSUE-397).
 func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 	var c enrichmentClaim
 	now := time.Now().Unix()
@@ -472,10 +473,10 @@ func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 	lease := uuid.NewString()
 	err = s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		err := tx.QueryRowContext(ctx, `UPDATE enrichment_jobs SET
-        state=CASE WHEN state='working' AND attempts>=2 THEN 'failed' ELSE 'working' END,
-        lease=CASE WHEN state='working' AND attempts>=2 THEN NULL ELSE ?2 END,
-        lease_until=CASE WHEN state='working' AND attempts>=2 THEN NULL ELSE ?3 END,
-        attempts=attempts+1
+        state=CASE WHEN state='working' AND lease LIKE '%:recovery' THEN 'failed' ELSE 'working' END,
+        lease=CASE WHEN state<>'working' THEN ?2 WHEN lease LIKE '%:recovery' THEN NULL ELSE ?2||':recovery' END,
+        lease_until=CASE WHEN state='working' AND lease LIKE '%:recovery' THEN NULL ELSE ?3 END,
+        attempts=attempts+(state<>'working')
         WHERE receipt_id=?4 AND `+due+`
         RETURNING receipt_id,coalesce(lease,''),attempts`, now, lease, now+enrichmentLease, next).Scan(&c.receipt, &c.lease, &c.attempts)
 		if err != nil {
