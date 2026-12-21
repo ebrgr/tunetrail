@@ -118,8 +118,28 @@ def state_gaps(root=ROOT, name=ACCOUNT_CSS, required=None, *, check_focus=True):
         yield 'outline', 'focus-visible (use the global ring)'
 
 
+def unbalanced_braces(root=ROOT):
+    """Yield (path, line, problem) for a stylesheet whose braces do not pair up (ISSUE-399).
+
+    The parts are concatenated into one bundle, so a stray brace closes a cascade
+    layer early and makes the browser drop the next part's rules. Each file must
+    balance by itself; comments and strings are ignored.
+    """
+    for path in sorted((root / 'assets/css').rglob('*.css')):
+        text = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', _strip_comments(path.read_text()))
+        depth = 0
+        for number, line in enumerate(text.splitlines(), 1):
+            for brace in re.findall(r'[{}]', line):
+                depth += 1 if brace == '{' else -1
+                if depth < 0:
+                    yield path.relative_to(root), number, "unmatched '}'"
+                    depth = 0
+        if depth:
+            yield path.relative_to(root), number, f"{depth} unclosed '{{'"
+
+
 def main():
-    """Run readability, breakpoint and script-budget checks together for ui.check."""
+    """Run readability, breakpoint, brace-balance and script-budget checks together for ui.check."""
     found = list(offenders())
     for path, number, length in found:
         print(f'{path}:{number}: {length} characters (limit {LIMIT})')
@@ -135,12 +155,15 @@ def main():
     colors = list(fixed_color_offenders())
     for path, number, color in colors:
         print(f'{path}:{number}: fixed colour {color}; use a theme token')
+    braces = list(unbalanced_braces())
+    for path, number, problem in braces:
+        print(f'{path}:{number}: {problem}')
     account_gaps = list(state_gaps())
     shared_gaps = list(state_gaps(name=ADMIN_CSS, required=SHARED_STATES, check_focus=False))
     for name, gaps in ((ACCOUNT_CSS, account_gaps), (ADMIN_CSS, shared_gaps)):
         for selector, state in gaps:
             print(f'{name}: {selector} lacks {state}')
-    return 1 if found or long or heavy or media or colors or account_gaps or shared_gaps else 0
+    return 1 if found or long or heavy or media or colors or braces or account_gaps or shared_gaps else 0
 
 
 if __name__ == '__main__':

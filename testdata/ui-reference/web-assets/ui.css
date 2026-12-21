@@ -2471,7 +2471,6 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .session-orders { margin-top:var(--space-4); }
 
 /* Covers: one wall of fixed tiles per civil day; each day heading links to the next day. */
-  border-radius:999px; color:var(--color-fg-secondary); }
 .cover-day { margin-top:var(--space-5); }
 .cover-day-title { position:sticky; top:0; z-index:1; display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-2); margin:0 0 var(--space-3);
   padding:var(--space-2) 0; background:var(--color-bg); font-size:var(--step-1); font-weight:600; }

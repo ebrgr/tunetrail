@@ -99,6 +99,18 @@ class WebStyleTests(unittest.TestCase):
         self.assertEqual(list(check.state_gaps(
             name=check.ADMIN_CSS, required=check.SHARED_STATES, check_focus=False)), [])
 
+    def test_unbalanced_braces(self):
+        """An orphan declaration closing a layer early must be reported (ISSUE-399)."""
+        root = self.tree('', '@layer pages {\n.a{}\n  border-radius:999px; }\n.b{}\n}\n')
+        self.assertEqual([(str(p), n) for p, n, _ in check.unbalanced_braces(root)], [('assets/css/a.css', 5)])
+        root = self.tree('', '@layer pages {\n.a{}\n')
+        self.assertEqual(len(list(check.unbalanced_braces(root))), 1)
+        ok = self.tree('', '/* } */\n.a::after{content:"{"}\n')
+        self.assertEqual(list(check.unbalanced_braces(ok)), [])
+
+    def test_repository_stylesheets_have_balanced_braces(self):
+        self.assertEqual(list(check.unbalanced_braces()), [])
+
 
 if __name__ == '__main__':
     unittest.main()
