@@ -1,9 +1,9 @@
 # Deploying TuneTrail
 
 TuneTrail provides public listening profiles and administrator-only management. The current source version is
-**TuneTrail 0.1.1**, a prerelease intended for testing with a backup of your data.
+**TuneTrail 0.1.2**, a prerelease intended for testing with a backup of your data.
 
-The target image is `ghcr.io/ebrgr/tunetrail:0.1.1`, built for Linux amd64
+The target image is `ghcr.io/ebrgr/tunetrail:0.1.2`, built for Linux amd64
 and arm64. Publish the matching image before pulling this tag, or build it locally. The image serves both the API and compiled interface on port 4110;
 Node.js, Go, and Vite are not required on the deployment host.
 
@@ -249,7 +249,7 @@ binary itself, and the container runs as root.
 
 For local development and validation, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Current source: **TuneTrail 0.1.1**. A matching image must be published before pulling this tag. For an unpublished version, use the local build instructions above. Version numbers advance once per accepted task published with `make issue.publish` (0.1.0 becomes 0.1.1); pushing its `v0.M.N` tag builds and publishes the matching image; 1.0 is reserved for a later decision. Historical SUM tags remain unchanged.
+Current source: **TuneTrail 0.1.2**. A matching image must be published before pulling this tag. For an unpublished version, use the local build instructions above. Version numbers advance once per accepted task published with `make issue.publish` (0.1.0 becomes 0.1.1); pushing its `v0.M.N` tag builds and publishes the matching image; 1.0 is reserved for a later decision. Historical SUM tags remain unchanged.
 
 ## External web assets (ISSUE-066)
 
