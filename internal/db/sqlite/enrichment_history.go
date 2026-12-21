@@ -107,6 +107,26 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 	return true, err
 }
 
+// StepHistoricalEnrichment is one tick of the background history worker. A new occurrence is
+// admitted whenever none is waiting, then one receipt is worked, new work before retries, so
+// failing lookups never stop the history from advancing (ISSUE-397).
+func (s *Sqlite) StepHistoricalEnrichment(ctx context.Context, registry *enrichtypes.Registry) error {
+	if !s.enrichmentHistory.Load() {
+		return nil
+	}
+	var waiting bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_jobs j JOIN ingest_events e USING(receipt_id) WHERE j.state='pending' AND e.source_type='enrichment-history')`).Scan(&waiting); err != nil {
+		return err
+	}
+	if !waiting {
+		if _, err := s.QueueHistoricalEnrichment(ctx); err != nil {
+			return err
+		}
+	}
+	_, err := s.ResolveNextHistoricalEnrichmentChain(ctx, registry)
+	return err
+}
+
 // ResolveNextHistoricalEnrichmentChain shares all fencing and absence rules with live work.
 func (s *Sqlite) ResolveNextHistoricalEnrichmentChain(ctx context.Context, registry *enrichtypes.Registry) (bool, error) {
 	if !s.enrichmentHistory.Load() {

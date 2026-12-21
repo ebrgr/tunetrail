@@ -57,7 +57,7 @@ func (m *MusicBrainz) metadataCall(ctx context.Context, path string, query url.V
 			return nil, errMetadataNotFound
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return nil, errors.New("MusicBrainz metadata HTTP error")
+			return nil, statusError(resp.StatusCode)
 		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, (8<<20)+1))
 		if err != nil {
@@ -135,12 +135,12 @@ func (m *MusicBrainz) lookupMetadata(ctx context.Context, targets []MetadataTarg
 			continue
 		}
 		if err != nil {
-			result.Retryable = true
+			result.Retryable, result.Failure = true, failureCode(err)
 			continue
 		}
 		responseID, err := uuid.Parse(response.ID)
 		if err != nil || responseID == uuid.Nil {
-			result.Retryable = true
+			result.Retryable, result.Failure = true, "invalid_response"
 			continue
 		}
 		if responseID != id {

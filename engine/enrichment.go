@@ -96,8 +96,7 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 	var workers sync.WaitGroup
 	workers.Add(1)
 	if history, ok := store.(interface {
-		QueueHistoricalEnrichment(context.Context) (bool, error)
-		ResolveNextHistoricalEnrichmentChain(context.Context, *enrichment.Registry) (bool, error)
+		StepHistoricalEnrichment(context.Context, *enrichment.Registry) error
 	}); ok {
 		workers.Add(1)
 		go func() {
@@ -106,11 +105,7 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 			defer ticker.Stop()
 			// Reporting no progress keeps the historical pass paced by the ticker after every chain.
 			runEnrichmentLoop(ctx, func(ctx context.Context) (bool, error) {
-				found, err := history.ResolveNextHistoricalEnrichmentChain(ctx, registry)
-				if err == nil && !found {
-					_, err = history.QueueHistoricalEnrichment(ctx)
-				}
-				return false, err
+				return false, history.StepHistoricalEnrichment(ctx, registry)
 			}, "Historical enrichment could not be stored", ticker.C)
 		}()
 	}

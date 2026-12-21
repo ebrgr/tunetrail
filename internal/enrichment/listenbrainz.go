@@ -110,9 +110,9 @@ func (c *ListenBrainz) Lookup(ctx context.Context, token string, request ListenB
 		query.Set("metadata", "true")
 		query.Set("inc", "artist")
 	}
-	cached, ok := c.fetch(ctx, token, listenBrainzKey{request.ProfileID, request.Generation, query.Encode()}, request.BypassCache)
-	if !ok {
-		return Result{Status: Failed}
+	cached, failure := c.fetch(ctx, token, listenBrainzKey{request.ProfileID, request.Generation, query.Encode()}, request.BypassCache)
+	if failure != "" {
+		return Result{Status: Failed, Failure: failure}
 	}
 	// A successful mapper response is the only path that can establish a miss.
 	result := cached.match.declarations(request, cached.at)
@@ -122,23 +122,24 @@ func (c *ListenBrainz) Lookup(ctx context.Context, token string, request ListenB
 
 // fetch serializes requests across profiles and caches only successful HTTP responses. A bypassed
 // fetch removes the previous answer before consulting and still writes the fresh one, so a failure
-// leaves nothing to replay and the other listens keep using the refreshed cache.
-func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainzKey, bypass bool) (cachedListenBrainzMatch, bool) {
+// leaves nothing to replay and the other listens keep using the refreshed cache. The second result
+// is empty on success and a bounded failure code otherwise (ISSUE-397).
+func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainzKey, bypass bool) (cachedListenBrainzMatch, string) {
 	select {
 	case c.gate <- struct{}{}:
 		defer func() { <-c.gate }()
 	case <-ctx.Done():
-		return cachedListenBrainzMatch{}, false
+		return cachedListenBrainzMatch{}, failureCode(ctx.Err())
 	}
 	if bypass {
 		// A user-requested reconsult removes the previous in-memory answer before consulting the
 		// mapper, so a failed or deferred consultation cannot replay it for the next listen.
 		delete(c.cache, key)
 	} else if cached, ok := c.cache[key]; ok && c.now().Sub(cached.at) < 10*time.Minute {
-		return cached, true
+		return cached, ""
 	}
 	if c.now().Before(c.cooldown) {
-		return cachedListenBrainzMatch{}, false
+		return cachedListenBrainzMatch{}, "cooldown"
 	}
 	if wait := c.next.Sub(c.now()); wait > 0 {
 		ingest.ObserveWait(ctx, true)
@@ -148,13 +149,13 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 		select {
 		case <-timer.C:
 		case <-ctx.Done():
-			return cachedListenBrainzMatch{}, false
+			return cachedListenBrainzMatch{}, failureCode(ctx.Err())
 		}
 	}
 	ingest.ObserveWait(ctx, false)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint+"?"+key.query, nil)
 	if err != nil {
-		return cachedListenBrainzMatch{}, false
+		return cachedListenBrainzMatch{}, "invalid_request"
 	}
 	req.Header.Set("Authorization", "Token "+token)
 	req.Header.Set("Accept", "application/json")
@@ -163,12 +164,12 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 	// Share the official origin budget in addition to the provider-specific cache and cooldown.
 	if c.shared {
 		if err := lbtraffic.Wait(ctx, c.endpoint); err != nil {
-			return cachedListenBrainzMatch{}, false
+			return cachedListenBrainzMatch{}, failureCode(err)
 		}
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return cachedListenBrainzMatch{}, false
+		return cachedListenBrainzMatch{}, failureCode(err)
 	}
 	defer resp.Body.Close()
 	if c.shared {
@@ -178,20 +179,20 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 		c.cooldown = lookupCooldown(resp.Header, c.now())
 	}
 	if resp.StatusCode != http.StatusOK {
-		return cachedListenBrainzMatch{}, false
+		return cachedListenBrainzMatch{}, failureCode(statusError(resp.StatusCode))
 	}
 	const maxBody = 64 << 10
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	var match listenBrainzMatch
 	if err != nil || len(body) > maxBody || json.Unmarshal(body, &match) != nil {
-		return cachedListenBrainzMatch{}, false
+		return cachedListenBrainzMatch{}, "invalid_response"
 	}
 	cached := cachedListenBrainzMatch{match: match, at: c.now().UTC()}
 	if len(c.cache) >= 1024 {
 		clear(c.cache)
 	}
 	c.cache[key] = cached
-	return cached, true
+	return cached, ""
 }
 
 // lookupCooldown honors valid server hints and pauses briefly even without headers.

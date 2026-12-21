@@ -1,6 +1,7 @@
 package enrichment
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -121,7 +122,7 @@ func (m *MusicBrainz) call(ctx context.Context, path string, query url.Values) (
 			return nil, errISRCNotFound
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return nil, errors.New("MusicBrainz HTTP error")
+			return nil, statusError(resp.StatusCode)
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, (8<<20)+1))
 		if err != nil {
@@ -295,6 +296,7 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 	// Bound ISRC lookups to four codes so the shared one-request-per-second budget leaves
 	// time for name fallback and other providers within the job's finite lease.
 	isrcFailed := false
+	isrcFailure := ""
 	if missingRecording {
 		unique := map[string]bool{}
 		for _, p := range req.Prior {
@@ -312,9 +314,9 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 		} else {
 			recordings := map[string]mbRecording{}
 			for _, code := range codes {
-				list, status := m.lookupISRCRecordings(ctx, code)
+				list, status, failure := m.lookupISRCRecordings(ctx, code)
 				if status == Failed {
-					isrcFailed = true
+					isrcFailed, isrcFailure = true, failure
 					continue
 				}
 				if status == Ambiguous {
@@ -403,7 +405,7 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 	query := `recording:"` + luceneEscape(s.Title) + `" AND artist:"` + luceneEscape(s.Artist) + `" AND release:"` + luceneEscape(s.Release) + `"`
 	response, err := m.call(ctx, "/ws/2/recording", url.Values{"query": {query}, "fmt": {"json"}, "limit": {"100"}})
 	if err != nil {
-		return Result{Status: Failed}
+		return Result{Status: Failed, Failure: failureCode(err)}
 	}
 	matches := map[string]mbRecording{}
 	for _, r := range response.Recordings {
@@ -447,7 +449,7 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 		}
 	}
 	if isrcFailed && result.Status == Absent {
-		return Result{Status: Failed}
+		return Result{Status: Failed, Failure: cmp.Or(isrcFailure, "too_many_isrcs")}
 	}
 	// Only a completed and unambiguous lookup can establish an identity miss.
 	result.IdentityAbsent = result.Status == Absent && ctx.Err() == nil
@@ -467,17 +469,18 @@ func (m *MusicBrainz) cacheResult(key string, result Result) {
 	m.cache[key] = cachedResult{result: result, until: time.Now().Add(10 * time.Minute)}
 }
 
-// lookupISRCRecordings requests credits and preserves the distinction between 404 and failure.
-func (m *MusicBrainz) lookupISRCRecordings(ctx context.Context, isrc string) ([]mbRecording, Status) {
+// lookupISRCRecordings requests credits and preserves the distinction between 404 and failure. The
+// third result is a bounded failure code, set only with the Failed status (ISSUE-397).
+func (m *MusicBrainz) lookupISRCRecordings(ctx context.Context, isrc string) ([]mbRecording, Status, string) {
 	if strings.TrimSpace(isrc) == "" || strings.ContainsAny(isrc, "/\\") {
-		return nil, Absent
+		return nil, Absent, ""
 	}
 	response, err := m.call(ctx, "/ws/2/isrc/"+url.PathEscape(isrc), url.Values{"fmt": {"json"}, "inc": {"artist-credits"}})
 	if errors.Is(err, errISRCNotFound) {
-		return nil, Absent
+		return nil, Absent, ""
 	}
 	if err != nil {
-		return nil, Failed
+		return nil, Failed, failureCode(err)
 	}
 	ids := map[string]mbRecording{}
 	for _, rec := range response.Recordings {
@@ -486,21 +489,21 @@ func (m *MusicBrainz) lookupISRCRecordings(ctx context.Context, isrc string) ([]
 		}
 	}
 	if len(ids) > 1 || response.Count > len(response.Recordings) {
-		return nil, Ambiguous
+		return nil, Ambiguous, ""
 	}
 	result := make([]mbRecording, 0, len(ids))
 	for _, rec := range ids {
 		result = append(result, rec)
 	}
 	if len(result) == 0 {
-		return nil, Absent
+		return nil, Absent, ""
 	}
-	return result, Found
+	return result, Found, ""
 }
 
 // lookupISRC keeps the single-code interface used by callers and its existing tests.
 func (m *MusicBrainz) lookupISRC(ctx context.Context, isrc string) Result {
-	records, status := m.lookupISRCRecordings(ctx, isrc)
+	records, status, _ := m.lookupISRCRecordings(ctx, isrc)
 	if status != Found {
 		return Result{Status: status}
 	}

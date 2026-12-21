@@ -191,15 +191,21 @@ var profileIsolationExceptions = []profileIsolationException{
 		reason: "site-wide capability probe that gates the worker, while the eligibility recheck under the writer lock filters by profile_id",
 	},
 	{
+		file:   "internal/db/sqlite/enrichment_history.go",
+		table:  "ingest_events",
+		stmt:   `SELECT EXISTS(SELECT 1 FROM enrichment_jobs j JOIN ingest_events e USING(receipt_id) WHERE j.state='pending' AND e.source_type='enrichment-history')`,
+		reason: "site-wide probe asking whether any history job is waiting, which gates the global history worker and reads no profile data",
+	},
+	{
 		file:   "internal/db/sqlite/enrichment.go",
 		table:  "ingest_events",
-		stmt:   `SELECT receipt_id FROM enrichment_jobs WHERE ((state='found' AND lease='metadata-retry' AND lease_until<=?1) OR state='pending' OR (state='working' AND lease_until<=?1) OR (state IN ('failed','found') AND (lease_until IS NULL OR lease_until<=?1) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?1-60))) AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type<>'enrichment-history') ORDER BY rowid LIMIT 1`,
+		stmt:   `SELECT receipt_id FROM enrichment_jobs WHERE ((state='found' AND lease='metadata-retry' AND lease_until<=?1 AND attempts<6) OR state='pending' OR (state='working' AND lease_until<=?1) OR (state IN ('failed','found') AND attempts<6 AND (lease_until IS NULL OR lease_until<=?1) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?1-CASE WHEN attempts<=1 THEN 60 WHEN attempts=2 THEN 300 WHEN attempts=3 THEN 1800 WHEN attempts=4 THEN 7200 ELSE 43200 END))) AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type<>'enrichment-history') ORDER BY state IN ('failed','found'), rowid LIMIT 1`,
 		reason: "global enrichment worker claims jobs by receipt_id (the unique key of ingest_events) and loads the profile only after the claim",
 	},
 	{
 		file:   "internal/db/sqlite/enrichment.go",
 		table:  "ingest_events",
-		stmt:   `SELECT receipt_id FROM enrichment_jobs WHERE ((state='found' AND lease='metadata-retry' AND lease_until<=?1) OR state='pending' OR (state='working' AND lease_until<=?1) OR (state IN ('failed','found') AND (lease_until IS NULL OR lease_until<=?1) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?1-60))) AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type='enrichment-history') ORDER BY rowid LIMIT 1`,
+		stmt:   `SELECT receipt_id FROM enrichment_jobs WHERE ((state='found' AND lease='metadata-retry' AND lease_until<=?1 AND attempts<6) OR state='pending' OR (state='working' AND lease_until<=?1) OR (state IN ('failed','found') AND attempts<6 AND (lease_until IS NULL OR lease_until<=?1) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?1-CASE WHEN attempts<=1 THEN 60 WHEN attempts=2 THEN 300 WHEN attempts=3 THEN 1800 WHEN attempts=4 THEN 7200 ELSE 43200 END))) AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type='enrichment-history') ORDER BY state IN ('failed','found'), rowid LIMIT 1`,
 		reason: "global enrichment worker claims jobs by receipt_id (the unique key of ingest_events) and loads the profile only after the claim",
 	},
 	{

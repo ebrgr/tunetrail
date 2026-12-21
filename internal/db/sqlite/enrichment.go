@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 
 	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/google/uuid"
 )
 
@@ -23,12 +25,21 @@ type enrichmentClaim struct {
 	occurrence, recording, version int64
 	artists                        map[string]int64
 	reconsult                      map[reconsultKey]uint64
+	// attempts counts this pass among those spent on the receipt.
+	attempts int
 }
 
 // enrichmentLease is how long one step may hold the receipt. Every finished step renews it, so a
 // chain of slow sources never loses the lease between providers. The lease exceeds the maximum
 // configured lookup timeout so a healthy response can be committed.
 const enrichmentLease = 120
+
+// enrichmentMaxAttempts bounds the passes over one receipt: the first one and five retries, spread
+// over about fifteen hours (ISSUE-397). A reconsult or a reopened job starts again from zero.
+const enrichmentMaxAttempts = 6
+
+// enrichmentRetryDelay is the wait, in seconds, after the pass counted by attempts (ISSUE-397).
+const enrichmentRetryDelay = `CASE WHEN attempts<=1 THEN 60 WHEN attempts=2 THEN 300 WHEN attempts=3 THEN 1800 WHEN attempts=4 THEN 7200 ELSE 43200 END`
 
 // enrichmentCatalogFingerprint captures the catalog fields used to bind a lookup.
 const enrichmentCatalogFingerprint = `SELECT json_object(
@@ -330,7 +341,7 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 	cancel()
 	if attemptErr != nil {
 		// A provider that returned after its deadline cannot establish any durable answer.
-		result = enrichtypes.Result{Status: enrichtypes.Failed}
+		result = enrichtypes.Result{Status: enrichtypes.Failed, Failure: "timeout"}
 	}
 	if ctx.Err() != nil {
 		return enrichmentAnswer{}, false, ctx.Err()
@@ -436,18 +447,22 @@ func (s *Sqlite) enrichmentPrior(ctx context.Context, c enrichmentClaim, exceptS
 	return prior, nil
 }
 
-// claimEnrichment limits recovery after crashes to two attempts per receipt.
+// claimEnrichment bounds failed lookups to enrichmentMaxAttempts passes with a growing delay. New
+// and recovered work is claimed before retries, so a source that keeps failing cannot hold the
+// queue. attempts counts every pass: a lease that expires on the second or a later one closes the
+// receipt as failed, and a stored provider failure still earns it the delayed retries (ISSUE-397).
 func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 	var c enrichmentClaim
 	now := time.Now().Unix()
-	const due = `((state='found' AND lease='metadata-retry' AND lease_until<=?1) OR state='pending' OR (state='working' AND lease_until<=?1) OR (state IN ('failed','found') AND (lease_until IS NULL OR lease_until<=?1) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?1-60)))`
+	// enrichmentMaxAttempts is written as a literal to keep the statement a constant for the audit.
+	const due = `((state='found' AND lease='metadata-retry' AND lease_until<=?1 AND attempts<6) OR state='pending' OR (state='working' AND lease_until<=?1) OR (state IN ('failed','found') AND attempts<6 AND (lease_until IS NULL OR lease_until<=?1) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?1-` + enrichmentRetryDelay + `)))`
 	class := ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type='enrichment-history')`
 	if !ingest.IsHistoricalEnrichment(ctx) {
 		class = ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type<>'enrichment-history')`
 	}
 	// An idle poll must not compete with application writers for the SQLite lock.
 	var next string
-	err := s.db.QueryRowContext(ctx, `SELECT receipt_id FROM enrichment_jobs WHERE `+due+class+` ORDER BY rowid LIMIT 1`, now).Scan(&next)
+	err := s.db.QueryRowContext(ctx, `SELECT receipt_id FROM enrichment_jobs WHERE `+due+class+` ORDER BY state IN ('failed','found'), rowid LIMIT 1`, now).Scan(&next)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, nil
 	}
@@ -460,9 +475,9 @@ func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
         state=CASE WHEN state='working' AND attempts>=2 THEN 'failed' ELSE 'working' END,
         lease=CASE WHEN state='working' AND attempts>=2 THEN NULL ELSE ?2 END,
         lease_until=CASE WHEN state='working' AND attempts>=2 THEN NULL ELSE ?3 END,
-        attempts=CASE WHEN state IN ('failed','found') THEN 1 ELSE attempts+1 END
+        attempts=attempts+1
         WHERE receipt_id=?4 AND `+due+`
-        RETURNING receipt_id,coalesce(lease,'')`, now, lease, now+enrichmentLease, next).Scan(&c.receipt, &c.lease)
+        RETURNING receipt_id,coalesce(lease,''),attempts`, now, lease, now+enrichmentLease, next).Scan(&c.receipt, &c.lease, &c.attempts)
 		if err != nil {
 			return err
 		}
@@ -711,6 +726,11 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		}
 		return err
 	})
+	// Log failures once committed. Only bounded codes are written: never the instance URL, the
+	// request or a credential (ISSUE-397).
+	if err == nil && !closed && (answer.status == enrichtypes.Failed || result.Retryable) {
+		logEnrichmentFailure(ctx, c, d.ID, chain, result)
+	}
 	// Publish diagnostics only after the claim was committed successfully.
 	if err == nil && !closed && result.Reason != "" {
 		s.enrichmentMu.Lock()
@@ -721,6 +741,19 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		s.enrichmentMu.Unlock()
 	}
 	return answer, closed, err
+}
+
+// logEnrichmentFailure reports a failed or partial lookup; the last allowed pass is a warning.
+func logEnrichmentFailure(ctx context.Context, c enrichmentClaim, provider string, chain enrichtypes.Chain, result enrichtypes.Result) {
+	reason := cmp.Or(result.Failure, result.Reason, "provider_failed")
+	event := logger.FromContext(ctx).Info()
+	message := "Enrichment lookup failed"
+	if c.attempts >= enrichmentMaxAttempts {
+		event = logger.FromContext(ctx).Warn()
+		message = "Enrichment lookup failed on the last attempt"
+	}
+	event.Str("provider", provider).Str("chain", string(chain)).Str("reason", reason).
+		Int32("profile_id", c.profile).Int64("occurrence_id", c.occurrence).Int("attempt", c.attempts).Msg(message)
 }
 
 // writeDescriptiveDeclaration retains one observation per profile, entity, source and value.
@@ -887,10 +920,11 @@ func finishClaimedEnrichment(ctx context.Context, tx *sql.Conn, c enrichmentClai
 	if err != nil || n == 0 {
 		return err
 	}
-	// Keep partial successes resumable; metadata_retries identifies unfinished source work.
-	if _, err := tx.ExecContext(ctx, `UPDATE enrichment_jobs SET lease='metadata-retry',lease_until=?
+	// Keep partial successes resumable; metadata_retries identifies unfinished source work. The
+	// retry waits longer after each pass and stops at enrichmentMaxAttempts (ISSUE-397).
+	if _, err := tx.ExecContext(ctx, `UPDATE enrichment_jobs SET lease='metadata-retry',lease_until=?+`+enrichmentRetryDelay+`
  WHERE receipt_id=? AND state='found' AND EXISTS(
- SELECT 1 FROM metadata_retries WHERE profile_id=? AND occurrence_id=?)`, time.Now().Unix()+60, c.receipt, c.profile, c.occurrence); err != nil {
+ SELECT 1 FROM metadata_retries WHERE profile_id=? AND occurrence_id=?)`, time.Now().Unix(), c.receipt, c.profile, c.occurrence); err != nil {
 		return err
 	}
 	return deleteSuccessfulRuns(ctx, tx, c.receipt)

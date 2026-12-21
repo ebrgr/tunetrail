@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Metadata lookups that keep failing no longer stall history enrichment or delay new listens: new work goes first, a failing track is retried at most five more times with growing delays (1 minute to 12 hours), and each failure is logged with a short reason (ISSUE-397).
+
 ## [0.1.1] - 2026-12-21
 
 ### Fixed

@@ -77,7 +77,10 @@ type Request struct {
 // Result carries field-level claims; this provider returns only missing identifiers.
 type Result struct {
 	// Reason is a bounded diagnostic code, never provider text or credentials.
-	Reason       string
+	Reason string
+	// Failure is a bounded code saying why a lookup failed. It is only logged: unlike Reason, it
+	// never reaches the health page (ISSUE-397).
+	Failure      string
 	Status       Status
 	Declarations []Declaration
 	// AmbiguousAnswer records ambiguity even when a partial response also has useful declarations.

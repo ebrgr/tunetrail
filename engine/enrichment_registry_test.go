@@ -102,13 +102,10 @@ func (f *concurrentHistoryFixture) ResolveNextEnrichmentChain(ctx context.Contex
 	}
 	return false, nil
 }
-func (f *concurrentHistoryFixture) QueueHistoricalEnrichment(context.Context) (bool, error) {
-	return false, nil
-}
-func (f *concurrentHistoryFixture) ResolveNextHistoricalEnrichmentChain(ctx context.Context, _ *enrichment.Registry) (bool, error) {
+func (f *concurrentHistoryFixture) StepHistoricalEnrichment(ctx context.Context, _ *enrichment.Registry) error {
 	close(f.history)
 	<-ctx.Done()
-	return false, ctx.Err()
+	return ctx.Err()
 }
 
 // TestHistoricalWorkerNeverSerializesNewListens proves network waits stay outside the live worker.
