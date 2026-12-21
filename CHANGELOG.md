@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-21
+
 ### Fixed
 
 - Home page awards no longer fail with "database is locked" when something else, such as metadata enrichment, writes to the database while they load (ISSUE-398).
