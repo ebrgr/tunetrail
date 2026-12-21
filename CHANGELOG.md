@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-21
+
 ### Fixed
 
 - Artist, album and track pages have their layout again: a broken stylesheet rule made the browser discard all their styles (ISSUE-399).
