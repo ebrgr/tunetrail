@@ -43,8 +43,10 @@ const enrichmentRetryDelay = `CASE WHEN attempts<=1 THEN 60 WHEN attempts=2 THEN
 
 // The claimCandidate parts find the next due receipt of one worker class; the class condition goes
 // between them. ISSUE-403: the single statement used before visited every finished job to look for
-// failed lookups. Each kind of work now has its own bounded search and the outer query keeps the
-// order: new and recovered work first, then retries, oldest first. The failed-lookup search starts
+// failed lookups. Each kind of work now has its own bounded search, in two groups: new and recovered
+// work, then retries, oldest first in each. COALESCE evaluates the retry group only when the first
+// one is empty, so a queue with new work never pays for the retry search. The inner LIMIT 1 keeps
+// SQLite from flattening the subquery, which would evaluate both groups twice. The failed-lookup search starts
 // from the provider runs, which hold only failed and ambiguous answers (CROSS JOIN fixes that
 // order), and skips runs younger than the shortest retry delay before reading the job. ?1 is the
 // current time and ?2 the same time, or zero while retries are paused (ISSUE-402). The conditions
@@ -53,19 +55,19 @@ const enrichmentRetryDelay = `CASE WHEN attempts<=1 THEN 60 WHEN attempts=2 THEN
 // row; a pending row that kept a lease is not written by any current path, but the schema allows
 // it, so it has its own search and the oldest rowid still wins.
 const (
-	claimCandidateOpen = `SELECT receipt_id FROM (
- SELECT * FROM (SELECT j.receipt_id,0 AS late,j.rowid AS seq FROM enrichment_jobs j WHERE j.state='pending' AND j.lease_until IS NULL`
+	claimCandidateOpen = `SELECT receipt_id FROM (SELECT coalesce((SELECT receipt_id FROM (
+ SELECT * FROM (SELECT j.receipt_id,j.rowid AS seq FROM enrichment_jobs j WHERE j.state='pending' AND j.lease_until IS NULL`
 	claimCandidateLeased = ` ORDER BY j.rowid LIMIT 1)
- UNION ALL SELECT * FROM (SELECT j.receipt_id,0,j.rowid FROM enrichment_jobs j WHERE j.state='pending' AND j.lease_until IS NOT NULL`
+ UNION ALL SELECT * FROM (SELECT j.receipt_id,j.rowid FROM enrichment_jobs j WHERE j.state='pending' AND j.lease_until IS NOT NULL`
 	claimCandidateWorking = ` ORDER BY j.rowid LIMIT 1)
- UNION ALL SELECT * FROM (SELECT j.receipt_id,0,j.rowid FROM enrichment_jobs j WHERE j.state='working' AND j.lease_until<=?1`
-	claimCandidateMetadata = ` ORDER BY j.rowid LIMIT 1)
- UNION ALL SELECT * FROM (SELECT j.receipt_id,1,j.rowid FROM enrichment_jobs j WHERE j.state='found' AND j.lease_until<=?2 AND j.lease='metadata-retry' AND j.attempts<6`
+ UNION ALL SELECT * FROM (SELECT j.receipt_id,j.rowid FROM enrichment_jobs j WHERE j.state='working' AND j.lease_until<=?1`
+	claimCandidateMetadata = ` ORDER BY j.rowid LIMIT 1)) ORDER BY seq LIMIT 1),(SELECT receipt_id FROM (
+ SELECT * FROM (SELECT j.receipt_id,j.rowid AS seq FROM enrichment_jobs j WHERE j.state='found' AND j.lease_until<=?2 AND j.lease='metadata-retry' AND j.attempts<6`
 	claimCandidateFailed = ` ORDER BY j.rowid LIMIT 1)
- UNION ALL SELECT * FROM (SELECT j.receipt_id,1,j.rowid FROM enrichment_provider_runs r CROSS JOIN enrichment_jobs j ON j.receipt_id=r.receipt_id
+ UNION ALL SELECT * FROM (SELECT j.receipt_id,j.rowid FROM enrichment_provider_runs r CROSS JOIN enrichment_jobs j ON j.receipt_id=r.receipt_id
   WHERE ?2>0 AND r.state='failed' AND r.finished_at<=?2-60 AND j.state IN ('failed','found') AND j.attempts<6 AND (j.lease_until IS NULL OR j.lease_until<=?2)
   AND r.finished_at<=?2-CASE WHEN j.attempts<=1 THEN 60 WHEN j.attempts=2 THEN 300 WHEN j.attempts=3 THEN 1800 WHEN j.attempts=4 THEN 7200 ELSE 43200 END`
-	claimCandidateClose = ` ORDER BY j.rowid LIMIT 1)) ORDER BY late,seq LIMIT 1`
+	claimCandidateClose = ` ORDER BY j.rowid LIMIT 1)) ORDER BY seq LIMIT 1)) AS receipt_id LIMIT 1) WHERE receipt_id IS NOT NULL`
 )
 
 // The two worker classes never share a receipt: the history worker takes the receipts it admitted

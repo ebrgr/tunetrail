@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Metadata enrichment uses less CPU on large libraries: the search for the next track to look up no longer reads every finished job, which matters most at startup, on new listens and while lookups are being retried (ISSUE-403).
+- Metadata enrichment uses less CPU on large libraries: the search for the next track to look up no longer reads every finished job, and skips the retry search while new tracks are waiting. This matters most at startup, on new listens and while lookups are being retried (ISSUE-403).
 
 ## [0.1.7] - 2026-12-22
 

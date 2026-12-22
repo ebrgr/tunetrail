@@ -103,6 +103,8 @@ func TestClaimCandidatePlan403(t *testing.T) {
 		require.Contains(t, joined, "SCAN r", joined)
 		require.Contains(t, joined, "SEARCH j USING INDEX sqlite_autoindex_enrichment_jobs_1 (receipt_id=?)", joined)
 		require.NotContains(t, joined, "SCAN j", joined)
+		// Retries are searched once: a flattened subquery would evaluate both groups twice.
+		require.Equal(t, 1, strings.Count(joined, "SCAN r"), joined)
 		// The pending search is the first one and must not sort its rows.
 		first := strings.Index(joined, "idx_enrichment_pending (state=? AND lease_until=?)")
 		require.GreaterOrEqual(t, first, 0, joined)
