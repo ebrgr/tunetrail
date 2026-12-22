@@ -80,7 +80,10 @@ type Result struct {
 	Reason string
 	// Failure is a bounded code saying why a lookup failed. It is only logged: unlike Reason, it
 	// never reaches the health page (ISSUE-397).
-	Failure      string
+	Failure string
+	// BusyUntil is set when an overloaded service caused every failure of the lookup, and says when
+	// to try again. Such a pass does not spend an attempt of the receipt (ISSUE-402).
+	BusyUntil    time.Time
 	Status       Status
 	Declarations []Declaration
 	// AmbiguousAnswer records ambiguity even when a partial response also has useful declarations.

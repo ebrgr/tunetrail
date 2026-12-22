@@ -36,7 +36,7 @@ func (m *MusicBrainz) SearchMetadata(ctx context.Context, req Request, text stri
 			query = `recording:"` + luceneEscape(strings.TrimSpace(title)) + `" AND artist:"` + luceneEscape(req.Snapshot.Artist) + `"`
 		}
 	}
-	if err := m.metadataCall(ctx, "/ws/2/"+target.Entity, url.Values{"query": {query}, "fmt": {"json"}, "limit": {"2"}}, &response); err != nil {
+	if _, err := m.metadataCall(ctx, "/ws/2/"+target.Entity, url.Values{"query": {query}, "fmt": {"json"}, "limit": {"2"}}, &response); err != nil {
 		return Result{Status: Failed}
 	}
 	matches := response.Recordings

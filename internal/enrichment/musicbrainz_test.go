@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/stretchr/testify/require"
@@ -95,14 +96,16 @@ func TestMusicBrainzFailures(t *testing.T) {
 		name   string
 		status int
 		body   string
-	}{{"503", 503, ""}, {"429", 429, ""}, {"json", 200, "{"}, {"oversize", 200, strings.Repeat(" ", (8<<20)+1)}} {
+		calls  int
+	}{{"503", 503, "", mbBusyTries}, {"429", 429, "", mbBusyTries}, {"500", 500, "", 1}, {"json", 200, "{", 1}, {"oversize", 200, strings.Repeat(" ", (8<<20)+1), 1}} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(tc.status); fmt.Fprint(w, tc.body) }))
 			defer server.Close()
 			b := &mbCountingBudget{client: server.Client()}
 			p := newMusicBrainz(t, server.URL, "test", b)
+			p.wait = func(context.Context, time.Duration) error { return nil }
 			require.Equal(t, Failed, p.Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "T", Artist: "A", Release: "R"}}).Status)
-			require.Equal(t, 1, b.calls)
+			require.Equal(t, tc.calls, b.calls)
 		})
 	}
 }
@@ -290,7 +293,7 @@ func TestMusicBrainzKnownRecordingMustMatchTheCandidate(t *testing.T) {
 // TestMusicBrainzFailureIsNotCached repeats a failed search and caches only the answers it can trust.
 func TestMusicBrainzFailureIsNotCached(t *testing.T) {
 	provider, budget := searchProvider(t,
-		func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) },
+		func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) },
 		page(0, candidate(recordingA, 200000, "Album", "Artist", 100)))
 	require.Equal(t, Failed, provider.Lookup(t.Context(), Request{Snapshot: searchSnapshot}).Status)
 	require.Equal(t, Found, provider.Lookup(t.Context(), Request{Snapshot: searchSnapshot}).Status)

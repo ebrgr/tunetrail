@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Tracks keep their metadata retries when MusicBrainz is overloaded: a refused request is repeated after the wait the server asks for, and if refusals continue the retries pause for up to five minutes without using up attempts (ISSUE-402).
+- Metadata is found again for tracks, albums and artists whose MusicBrainz ID was merged into another one (ISSUE-402).
+
 ## [0.1.5] - 2026-12-22
 
 ### Fixed

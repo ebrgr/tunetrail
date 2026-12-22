@@ -49,6 +49,7 @@ type Sqlite struct {
 	metadataSearchRegistry *enrichtypes.Registry
 	enrichmentMu           sync.RWMutex
 	enrichmentWaiting      map[int32]map[string]int
+	enrichmentPause        time.Time // Retries wait until then, see pauseRetries (ISSUE-402).
 	enrichmentSourceLabels map[string]string
 	enrichmentInstances    map[string]string
 	enrichmentDefaults     map[string]cfg.EnrichmentProviderSetting

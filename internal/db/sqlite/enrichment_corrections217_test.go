@@ -105,7 +105,7 @@ func TestRecordingDirectPersistence217(t *testing.T) {
 	}{
 		{"date", "1999-05-01", 200, 1, 1, 0},
 		{"empty", "", 200, 1, 0, 1},
-		{"temporary failure", "", 503, 2, 0, 0},
+		{"temporary failure", "", 500, 2, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := convertedOccurrenceFixture(t)

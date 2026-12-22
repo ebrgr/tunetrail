@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -37,41 +35,13 @@ type mbMetadata struct {
 	} `json:"release-group"`
 }
 
-// metadataCall uses the shared budget and keeps HTTP absence distinct from transport failure.
-func (m *MusicBrainz) metadataCall(ctx context.Context, path string, query url.Values, out any) error {
-	body, err := m.budget.Do(ctx, func(ctx context.Context, client *http.Client) ([]byte, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.endpoint+path+"?"+query.Encode(), nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("User-Agent", m.userAgent)
-		req.Header.Set("Accept", "application/json")
-		c := *client
-		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		resp, err := c.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode == http.StatusNotFound {
-			return nil, errMetadataNotFound
-		}
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return nil, statusError(resp.StatusCode)
-		}
-		data, err := io.ReadAll(io.LimitReader(resp.Body, (8<<20)+1))
-		if err != nil {
-			return nil, err
-		}
-		if len(data) > 8<<20 {
-			return nil, errors.New("MusicBrainz metadata response too large")
-		}
-		return data, nil
-	})
+// metadataCall returns the path that answered. It uses the shared budget and keeps HTTP absence distinct from transport failure.
+func (m *MusicBrainz) metadataCall(ctx context.Context, path string, query url.Values, out any) (string, error) {
+	body, answered, err := m.fetch(ctx, path, query, errMetadataNotFound)
 	if err != nil {
-		return err
+		return answered, err
 	}
-	return json.Unmarshal(body, out)
+	return answered, json.Unmarshal(body, out)
 }
 
 // rankedTags chooses positive-vote names deterministically and excludes duplicate genres from tags.
@@ -114,6 +84,7 @@ func validMetadataDate(s string) bool {
 func (m *MusicBrainz) lookupMetadata(ctx context.Context, targets []MetadataTarget) Result {
 	result := Result{Status: Absent}
 	calls := 0
+	otherFailure := false
 	for _, target := range targets {
 		if calls >= metadataCallLimit {
 			result.Retryable = true
@@ -129,21 +100,27 @@ func (m *MusicBrainz) lookupMetadata(ctx context.Context, targets []MetadataTarg
 		}
 		var response mbMetadata
 		calls++
-		err = m.metadataCall(ctx, "/ws/2/"+target.Entity+"/"+id.String(), url.Values{"fmt": {"json"}, "inc": {inc}}, &response)
+		answered, err := m.metadataCall(ctx, "/ws/2/"+target.Entity+"/"+id.String(), url.Values{"fmt": {"json"}, "inc": {inc}}, &response)
 		if errors.Is(err, errMetadataNotFound) {
 			result.MetadataOutcomes = append(result.MetadataOutcomes, MetadataOutcome{Target: target, Empty: true})
 			continue
 		}
 		if err != nil {
 			result.Retryable, result.Failure = true, failureCode(err)
+			if until := m.overloadedUntil(err); until.IsZero() {
+				otherFailure = true
+			} else {
+				result.BusyUntil = until
+			}
 			continue
 		}
 		responseID, err := uuid.Parse(response.ID)
 		if err != nil || responseID == uuid.Nil {
-			result.Retryable, result.Failure = true, "invalid_response"
+			result.Retryable, result.Failure, otherFailure = true, "invalid_response", true
 			continue
 		}
-		if responseID != id {
+		// A merged identifier answers from the entity it was merged into (ISSUE-402).
+		if responseID != id && !strings.EqualFold(answered, "/ws/2/"+target.Entity+"/"+responseID.String()) {
 			result.MetadataOutcomes = append(result.MetadataOutcomes, MetadataOutcome{Target: target, Empty: true})
 			continue
 		}
@@ -205,6 +182,10 @@ func (m *MusicBrainz) lookupMetadata(ctx context.Context, targets []MetadataTarg
 			}
 		}
 		result.MetadataOutcomes = append(result.MetadataOutcomes, MetadataOutcome{Target: target, Empty: len(result.Declarations) == before})
+	}
+	if otherFailure {
+		// Another cause also failed, so this pass must spend its attempt (ISSUE-402).
+		result.BusyUntil = time.Time{}
 	}
 	if len(result.Declarations) > 0 {
 		result.Status = Found

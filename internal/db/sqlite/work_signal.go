@@ -162,6 +162,10 @@ func (s *Sqlite) NextRelayWork(ctx context.Context) (time.Time, error) {
 // Callers pass the start of a claim that found nothing: work due before it belongs to the other
 // worker or cannot be claimed. The retry rules mirror claimEnrichment.
 func (s *Sqlite) NextEnrichmentWork(ctx context.Context, after time.Time) (time.Time, error) {
+	// ISSUE-402: during a pause no retry can be claimed, and new work raises its own wake.
+	if pause := s.retryPause(); pause.After(time.Now()) {
+		return pause, nil
+	}
 	var due sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `SELECT min(due) FROM (
 		SELECT min(lease_until) AS due FROM enrichment_jobs WHERE state='working' AND lease_until>?1

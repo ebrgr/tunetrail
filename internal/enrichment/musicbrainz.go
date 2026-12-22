@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -51,6 +50,10 @@ type MusicBrainz struct {
 	budget                        Budget
 	mu                            sync.Mutex
 	cache                         map[string]cachedResult
+	// busyStreak counts consecutive refused calls and busyUntil ends the pause they ask for (ISSUE-402).
+	busyStreak int
+	busyUntil  time.Time
+	wait       func(context.Context, time.Duration) error // Injectable for tests.
 }
 
 // NewMusicBrainz creates a provider backed exclusively by the shared budget. The endpoint must be
@@ -63,7 +66,7 @@ func NewMusicBrainz(endpoint, userAgent string, budget Budget) (*MusicBrainz, er
 		return nil, errors.New("invalid MusicBrainz configuration")
 	}
 	return &MusicBrainz{endpoint: strings.TrimRight(endpoint, "/"), instance: InstanceKey(endpoint), userAgent: userAgent,
-		budget: budget, cache: make(map[string]cachedResult)}, nil
+		budget: budget, cache: make(map[string]cachedResult), wait: sleepContext}, nil
 }
 
 // Instance identifies the configured MusicBrainz server without retaining its URL: the value is a
@@ -103,36 +106,11 @@ func hasWordCharacter(s string) bool {
 // call bounds responses and uses only the HTTP client supplied by the budget.
 func (m *MusicBrainz) call(ctx context.Context, path string, query url.Values) (mbResponse, error) {
 	var out mbResponse
-	body, err := m.budget.Do(ctx, func(ctx context.Context, client *http.Client) ([]byte, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.endpoint+path+"?"+query.Encode(), nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("User-Agent", m.userAgent)
-		req.Header.Set("Accept", "application/json")
-		// A redirect is a new request and must not bypass the shared budget.
-		boundedClient := *client
-		boundedClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		resp, err := boundedClient.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode == http.StatusNotFound && strings.HasPrefix(path, "/ws/2/isrc/") {
-			return nil, errISRCNotFound
-		}
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return nil, statusError(resp.StatusCode)
-		}
-		body, err := io.ReadAll(io.LimitReader(resp.Body, (8<<20)+1))
-		if err != nil {
-			return nil, err
-		}
-		if len(body) > 8<<20 {
-			return nil, errors.New("MusicBrainz response too large")
-		}
-		return body, nil
-	})
+	var notFound error
+	if strings.HasPrefix(path, "/ws/2/isrc/") {
+		notFound = errISRCNotFound
+	}
+	body, _, err := m.fetch(ctx, path, query, notFound)
 	if err != nil {
 		return out, err
 	}
@@ -405,7 +383,7 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 	query := `recording:"` + luceneEscape(s.Title) + `" AND artist:"` + luceneEscape(s.Artist) + `" AND release:"` + luceneEscape(s.Release) + `"`
 	response, err := m.call(ctx, "/ws/2/recording", url.Values{"query": {query}, "fmt": {"json"}, "limit": {"100"}})
 	if err != nil {
-		return Result{Status: Failed, Failure: failureCode(err)}
+		return Result{Status: Failed, Failure: failureCode(err), BusyUntil: m.overloadedUntil(err)}
 	}
 	matches := map[string]mbRecording{}
 	for _, r := range response.Recordings {
@@ -449,7 +427,11 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 		}
 	}
 	if isrcFailed && result.Status == Absent {
-		return Result{Status: Failed, Failure: cmp.Or(isrcFailure, "too_many_isrcs")}
+		result := Result{Status: Failed, Failure: cmp.Or(isrcFailure, "too_many_isrcs")}
+		if isrcFailure == failureCode(statusError(http.StatusServiceUnavailable)) || isrcFailure == failureCode(statusError(http.StatusTooManyRequests)) {
+			result.BusyUntil = m.pauseEnd()
+		}
+		return result
 	}
 	// Only a completed and unambiguous lookup can establish an identity miss.
 	result.IdentityAbsent = result.Status == Absent && ctx.Err() == nil

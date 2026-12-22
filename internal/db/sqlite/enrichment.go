@@ -112,6 +112,8 @@ type enrichmentAnswer struct {
 	status    enrichtypes.Status
 	instance  string
 	recovered bool
+	// failed marks an incomplete answer, and busy one caused only by an overloaded source (ISSUE-402).
+	failed, busy bool
 }
 
 // enrichmentBinding prepares one provider's request from local evidence and rechecks that evidence
@@ -447,6 +449,22 @@ func (s *Sqlite) enrichmentPrior(ctx context.Context, c enrichmentClaim, exceptS
 	return prior, nil
 }
 
+// pauseRetries keeps the latest end asked for by an overloaded source (ISSUE-402).
+func (s *Sqlite) pauseRetries(until time.Time) {
+	s.enrichmentMu.Lock()
+	defer s.enrichmentMu.Unlock()
+	if until.After(s.enrichmentPause) {
+		s.enrichmentPause = until
+	}
+}
+
+// retryPause returns when retries may resume; a past or zero time means they are not paused.
+func (s *Sqlite) retryPause() time.Time {
+	s.enrichmentMu.RLock()
+	defer s.enrichmentMu.RUnlock()
+	return s.enrichmentPause
+}
+
 // claimEnrichment bounds failed lookups to enrichmentMaxAttempts passes with a growing delay. New
 // and recovered work is claimed before retries, so a source that keeps failing cannot hold the
 // queue. Crash recovery has its own budget: an expired lease is taken over once, marked in the
@@ -459,15 +477,21 @@ func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 		return c, err
 	}
 	now := time.Now().Unix()
+	// ISSUE-402: while an overloaded source asks for a pause no retry is due, but new and recovered
+	// work still is.
+	retryAt := now
+	if s.retryPause().After(time.Now()) {
+		retryAt = 0
+	}
 	// enrichmentMaxAttempts is written as a literal to keep the statement a constant for the audit.
-	const due = `((state='found' AND lease='metadata-retry' AND lease_until<=?1 AND attempts<6) OR state='pending' OR (state='working' AND lease_until<=?1) OR (state IN ('failed','found') AND attempts<6 AND (lease_until IS NULL OR lease_until<=?1) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?1-` + enrichmentRetryDelay + `)))`
+	const due = `((state='found' AND lease='metadata-retry' AND lease_until<=?2 AND attempts<6) OR state='pending' OR (state='working' AND lease_until<=?1) OR (?2>0 AND state IN ('failed','found') AND attempts<6 AND (lease_until IS NULL OR lease_until<=?2) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?2-` + enrichmentRetryDelay + `)))`
 	class := ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type='enrichment-history')`
 	if !ingest.IsHistoricalEnrichment(ctx) {
 		class = ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type<>'enrichment-history')`
 	}
 	// An idle poll must not compete with application writers for the SQLite lock.
 	var next string
-	err := s.db.QueryRowContext(ctx, `SELECT receipt_id FROM enrichment_jobs WHERE `+due+class+` ORDER BY state IN ('failed','found'), rowid LIMIT 1`, now).Scan(&next)
+	err := s.db.QueryRowContext(ctx, `SELECT receipt_id FROM enrichment_jobs WHERE `+due+class+` ORDER BY state IN ('failed','found'), rowid LIMIT 1`, now, retryAt).Scan(&next)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, nil
 	}
@@ -478,11 +502,11 @@ func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 	err = s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		err := tx.QueryRowContext(ctx, `UPDATE enrichment_jobs SET
         state=CASE WHEN state='working' AND lease LIKE '%:recovery' THEN 'failed' ELSE 'working' END,
-        lease=CASE WHEN state<>'working' THEN ?2 WHEN lease LIKE '%:recovery' THEN NULL ELSE ?2||':recovery' END,
-        lease_until=CASE WHEN state='working' AND lease LIKE '%:recovery' THEN NULL ELSE ?3 END,
+        lease=CASE WHEN state<>'working' THEN ?3 WHEN lease LIKE '%:recovery' THEN NULL ELSE ?3||':recovery' END,
+        lease_until=CASE WHEN state='working' AND lease LIKE '%:recovery' THEN NULL ELSE ?4 END,
         attempts=attempts+(state<>'working')
-        WHERE receipt_id=?4 AND `+due+`
-        RETURNING receipt_id,coalesce(lease,''),attempts`, now, lease, now+enrichmentLease, next).Scan(&c.receipt, &c.lease, &c.attempts)
+        WHERE receipt_id=?5 AND `+due+`
+        RETURNING receipt_id,coalesce(lease,''),attempts`, now, retryAt, lease, now+enrichmentLease, next).Scan(&c.receipt, &c.lease, &c.attempts)
 		if err != nil {
 			return err
 		}
@@ -736,6 +760,13 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 	if err == nil && !closed && (answer.status == enrichtypes.Failed || result.Retryable) {
 		logEnrichmentFailure(ctx, c, d.ID, chain, result)
 	}
+	if err == nil && !closed {
+		answer.failed = answer.status == enrichtypes.Failed || result.Retryable
+		answer.busy = answer.failed && !result.BusyUntil.IsZero()
+		if answer.busy {
+			s.pauseRetries(result.BusyUntil)
+		}
+	}
 	// Publish diagnostics only after the claim was committed successfully.
 	if err == nil && !closed && result.Reason != "" {
 		s.enrichmentMu.Lock()
@@ -889,15 +920,25 @@ func writeMBIDDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, 
 // wins, as it did when a single provider owned the job.
 func (s *Sqlite) closeEnrichment(ctx context.Context, c enrichmentClaim, answers []enrichmentAnswer) error {
 	status, instance := enrichtypes.Disabled, ""
+	refund, spent := false, false
 	for _, answer := range answers {
 		status = combinedEnrichmentStatus(status, answer.status)
 		if instance == "" {
 			instance = answer.instance
 		}
+		refund = refund || answer.busy
+		spent = spent || (answer.failed && !answer.busy)
 	}
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		if s.reconsultChanged(c) {
 			return restartReconsult(ctx, tx, c)
+		}
+		// A recovered claim spent no attempt, so it has none to give back.
+		if refund && !spent && !strings.HasSuffix(c.lease, ":recovery") {
+			// The source was overloaded, which says nothing about this receipt (ISSUE-402).
+			if _, err := tx.ExecContext(ctx, `UPDATE enrichment_jobs SET attempts=max(attempts-1,0) WHERE receipt_id=? AND state='working' AND lease=?`, c.receipt, c.lease); err != nil {
+				return err
+			}
 		}
 		if err := finishClaimedEnrichment(ctx, tx, c, string(status), instance); err != nil {
 			return err

@@ -18,7 +18,7 @@ func TestRecordingDirectDate217(t *testing.T) {
 	}{
 		{"date", "1999-05-01", 200, true, false, false},
 		{"empty", "", 200, false, true, false},
-		{"temporary failure", "", 503, false, false, true},
+		{"temporary failure", "", 500, false, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
