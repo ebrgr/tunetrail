@@ -41,6 +41,38 @@ const enrichmentMaxAttempts = 6
 // enrichmentRetryDelay is the wait, in seconds, after the pass counted by attempts (ISSUE-397).
 const enrichmentRetryDelay = `CASE WHEN attempts<=1 THEN 60 WHEN attempts=2 THEN 300 WHEN attempts=3 THEN 1800 WHEN attempts=4 THEN 7200 ELSE 43200 END`
 
+// The claimCandidate parts find the next due receipt of one worker class; the class condition goes
+// between them. ISSUE-403: the single statement used before visited every finished job to look for
+// failed lookups. Each kind of work now has its own bounded search and the outer query keeps the
+// order: new and recovered work first, then retries, oldest first. The failed-lookup search starts
+// from the provider runs, which hold only failed and ambiguous answers (CROSS JOIN fixes that
+// order), and skips runs younger than the shortest retry delay before reading the job. ?1 is the
+// current time and ?2 the same time, or zero while retries are paused (ISSUE-402). The conditions
+// mirror the due condition that claimEnrichment rechecks under the writer lock.
+const (
+	claimCandidateOpen = `SELECT receipt_id FROM (
+ SELECT * FROM (SELECT j.receipt_id,0 AS late,j.rowid AS seq FROM enrichment_jobs j WHERE j.state='pending'`
+	claimCandidateWorking = ` ORDER BY j.lease_until,j.rowid LIMIT 1)
+ UNION ALL SELECT * FROM (SELECT j.receipt_id,0,j.rowid FROM enrichment_jobs j WHERE j.state='working' AND j.lease_until<=?1`
+	claimCandidateMetadata = ` ORDER BY j.rowid LIMIT 1)
+ UNION ALL SELECT * FROM (SELECT j.receipt_id,1,j.rowid FROM enrichment_jobs j WHERE j.state='found' AND j.lease_until<=?2 AND j.lease='metadata-retry' AND j.attempts<6`
+	claimCandidateFailed = ` ORDER BY j.rowid LIMIT 1)
+ UNION ALL SELECT * FROM (SELECT j.receipt_id,1,j.rowid FROM enrichment_provider_runs r CROSS JOIN enrichment_jobs j ON j.receipt_id=r.receipt_id
+  WHERE ?2>0 AND r.state='failed' AND r.finished_at<=?2-60 AND j.state IN ('failed','found') AND j.attempts<6 AND (j.lease_until IS NULL OR j.lease_until<=?2)
+  AND r.finished_at<=?2-CASE WHEN j.attempts<=1 THEN 60 WHEN j.attempts=2 THEN 300 WHEN j.attempts=3 THEN 1800 WHEN j.attempts=4 THEN 7200 ELSE 43200 END`
+	claimCandidateClose = ` ORDER BY j.rowid LIMIT 1)) ORDER BY late,seq LIMIT 1`
+)
+
+// The two worker classes never share a receipt: the history worker takes the receipts it admitted
+// and the live worker every other one.
+const (
+	claimClassLive    = ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=j.receipt_id AND e.source_type<>'enrichment-history')`
+	claimClassHistory = ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=j.receipt_id AND e.source_type='enrichment-history')`
+	// Complete statements, so the profile isolation audit sees exactly these two.
+	claimCandidateLive    = claimCandidateOpen + claimClassLive + claimCandidateWorking + claimClassLive + claimCandidateMetadata + claimClassLive + claimCandidateFailed + claimClassLive + claimCandidateClose
+	claimCandidateHistory = claimCandidateOpen + claimClassHistory + claimCandidateWorking + claimClassHistory + claimCandidateMetadata + claimClassHistory + claimCandidateFailed + claimClassHistory + claimCandidateClose
+)
+
 // enrichmentCatalogFingerprint captures the catalog fields used to bind a lookup.
 const enrichmentCatalogFingerprint = `SELECT json_object(
 	'title',o.presented_title,'release',o.release_id,'release_mbid',(SELECT musicbrainz_id FROM releases WHERE id=o.release_id),'disc',o.disc_number,'track',o.track_number,
@@ -485,13 +517,13 @@ func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 	}
 	// enrichmentMaxAttempts is written as a literal to keep the statement a constant for the audit.
 	const due = `((state='found' AND lease='metadata-retry' AND lease_until<=?2 AND attempts<6) OR state='pending' OR (state='working' AND lease_until<=?1) OR (?2>0 AND state IN ('failed','found') AND attempts<6 AND (lease_until IS NULL OR lease_until<=?2) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?2-` + enrichmentRetryDelay + `)))`
-	class := ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type='enrichment-history')`
+	candidate := claimCandidateHistory
 	if !ingest.IsHistoricalEnrichment(ctx) {
-		class = ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type<>'enrichment-history')`
+		candidate = claimCandidateLive
 	}
 	// An idle poll must not compete with application writers for the SQLite lock.
 	var next string
-	err := s.db.QueryRowContext(ctx, `SELECT receipt_id FROM enrichment_jobs WHERE `+due+class+` ORDER BY state IN ('failed','found'), rowid LIMIT 1`, now, retryAt).Scan(&next)
+	err := s.db.QueryRowContext(ctx, candidate, now, retryAt).Scan(&next)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, nil
 	}
