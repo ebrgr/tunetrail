@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-22
+
 ### Fixed
 
 - An idle server now uses almost no CPU: relay delivery and metadata enrichment start when there is work, or when a retry is due, instead of checking the database several times per second (ISSUE-400).
