@@ -14,6 +14,19 @@ import (
 
 const historicalSource = "enrichment-history"
 
+// historyScan finds the next listened occurrence without an enrichment job. ISSUE-401: the
+// occurrence index is forced because, on a database without planner statistics, SQLite walked
+// every ingest event of the profile for each listen, which kept an idle server busy.
+const historyScan = `SELECT DISTINCT l.profile_id,l.track_id FROM listens l
+ WHERE (l.profile_id,l.track_id)>(?1,?2) AND NOT EXISTS(
+ SELECT 1 FROM ingest_events e INDEXED BY idx_ingest_occurrence JOIN enrichment_jobs j USING(receipt_id)
+ WHERE e.profile_id=l.profile_id AND e.occurrence_id=l.track_id AND j.state<>'disabled')
+ ORDER BY l.profile_id,l.track_id LIMIT 1`
+
+// historyCovered rechecks one occurrence under the writer lock, with the same forced index
+// so the lock is not held during a walk of the profile's events (ISSUE-401).
+const historyCovered = `SELECT EXISTS(SELECT 1 FROM ingest_events e INDEXED BY idx_ingest_occurrence JOIN enrichment_jobs j USING(receipt_id) WHERE e.profile_id=? AND e.occurrence_id=? AND j.state<>'disabled')`
+
 // QueueHistoricalEnrichment scans a bounded keyset outside the writer lock. The deterministic
 // receipt links an existing listen as a duplicate, never as a newly accepted ingestion. It
 // is the durable checkpoint, including for archive restores which have no ingest receipt.
@@ -33,11 +46,7 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 	}
 	var profile int32
 	var occurrence int64
-	err := s.db.QueryRowContext(ctx, `SELECT DISTINCT l.profile_id,l.track_id FROM listens l
- WHERE (l.profile_id,l.track_id)>(?1,?2) AND NOT EXISTS(
- SELECT 1 FROM ingest_events e JOIN enrichment_jobs j USING(receipt_id)
- WHERE e.profile_id=l.profile_id AND e.occurrence_id=l.track_id AND j.state<>'disabled')
- ORDER BY l.profile_id,l.track_id LIMIT 1`, s.historyProfile, s.historyOccurrence).Scan(&profile, &occurrence)
+	err := s.db.QueryRowContext(ctx, historyScan, s.historyProfile, s.historyOccurrence).Scan(&profile, &occurrence)
 	if errors.Is(err, sql.ErrNoRows) {
 		s.historyProfile, s.historyOccurrence = 0, 0
 		s.historyScanAfter = time.Now().Add(time.Minute)
@@ -59,7 +68,7 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 			return err
 		}
 		var covered bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ingest_events e JOIN enrichment_jobs j USING(receipt_id) WHERE e.profile_id=? AND e.occurrence_id=? AND j.state<>'disabled')`, profile, occurrence).Scan(&covered); err != nil || covered {
+		if err := tx.QueryRowContext(ctx, historyCovered, profile, occurrence).Scan(&covered); err != nil || covered {
 			return err
 		}
 		var event, title, artist, release string
