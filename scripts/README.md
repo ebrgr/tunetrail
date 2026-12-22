@@ -28,6 +28,8 @@ python3 scripts/e2e.py --binary ./tunetrail --only admin public
 
 O limite de concorrência também pode ser ajustado com `--jobs N` no script. Cada jornada deve usar diretórios descartáveis e portas efêmeras. O `make check` executa a suíte Go completa uma vez e mantém os testes sensíveis a assets sem cache. O `make ui.check` continua incluindo os testes Go específicos da interface.
 
+Uma falha intermitente com "address already in use" pode indicar que outro processo ocupou a porta entre sua seleção e a abertura do servidor, e `E2E_JOBS=1` evita a disputa entre jornadas.
+
 Para acrescentar uma jornada, crie o script com `--binary` e diretório descartável e registre-o em `JOURNEYS` no `e2e.py`. Não use número de issue no nome: o histórico fica na tarefa.
 
 ## Servidor de demonstração (`make demo`)

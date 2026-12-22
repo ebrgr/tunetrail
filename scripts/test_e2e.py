@@ -2,7 +2,6 @@
 import contextlib
 import io
 import threading
-import time
 import unittest
 from unittest.mock import patch
 
@@ -16,17 +15,20 @@ class SchedulingTests(unittest.TestCase):
                 active = peak = 0
                 completed = []
                 lock = threading.Lock()
+                barrier = threading.Barrier(jobs, timeout=30)
 
                 def run(name, *args):
-                    # Overlap fake work to observe the scheduler's concurrency limit.
+                    # Synchronize each batch so overlap does not depend on scheduling speed.
                     nonlocal active, peak
                     with lock:
                         active += 1
                         peak = max(peak, active)
-                    time.sleep(.03)
-                    with lock:
-                        active -= 1
-                        completed.append(name)
+                    try:
+                        barrier.wait()
+                    finally:
+                        with lock:
+                            active -= 1
+                            completed.append(name)
                     return name != "bad", .03, "fixture failure"
 
                 journeys = [(name, None, False, [], "") for name in ("one", "bad", "three", "four")]
@@ -36,6 +38,7 @@ class SchedulingTests(unittest.TestCase):
                         e2e.main()
                 self.assertEqual(error.exception.code, 1)
                 self.assertCountEqual(completed, ["one", "bad", "three", "four"])
+                self.assertLessEqual(peak, jobs)
                 self.assertEqual(peak, jobs)
                 self.assertIn("3/4 journeys passed", output.getvalue())
                 self.assertIn("fixture failure", output.getvalue())
