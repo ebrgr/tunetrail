@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-22
+
 ### Changed
 
 - Reopening the all-time profile page is several times faster while its listening history has not changed (#56).
