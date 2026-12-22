@@ -23,9 +23,11 @@ type Sqlite struct {
 	statsObserver   *sql.DB
 	statsConnection *sql.Conn
 	// settleConnection and changes back dataVersion (ISSUE-395).
-	settleConnection     *sql.Conn
-	changes              *changeTracker
-	chartsCache          metadataChartsCache
+	settleConnection *sql.Conn
+	changes          *changeTracker
+	chartsCache      metadataChartsCache
+	// reuse keeps the all-time Home aggregates of the current data generation (#56).
+	reuse                reuseCache
 	dsn                  string
 	statsCache           historicalStatsCache
 	awardsCache          awardsCache

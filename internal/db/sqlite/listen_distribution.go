@@ -8,8 +8,8 @@ import (
 	"github.com/ebrgr/tunetrail/internal/db"
 )
 
-// GetListenDistribution requires a profile and reads its chart intervals in one statement.
-func (s *Sqlite) GetListenDistribution(ctx context.Context, intervals []db.ListenInterval) ([]db.ListenDistribution, error) {
+// readListenDistribution requires a profile and reads its chart intervals in one statement.
+func (s *Sqlite) readListenDistribution(ctx context.Context, intervals []db.ListenInterval) ([]db.ListenDistribution, error) {
 	if len(intervals) == 0 || len(intervals) > 32 {
 		return nil, fmt.Errorf("listen distribution: expected 1 to 32 intervals")
 	}

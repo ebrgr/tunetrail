@@ -13,7 +13,8 @@ import (
 // enrichment bookkeeping used to discard every cached summary. The tracker counts only the
 // commits that can change what listening pages show.
 
-// unrelatedTables never feed the cached charts, statistics, awards or rediscovery. Any table
+// unrelatedTables never feed the cached charts, statistics, awards, rediscovery or the Home
+// aggregates kept by reuseCache (#56). Any table
 // that is not listed here invalidates, so a new table fails on the safe side.
 var unrelatedTables = map[string]bool{
 	"account_tokens": true, "api_keys": true, "enrichment_absences": true, "enrichment_jobs": true,

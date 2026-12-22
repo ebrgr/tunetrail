@@ -527,8 +527,8 @@ const (
 			)`
 )
 
-// GetTopAlbumsPaginated ranks releases attached to heard occurrences.
-func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Album]], error) {
+// readTopAlbums ranks releases attached to heard occurrences.
+func (s *Sqlite) readTopAlbums(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Album]], error) {
 	if opts.Limit == 0 {
 		opts.Limit = defaultItemsPerPage
 	}

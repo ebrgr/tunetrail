@@ -644,8 +644,8 @@ func (s *Sqlite) GetTracksWithNoDurationButHaveMbzID(ctx context.Context, from i
 	return tracks, rows.Err()
 }
 
-// GetTopTracksPaginated applies ranking and pagination after grouping the scoped listen events.
-func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Track]], error) {
+// readTopTracks applies ranking and pagination after grouping the scoped listen events.
+func (s *Sqlite) readTopTracks(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Track]], error) {
 	if opts.Limit == 0 {
 		opts.Limit = defaultItemsPerPage
 	}

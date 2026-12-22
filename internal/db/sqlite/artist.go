@@ -499,7 +499,8 @@ const artistCountsCTE = `OccurrenceCounts AS MATERIALIZED (
             GROUP BY at2.artist_id
         )`
 
-func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Artist]], error) {
+// readTopArtists runs the query behind GetTopArtistsPaginated (#56).
+func (s *Sqlite) readTopArtists(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Artist]], error) {
 	// Linked occurrence credits contribute once alongside legacy track relations.
 	if opts.Limit == 0 {
 		opts.Limit = defaultItemsPerPage

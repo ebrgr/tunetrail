@@ -122,8 +122,8 @@ type listenRow struct {
 	duration   sql.NullInt64
 }
 
-// GetListensPaginated includes the original client in each profile-scoped history record.
-func (s *Sqlite) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[*models.Listen], error) {
+// readListens includes the original client in each profile-scoped history record.
+func (s *Sqlite) readListens(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[*models.Listen], error) {
 	// Project the event duration alongside linked occurrence credits.
 	if opts.Limit == 0 {
 		opts.Limit = defaultItemsPerPage

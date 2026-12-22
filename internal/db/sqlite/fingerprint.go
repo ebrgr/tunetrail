@@ -9,9 +9,9 @@ import (
 	"github.com/ebrgr/tunetrail/internal/db"
 )
 
-// GetListeningFingerprint returns clock, recording and artist aggregates in one statement.
+// readListeningFingerprint returns clock, recording and artist aggregates in one statement.
 // Full-history evidence includes undated listens; only the selected period is date-clipped.
-func (s *Sqlite) GetListeningFingerprint(ctx context.Context, tf db.Timeframe, includeDiscovery bool) (db.ListeningFingerprint, error) {
+func (s *Sqlite) readListeningFingerprint(ctx context.Context, tf db.Timeframe, includeDiscovery bool) (db.ListeningFingerprint, error) {
 	var result db.ListeningFingerprint
 	profile := db.ProfileID(ctx)
 	if profile <= 0 {

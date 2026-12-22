@@ -11,24 +11,27 @@ import (
 	"github.com/ebrgr/tunetrail/internal/db"
 )
 
-// GetListenActivity counts original seconds in each requested local civil day.
-func (s *Sqlite) GetListenActivity(ctx context.Context, opts db.ListenActivityOpts) ([]db.ListenActivityItem, error) {
+// listenActivityRange resolves the inclusive interval of an activity read.
+func listenActivityRange(opts db.ListenActivityOpts) (time.Time, time.Time) {
+	if opts.Range == 0 {
+		opts.Range = db.DefaultRange
+	}
+	from, to := db.ListenActivityOptsToTimes(opts)
+	// Home facts reuse the daily aggregate over exact, frozen inclusive bounds.
+	if opts.Timeframe != nil {
+		from, to = db.TimeframeToTimeRange(*opts.Timeframe)
+	}
+	// Exclude unreliable timestamps before grouping local civil days.
+	return db.DatedListenFrom(from), to
+}
+
+// readListenActivity counts original seconds in each requested local civil day.
+func (s *Sqlite) readListenActivity(ctx context.Context, opts db.ListenActivityOpts) ([]db.ListenActivityItem, error) {
 	// Linked occurrence credits contribute once alongside legacy track relations.
 	if opts.Month != 0 && opts.Year == 0 {
 		return nil, errors.New("GetListenActivity: year must be specified with month")
 	}
-	if opts.Range == 0 {
-		opts.Range = db.DefaultRange
-	}
-
-	t1, t2 := db.ListenActivityOptsToTimes(opts)
-	// Home facts reuse the daily aggregate over exact, frozen inclusive bounds.
-	if opts.Timeframe != nil {
-		t1, t2 = db.TimeframeToTimeRange(*opts.Timeframe)
-	}
-
-	// Exclude unreliable timestamps before grouping local civil days.
-	t1 = db.DatedListenFrom(t1)
+	t1, t2 := listenActivityRange(opts)
 	loc := opts.Timezone
 	if loc == nil {
 		loc = time.UTC

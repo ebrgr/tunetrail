@@ -25,6 +25,13 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	// Freeze the selected interval once for counts, streaks and rankings.
 	now := h.options.Now().In(loc)
 	from, to := db.TimeframeToTimeRangeAt(db.Timeframe{Period: db.Period(p.Period), Timezone: loc}, now)
+	// #56: an unchanged history answers a repeated all-time Home without its aggregates. The
+	// generation is pinned here, before the first read of the page.
+	if store, ok := h.store.(interface {
+		ReuseReads(context.Context) context.Context
+	}); ok && p.Period == string(db.PeriodAllTime) {
+		ctx = store.ReuseReads(ctx)
+	}
 	p.Options.Timeframe = db.Timeframe{Period: db.Period(p.Period), From: from.Truncate(time.Second), To: to.Truncate(time.Second), Timezone: loc, Resolved: true}
 	// ISSUE-359: a section hidden by the owner is neither queried nor rendered.
 	metadata := p.Shows(models.HomeMetadata)
