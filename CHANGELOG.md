@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- Returning visitors with an older time zone cookie now see their history in their own time zone instead of the server’s time zone (#55).
+- Returning visitors with an older time zone cookie now see their history in their own time zone instead of the server's time zone (#55).
 
 ## [0.1.9] - 2026-12-22
 
