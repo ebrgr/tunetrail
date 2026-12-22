@@ -1,8 +1,9 @@
 """GitHub Issues as the record of the tasks that live there (ISSUE-277).
 
 A task is either local (Backlog.md only) or on GitHub (the issue is its only record).
-backlog/github.json maps ISSUE-NNN to the issue number and is the switch: without it, or
-with ISSUE_GITHUB=0, nothing here is used.
+backlog/github.json is the switch: without it, or with ISSUE_GITHUB=0, nothing here is used.
+A task on GitHub is named by its issue number, written "#53". The map in that file only
+translates the ISSUE-NNN ids given to tasks before the change to their issue number.
 
 A task there is open or closed, and a label mirrors where it is: "open", "in progress"
 or "closed" (the user's own names). Closing as completed is the user's
@@ -128,8 +129,19 @@ class Mirror:
             yield
 
     def number(self, ref):
-        entry = self.read()["issues"].get(ref) if self.enabled() else None
+        # "#53" is the issue number itself; an older ISSUE-NNN id goes through the map.
+        if not self.enabled():
+            return None
+        if ref.startswith("#"):
+            return int(ref[1:])
+        entry = self.read()["issues"].get(ref)
         return entry.get("number") if entry else None
+
+    def legacy(self, ref):
+        # The ISSUE-NNN id a task had before issue numbers became the id, if any.
+        number = self.number(ref)
+        found = [old for old, entry in self.read()["issues"].items() if entry.get("number") == number]
+        return found[0] if number and found else None
 
     # --- GitHub reads ------------------------------------------------------------
 
@@ -158,7 +170,8 @@ class Mirror:
         if issue["state"] == "CLOSED":
             status = "Done" if issue["stateReason"] == "COMPLETED" else "Cancelada"
         kind = next(iter(sorted(names & TYPES)), "")
-        return {"title": re.sub(rf"^{ref}:\s*", "", issue["title"]), "status": status,
+        # Titles written before the change still start with "ISSUE-NNN: ".
+        return {"title": re.sub(r"^[A-Z]+-\d+:\s*", "", issue["title"]), "status": status,
                 "type": "docs" if kind == "documentation" else kind, "accepted": status == "Done"}
 
     # --- GitHub writes -----------------------------------------------------------
@@ -195,19 +208,10 @@ class Mirror:
             raise GitHubError(f"não foi possível ler o número da issue criada: {out}")
         return int(match[1])
 
-    def new_issue(self, local_ids, title, description, labels, milestone):
-        """Open a brand-new task directly on GitHub; its number continues the shared sequence."""
-        with self.lock():
-            data = self.read()
-            repo = data["repo"]
-            used = set(local_ids)
-            used |= {int(m[1]) for ref in data["issues"] if (m := re.fullmatch(rf"{self.prefix}-(\d+)", ref))}
-            used |= {int(m[1]) for i in self.own_issues(repo) if (m := re.match(rf"{self.prefix}-(\d+)", i["title"]))}
-            ref = f"{self.prefix}-{max(used, default=0) + 1:03d}"
-            number = self.create(repo, f"{ref}: {title}", compose(description, []), labels, milestone)
-            data["issues"][ref] = {"number": number}
-            self.write(data)
-        return ref, number
+    def new_issue(self, title, description, labels, milestone):
+        """Open a brand-new task directly on GitHub; the issue number is its id."""
+        number = self.create(self.read()["repo"], title, compose(description, []), labels, milestone)
+        return f"#{number}", number
 
     def comment(self, ref, text):
         check_publishable(text)

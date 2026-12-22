@@ -3,6 +3,7 @@
 
 A task is either local (Backlog.md) or on GitHub Issues (ISSUE-277): once it is on GitHub
 its local copy is archived and scripts/issue_github.py reads and writes the issue instead.
+A task on GitHub is named by its issue number: "#53" in commits, "fix/53-slug" as branch.
 
 Publishing an accepted task (status Done with an "Aceite" comment) rebases its
 branch onto main, runs the checks, bumps the patch version, rolls the CHANGELOG,
@@ -104,6 +105,39 @@ def task_id(num):
     return f"{PREFIX.upper()}-{num}"
 
 
+def resolve(value):
+    """The task named on the command line, as "#53" (GitHub) or "ISSUE-060" (local).
+
+    While tasks live on GitHub a bare number is the issue number. An ISSUE-NNN id written in
+    full is a task from before that: it becomes its issue number when the map has it.
+    """
+    text = value.strip()
+    github = mirror()
+    old = re.fullmatch(rf"(?i){PREFIX}-0*(\d+)", text)
+    if old or not github.enabled():
+        ref = task_id(task_number(text))
+        number = github.number(ref)
+        return f"#{number}" if number else ref
+    match = re.fullmatch(r"#?0*(\d+)", text)
+    if not match:
+        raise Fail(f"tarefa inválida: {value}")
+    return f"#{int(match[1])}"
+
+
+def on_github(ref):
+    return ref.startswith("#")
+
+
+def branch_key(ref):
+    # The part of the branch name that carries the task: "53" or "issue-060".
+    return ref[1:] if on_github(ref) else ref.lower()
+
+
+def issue_arg(ref):
+    # What to type after ISSUE= to name this task again.
+    return ref[1:] if on_github(ref) else str(int(ref.split("-")[1]))
+
+
 def task_file(num):
     matches = sorted(TASKS.glob(f"{PREFIX}-{num} - *.md"))
     if len(matches) != 1:
@@ -139,27 +173,22 @@ def parse_task(text, path):
     return fields
 
 
-def read_task(num):
+def read_task(ref):
     # ISSUE-276: backlog/ is untracked and lives only in the main checkout (worktrees link to it),
     # so there is a single copy of each task record and no per-branch version to look up.
-    # ISSUE-277: a task without a local file may live on GitHub, which is then its only record.
-    try:
-        path = task_file(num)
-    except Fail:
-        github = mirror()
-        if github.enabled() and github.number(task_id(num)):
-            try:
-                return {**github.record(task_id(num)), "path": None, "github": True}
-            except issue_github.GitHubError as exc:
-                raise Fail(f"{task_id(num)} só existe no GitHub e ele não respondeu: {exc}")
-        raise
+    # ISSUE-277: a task on GitHub has the issue as its only record.
+    if on_github(ref):
+        try:
+            return {**mirror().record(ref), "path": None, "github": True}
+        except issue_github.GitHubError as exc:
+            raise Fail(f"{ref} só existe no GitHub e ele não respondeu: {exc}")
+    path = task_file(task_number(ref))
     return parse_task(path.read_text(), path)
 
 
-def move_task(num, task, status, note, public_note, assign=True):
+def move_task(ref, task, status, note, public_note, assign=True):
     # Status change plus the reason, in whichever record holds the task. On GitHub the reason is
     # a public comment (English) and the only label change is to "in progress".
-    ref = task_id(num)
     if task.get("github"):
         github = mirror()
         github.comment(ref, public_note)
@@ -172,9 +201,9 @@ def move_task(num, task, status, note, public_note, assign=True):
     backlog(*args, "--comment", note, "--comment-author", author(), cwd=ROOT)
 
 
-def require_open(num, task):
+def require_open(ref, task):
     if task["status"] in ("Done", "Cancelada"):
-        raise Fail(f"{task_id(num)} está {task['status']}; reabra-a antes de retomar o trabalho")
+        raise Fail(f"{ref} está {task['status']}; reabra-a antes de retomar o trabalho")
 
 
 def front_list(front, key):
@@ -231,26 +260,40 @@ def slugify(text, words=5):
     return "-".join(parts[:words]) or "tarefa"
 
 
-def branch_name(num, task):
+def branch_name(ref, task):
     prefix = BRANCH_PREFIX.get(task["type"].lower(), "chore")
-    return f"{prefix}/{PREFIX}-{num}-{slugify(plain_title(task['title']))}"
+    return f"{prefix}/{branch_key(ref)}-{slugify(plain_title(task['title']))}"
 
 
-def find_branch(num):
+def prefixes(ref):
+    # Commit prefixes of the task: its id and, for a task renamed to its issue number, the
+    # ISSUE-NNN id that its existing branch and commits may still carry.
+    old = mirror().legacy(ref) if on_github(ref) else None
+    return [ref, old] if old else [ref]
+
+
+def find_branch(ref):
     branches = git("for-each-ref", "refs/heads", "--format=%(refname:short)").splitlines()
-    found = [b for b in branches if re.fullmatch(rf"[^/]+/{PREFIX}-{num}(-.*)?", b)]
+    keys = "|".join(re.escape(branch_key(name)) for name in prefixes(ref))
+    found = [b for b in branches if re.fullmatch(rf"[^/]+/(?:{keys})(-.*)?", b)]
     if len(found) > 1:
-        raise Fail(f"{task_id(num)}: mais de uma branch: {', '.join(found)}")
+        raise Fail(f"{ref}: mais de uma branch: {', '.join(found)}")
     return found[0] if found else None
 
 
-def dirty_paths(num):
+def keep_hash_lines():
+    # A commit title such as "#53: Fix" is a comment line for git's editor and would be dropped
+    # on amend or reword; use another comment character in this repository.
+    git("config", "core.commentChar", ";")
+
+
+def dirty_paths():
     # Tracked changes only: backlog/ is untracked (ISSUE-276), so the task record never shows up here.
     return git("-c", "core.quotepath=false", "diff", "--name-only", "HEAD").splitlines()
 
 
-def require_clean(num):
-    dirty = dirty_paths(num)
+def require_clean():
+    dirty = dirty_paths()
     if dirty:
         raise Fail("árvore com mudanças não commitadas:\n  " + "\n  ".join(dirty))
 
@@ -267,9 +310,9 @@ def cmd_new(args):
         # ISSUE-277: a new task is opened on GitHub only, in English; --local keeps it private.
         labels = issue_github.labels_for(args.type, [l for l in args.labels.split(",") if l])
         milestone = issue_github.MILESTONES.get(args.milestone, args.milestone)
-        ref, number = github.new_issue(ids, args.title, args.description, labels, milestone)
-        print(f"{ref} criada no GitHub (#{number}): {args.title}")
-        print(f"Próximo passo: make issue.start ISSUE={int(ref.split('-')[1])}")
+        ref, number = github.new_issue(args.title, args.description, labels, milestone)
+        print(f"{ref} criada no GitHub: {args.title}")
+        print(f"Próximo passo: make issue.start ISSUE={number}")
         return
     guess = f"{max(ids, default=0) + 1:03d}"
     cmd = ["task", "create", f"{guess} — {args.title}", "-s", "Aberta", "--type", args.type]
@@ -291,39 +334,41 @@ def cmd_new(args):
 
 
 def cmd_start(args):
-    num = task_number(args.iss)
-    task = read_task(num)
-    require_open(num, task)
-    require_clean(num)
-    branch = find_branch(num)
+    ref = resolve(args.iss)
+    task = read_task(ref)
+    require_open(ref, task)
+    require_clean()
+    branch = find_branch(ref)
     if branch:
         git("checkout", branch)
         note = f"Retomada na branch `{branch}`."
     else:
-        branch = branch_name(num, task)
+        branch = branch_name(ref, task)
         git("checkout", "-b", branch, MAIN)
         note = f"Início: branch `{branch}` criada a partir de `{MAIN}`."
     if task["status"] != "Em andamento":
-        move_task(num, task, "Em andamento", note, f"Work started on branch `{branch}`.")
-    print(f"{task_id(num)} em andamento na branch {branch}")
-    print(f"Commits devem começar com '{task_id(num)}: '")
+        move_task(ref, task, "Em andamento", note, f"Work started on branch `{branch}`.")
+    if on_github(ref):
+        keep_hash_lines()
+    print(f"{ref} em andamento na branch {branch}")
+    print(f"Commits devem começar com '{ref}: '")
 
 
 def cmd_worktree(args):
     # Start a task in its own Orca worktree instead of switching the main checkout (ISSUE-129).
-    num = task_number(args.iss)
-    task = read_task(num)
-    require_open(num, task)
-    branch = find_branch(num)
+    ref = resolve(args.iss)
+    task = read_task(ref)
+    require_open(ref, task)
+    branch = find_branch(ref)
     if branch and worktree_of(branch):
-        print(f"{task_id(num)} já tem worktree em {worktree_of(branch)}")
+        print(f"{ref} já tem worktree em {worktree_of(branch)}")
         return
     if branch:
         raise Fail(f"a branch {branch} já existe fora de uma worktree; continue com make issue.start ou remova-a")
-    branch = branch_name(num, task)
-    cmd = [orca_bin(), "worktree", "create", "--repo", f"path:{ROOT}", "--name", f"{PREFIX}-{num}",
+    branch = branch_name(ref, task)
+    cmd = [orca_bin(), "worktree", "create", "--repo", f"path:{ROOT}", "--name", f"{PREFIX}-{issue_arg(ref)}" if on_github(ref) else ref.lower(),
            "--branch", branch, "--base-branch", MAIN, "--setup", "run",
-           "--comment", f"{task_id(num)} — {plain_title(task['title'])}", "--json"]
+           "--comment", f"{ref} — {plain_title(task['title'])}", "--json"]
     if args.agent:
         cmd += ["--agent", args.agent]
     run(*cmd)
@@ -332,10 +377,12 @@ def cmd_worktree(args):
         raise Fail(f"o Orca não criou a worktree da branch {branch}")
     # backlog/ is local-only since ISSUE-276 and the worktree only links to it once Orca's
     # setup finishes, which can be after this point: edit the single copy from ROOT instead.
-    move_task(num, task, "Em andamento", f"Início: worktree Orca `{path}` na branch `{branch}` criada a partir de `{MAIN}`.",
+    move_task(ref, task, "Em andamento", f"Início: worktree Orca `{path}` na branch `{branch}` criada a partir de `{MAIN}`.",
               f"Work started on branch `{branch}`.")
-    print(f"{task_id(num)} em andamento na worktree {path} (branch {branch})")
-    print(f"Commits devem começar com '{task_id(num)}: '")
+    if on_github(ref):
+        keep_hash_lines()
+    print(f"{ref} em andamento na worktree {path} (branch {branch})")
+    print(f"Commits devem começar com '{ref}: '")
 
 
 def release_worktree(branch):
@@ -354,43 +401,43 @@ def release_worktree(branch):
 
 
 def cmd_review(args):
-    num = task_number(args.iss)
-    task = read_task(num)
-    branch = find_branch(num)
+    ref = resolve(args.iss)
+    task = read_task(ref)
+    branch = find_branch(ref)
     current = git("rev-parse", "--abbrev-ref", "HEAD")
     if branch != current:
         raise Fail(f"rode na branch da tarefa ({branch or 'inexistente'}); atual: {current}")
     # On GitHub any open issue can be sent for review.
     if task["status"] not in (("Aberta", "Em andamento") if task.get("github") else ("Em andamento", "Planejada")):
-        raise Fail(f"{task_id(num)} está '{task['status']}'; esperado Em andamento")
+        raise Fail(f"{ref} está '{task['status']}'; esperado Em andamento")
     print(f"$ {CHECK_CMD}")
     run(*shlex.split(CHECK_CMD), capture=False)
     # On GitHub the verification note is public: write it in English, without local paths.
-    move_task(num, task, "Aguardando aceite", args.message, args.message, assign=False)
+    move_task(ref, task, "Aguardando aceite", args.message, args.message, assign=False)
     # Agents must relay this notice: the acceptance step is optional but never silent.
-    print(f"{task_id(num)} aguardando aceite do usuário")
-    print(f"AVISO ao usuário: {task_id(num)} — {plain_title(task['title'])} está em Aguardando aceite.")
+    print(f"{ref} aguardando aceite do usuário")
+    print(f"AVISO ao usuário: {ref} — {plain_title(task['title'])} está em Aguardando aceite.")
     print(f"  Verificação: {args.message}")
     if task.get("github"):
         print("  No GitHub a issue segue aberta: fechá-la é decisão do usuário.")
-    print(f"  Para publicar: registrar o aceite (Done) e rodar make issue.publish ISSUE={int(num)}")
+    print(f"  Para publicar: registrar o aceite (Done) e rodar make issue.publish ISSUE={issue_arg(ref)}")
 
 
 def cmd_accept(args):
     # Records the user's explicit acceptance; agents run it only after the user says so.
-    num = task_number(args.iss)
-    task = read_task(num)
+    ref = resolve(args.iss)
+    task = read_task(ref)
     if task["status"] == "Done" and task["accepted"]:
-        print(f"{task_id(num)} já está Done com aceite")
+        print(f"{ref} já está Done com aceite")
         return
     if task["status"] == "Cancelada":
-        raise Fail(f"{task_id(num)} foi cancelada; reabra-a antes")
+        raise Fail(f"{ref} foi cancelada; reabra-a antes")
     if task.get("github"):
-        mirror().accept(task_id(num), args.message)
+        mirror().accept(ref, args.message)
     else:
-        backlog("task", "edit", task_id(num), "-s", "Done",
+        backlog("task", "edit", ref, "-s", "Done",
                 "--comment", f"Aceite: {args.message}", "--comment-author", author())
-    print(f"{task_id(num)} aceita pelo usuário (Done)")
+    print(f"{ref} aceita pelo usuário (Done)")
 
 
 def roll_changelog(text, version, today, ref):
@@ -416,22 +463,21 @@ def next_version():
 
 
 def cmd_publish(args):
-    num = task_number(args.iss)
-    ref = task_id(num)
-    branch = find_branch(num)
-    task = read_task(num)
+    ref = resolve(args.iss)
+    branch = find_branch(ref)
+    task = read_task(ref)
     # Validate everything before touching the repository.
     if task["status"] != "Done":
         raise Fail(f"{ref} está '{task['status']}'; só publica tarefa Done (aceita pelo usuário)")
     if not task["accepted"]:
         raise Fail(f"{ref} está Done sem comentário 'Aceite: ...' do usuário")
-    require_clean(num)
+    require_clean()
     if not branch:
-        raise Fail(f"{ref}: nenhuma branch local '*/{PREFIX}-{num}-*'")
+        raise Fail(f"{ref}: nenhuma branch local '*/{branch_key(ref)}-*'")
     commits = git("log", "--format=%h %s", f"{MAIN}..{branch}").splitlines()
     if not commits:
         raise Fail(f"{branch} não tem commits além de {MAIN}")
-    bad = [c for c in commits if not c.split(" ", 1)[1].startswith(f"{ref}: ")]
+    bad = [c for c in commits if not c.split(" ", 1)[1].startswith(tuple(f"{name}: " for name in prefixes(ref)))]
     if bad:
         raise Fail(f"commits sem o prefixo '{ref}: ':\n  " + "\n  ".join(bad))
     current, version = next_version()
@@ -478,7 +524,8 @@ def cmd_publish(args):
 
     git("checkout", MAIN)
     git("merge", "--ff-only", branch)
-    git("tag", "-a", tag, "-m", f"{ref} — {plain_title(task['title'])}")
+    # Without --cleanup=whitespace git drops a tag message line that starts with "#".
+    git("tag", "-a", tag, "--cleanup=whitespace", "-m", f"{ref} — {plain_title(task['title'])}")
     git("branch", "-d", branch)
     print(f"{ref} publicada localmente: {MAIN} em {git('rev-parse', '--short', 'HEAD')}, tag {tag}")
     if args.push:

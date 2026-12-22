@@ -174,6 +174,11 @@ class GitHubTaskTests(unittest.TestCase):
     def activate(self):
         (self.root / "backlog/github.json").write_text(json.dumps({"repo": "me/repo", "issues": {}}))
 
+    def versioned(self):
+        # The publish plan reads the current version; nothing is bumped in a dry run.
+        (self.root / "internal/version").mkdir(parents=True)
+        (self.root / "internal/version/VERSION").write_text("0.0.7\n")
+
     def local_files(self):
         return sorted(p.name for p in (self.root / "backlog/tasks").glob("*.md"))
 
@@ -255,18 +260,53 @@ class GitHubTaskTests(unittest.TestCase):
         self.assertEqual(len(self.local_files()), 1)
         self.assertEqual(self.github()["calls"], [])
 
-    def test_new_task_lives_only_on_github_and_continues_the_numbering(self):
+    def test_new_task_lives_only_on_github_under_its_issue_number(self):
+        # The issue number is the task id: no ISSUE-NNN in the title, nothing added to the map.
         self.task("005")
         self.activate()
-        self.cycle("new", "English bug", "--description", "Broken.", "--labels", "ingestao", "--milestone", "m-12")
+        created = self.cycle("new", "English bug", "--description", "Broken.", "--labels", "ingestao", "--milestone", "m-12")
+        self.assertIn("#1 criada no GitHub", created.stdout)
+        self.assertIn("ISSUE=1", created.stdout)
         self.assertEqual(self.local_files(), ["issue-005 - x.md"])
         issue = self.issues()[0]
-        self.assertEqual(issue["title"], "ISSUE-006: English bug")
+        self.assertEqual(issue["title"], "English bug")
         self.assertEqual(issue["body"], "Broken.\n")
         self.assertEqual(issue["milestone"], "Phase 3 · Integrations")
         self.assertIn("ingest", self.labels())
         self.cycle("new", "Another")
-        self.assertEqual(self.issues()[1]["title"], "ISSUE-007: Another")
+        self.assertEqual(self.issues()[1]["title"], "Another")
+        self.assertEqual(json.loads((self.root / "backlog/github.json").read_text())["issues"], {})
+
+    def test_a_new_task_runs_the_cycle_by_issue_number(self):
+        self.activate()
+        self.versioned()
+        self.cycle("new", "English bug")
+        self.cycle("start", "#1")
+        self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "fix/1-english-bug")
+        self.assertEqual(self.git("config", "core.commentChar"), ";")
+        (self.root / "fix.txt").write_text("fixed\n")
+        self.git("add", "fix.txt")
+        self.git("commit", "-qm", "Fix without the prefix")
+        self.cycle("accept", "1", "-m", "approved")
+        self.assertIn("commits sem o prefixo '#1: '", self.script("issue.py", "publish", "1", "--dry-run").stderr)
+        self.git("commit", "-q", "--amend", "-m", "#1: Fix the bug")
+        plan = self.script("issue.py", "publish", "1", "--dry-run")
+        self.assertIn("#1 — English bug", plan.stdout, plan.stderr)
+        self.assertIn("#1: Fix the bug", plan.stdout)
+
+    def test_an_older_task_keeps_its_branch_and_commit_prefix(self):
+        # ISSUE-001 became issue 1: either name finds it, and the branch made before still counts.
+        self.moved()
+        self.versioned()
+        self.git("checkout", "-q", "-b", "fix/issue-001-english-title")
+        (self.root / "fix.txt").write_text("fixed\n")
+        self.git("add", "fix.txt")
+        self.git("commit", "-qm", "ISSUE-001: Fix the bug")
+        self.git("checkout", "-q", "main")
+        self.cycle("start", "ISSUE-001")
+        self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "fix/issue-001-english-title")
+        self.cycle("accept", "1", "-m", "approved")
+        self.assertIn("ISSUE-001: Fix the bug", self.script("issue.py", "publish", "1", "--dry-run").stdout)
 
     def test_local_flag_keeps_a_task_private_and_works_offline(self):
         self.activate()
@@ -309,8 +349,8 @@ class GitHubTaskTests(unittest.TestCase):
     def test_start_and_review_only_comment(self):
         self.moved()
         self.cycle("start", "1")
-        self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "fix/issue-001-english-title")
-        self.assertEqual(self.issues()[0]["comments"][-1]["body"], "Work started on branch `fix/issue-001-english-title`.")
+        self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "fix/1-english-title")
+        self.assertEqual(self.issues()[0]["comments"][-1]["body"], "Work started on branch `fix/1-english-title`.")
         self.assertEqual(self.labels(), {"bug", "ingest", "in progress"})
         private = self.script("issue.py", "review", "1", "-m", "Checked, see backlog/evidencias/x")
         self.assertIn("referência a arquivo local", private.stderr)

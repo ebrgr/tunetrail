@@ -1,11 +1,11 @@
 ---
 name: issue-first
-description: Porta de entrada de qualquer mudança no TuneTrail. Consulte no INÍCIO do trabalho. Mudança funcional — correção de bug, funcionalidade, mudança de comportamento/UX, refatoração que não se prova neutra — exige uma tarefa ISSUE-NNN em backlog/ ANTES do código, uma branch com o número da tarefa, aceite do usuário (status Done) e publicação com `make issue.publish`, que incrementa a versão. Só mudanças que não alteram o comportamento em runtime (formatação, lint, comentários, testes, docs) dispensam a tarefa. Na dúvida, trate como funcional.
+description: Porta de entrada de qualquer mudança no TuneTrail. Consulte no INÍCIO do trabalho. Mudança funcional — correção de bug, funcionalidade, mudança de comportamento/UX, refatoração que não se prova neutra — exige uma issue no GitHub (#N) ANTES do código, uma branch com o número da tarefa, aceite do usuário (status Done) e publicação com `make issue.publish`, que incrementa a versão. Só mudanças que não alteram o comportamento em runtime (formatação, lint, comentários, testes, docs) dispensam a tarefa. Na dúvida, trate como funcional.
 ---
 
 # Issue-first: registre antes de corrigir
 
-Toda mudança substancial começa como uma tarefa do Backlog.md em `backlog/tasks/`. Desde a ISSUE-276 o `backlog/` é só local (ignorado pelo Git, não vai ao GitHub): o registro da tarefa não é commitado e as mensagens de commit são em inglês, com o prefixo `ISSUE-NNN: `.
+Toda mudança substancial começa como uma issue no GitHub. A tarefa é identificada pelo número da issue, `#N` (decisão do usuário em 22/12/2026); o código `ISSUE-NNN` ficou só no histórico até a ISSUE-403. As mensagens de commit são em inglês, com o prefixo `#N: `. O `backlog/` é só local (ignorado pelo Git) e guarda estudos, decisões e evidências.
 Ela é o registro durável de *o que estava errado ou era desejado*, *por quê* e
 *como foi resolvido*, independente da mensagem de commit. Desde a ISSUE-277 a tarefa
 nasce **no GitHub Issues** (texto em inglês, repositório público); não se criam mais
@@ -45,13 +45,13 @@ Aguardando aceite é opcional: o usuário pode aceitar direto de Em andamento.
 
 | Etapa | Comando | O que faz |
 | --- | --- | --- |
-| Registrar | `make issue.new T="Title" TYPE=bug L=ui D="..."` | Calcula o próximo NNN e abre `ISSUE-NNN: Title` no GitHub (sem cópia local) |
-| Iniciar | `make issue.start ISSUE=60` | Cria/abre a branch `<tipo>/issue-060-<slug>` a partir do `main`, marca Em andamento e comenta |
+| Registrar | `make issue.new T="Title" TYPE=bug L=ui D="..."` | Abre a issue `Title` no GitHub (sem cópia local); o número dela é o identificador |
+| Iniciar | `make issue.start ISSUE=60` | Cria/abre a branch `<tipo>/60-<slug>` a partir do `main`, marca Em andamento e comenta |
 | Enviar para aceite (opcional) | `make issue.review ISSUE=60 MSG="Verificação: ..."` | Roda `make check`; se verde, marca Aguardando aceite com o comentário. **Avise o usuário** |
 | Aceite | *usuário* | Só o usuário aprova. Depois registre: `make issue.accept ISSUE=60 MSG="approved by the user on DD/MM/YYYY"` (no GitHub comenta e fecha a issue como *completed*; em tarefa local marca Done com o comentário `Aceite:`). No GitHub há aberta ou fechada, com label `open`, `in progress` ou `closed`, e fechar é decisão do usuário |
 | Publicar | `make issue.publish ISSUE=60` (`DRY=1` para simular, `PUSH=1` para enviar) | Ver abaixo |
 
-`ISSUE` aceita `60`, `060` ou `ISSUE-060`.
+`ISSUE` é o número da issue no GitHub: `60` ou `#60`. Uma issue aberta antes da mudança também aceita o código antigo (`ISSUE-396`).
 
 ### 1. Confirmar o problema
 Para um bug, reproduza-o ou localize a causa no código antes de registrar. Uma boa
@@ -68,11 +68,13 @@ Use `make issue.new`, com **título, descrição e comentários em inglês** e s
 critérios de aceite com `--ac`.
 
 ### 4. Iniciar e trabalhar na branch
-`make issue.start ISSUE=N`. A branch carrega o número: `fix/issue-060-paginacao`,
-`feat/issue-061-tags`. Nunca faça trabalho funcional direto no `main`.
+`make issue.start ISSUE=N`. A branch carrega o número: `fix/60-paginacao`,
+`feat/61-tags`. Nunca faça trabalho funcional direto no `main`.
 
-**Todo commit da branch começa com `ISSUE-NNN: `** no título, por exemplo
-`ISSUE-060: Corrige paginação do histórico`. A publicação recusa a branch se algum
+**Todo commit da branch começa com `#N: `** no título, por exemplo
+`#60: Fix the history pagination`. Use `git commit -m`: no editor do git uma linha
+que começa com `#` é comentário (`make issue.start` troca esse caractere para `;`
+neste repositório). A publicação recusa a branch se algum
 commit não tiver o prefixo — corrija com `git commit --amend` (último commit) ou
 `git rebase -i main` (feito pelo usuário; agentes não usam modo interativo).
 
@@ -90,7 +92,7 @@ A etapa não é obrigatória: o usuário pode aceitar uma tarefa ainda Em andame
 Mas **sempre que um agente (Claude, Codex ou outro) colocar uma tarefa em
 Aguardando aceite, ele deve avisar o usuário na própria resposta**, com:
 
-- o ID e o título da tarefa (`ISSUE-061 — ...`);
+- o ID e o título da tarefa (`#61 — ...`);
 - o que foi verificado (o mesmo conteúdo do comentário);
 - o que falta para publicar: o aceite do usuário.
 
@@ -103,7 +105,7 @@ aceite não é aceite; testes verdes não são aceite.
 
 ### 7. Publicar
 `make issue.publish ISSUE=N` exige árvore limpa, tarefa Done com comentário de
-aceite e exatamente uma branch `*/issue-NNN-*`. Então:
+aceite e exatamente uma branch `*/N-*`. Então:
 
 1. faz rebase da branch sobre o `main` local;
 2. roda `make check`;
@@ -111,7 +113,7 @@ aceite e exatamente uma branch `*/issue-NNN-*`. Então:
 4. transforma `## [Unreleased]` do `CHANGELOG.md` em `## [0.8] - AAAA-MM-DD` e abre
    um `[Unreleased]` vazio;
 5. comenta na tarefa a versão publicada;
-6. cria o commit `ISSUE-NNN: Publish version 0.8` e valida com `version.py --check-parent`;
+6. cria o commit `#N: Publish version 0.8` e valida com `version.py --check-parent`;
 7. faz `merge --ff-only` no `main`, cria a tag anotada `v0.8` e apaga a branch local.
 
 **Push só com `PUSH=1`**, e `PUSH=1` só pode ser digitado/autorizado pelo usuário
@@ -149,8 +151,8 @@ no `CHANGELOG.md`.
 
 ## Referências entre commits e tarefas
 
-- `ISSUE-060: ...` no título — o commit pertence à tarefa (obrigatório na branch).
-- Para citar outra tarefa no corpo, use `Ref ISSUE-055` ou `Parte de ISSUE-033`.
+- `#60: ...` no título — o commit pertence à tarefa (obrigatório na branch).
+- Para citar outra tarefa no corpo, use `Ref #55` ou `Part of #33`.
 - O fechamento não depende de palavra-chave no commit: quem fecha é o aceite
   (Done) e quem publica é `make issue.publish`.
 

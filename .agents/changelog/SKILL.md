@@ -56,12 +56,12 @@ Decide it when you write the entry, not at publication time: you know then.
 - **One line, in plain user-facing language** — describe the *effect*, not the
   code. Good: "Options popover no longer closes when you move the cursor onto
   it." Bad: "add transparent hover bridge to #options-control".
-- **One sentence, ending with the task ID**, always `(ISSUE-065)`: it is also the
-  title prefix of the GitHub issue. Do not use the GitHub number (`#65`). The entry answers *what changed for me?*; the
+- **One sentence, ending with the task ID**, always the GitHub issue number, `(#65)`.
+  Entries written before 22/12/2026 keep their `(ISSUE-NNN)` id. The entry answers *what changed for me?*; the
   task answers *why, and how*.
 
   ```
-  ✓  Activity entries now link to their album (ISSUE-065).
+  ✓  Activity entries now link to their album (#65).
   ✗  Activity entries about a particular album now lead with that album's name,
      and the name is a link — click it and the album's detail opens over your
      library. It's a normal URL, so you can bookmark or share it and it still
@@ -87,7 +87,7 @@ When work is published as version `X.Y`:
    (the publication date).
 2. Leave a fresh, empty `## [Unreleased]` above it.
 3. If `[Unreleased]` was empty, the section still gets a line saying so
-   (`- No user-visible changes (ISSUE-065).`), so every version has a section.
+   (`- No user-visible changes (#65).`), so every version has a section.
 
 Do it in the same commit the version tag points at, so the tagged commit's
 `## [X.Y]` section **is** the release notes. If the project has a publish command

@@ -74,12 +74,12 @@ Nomes antigos dos scripts mantidos (ISSUE-063):
 só aceita tarefa Done com comentário de aceite, roda `make check`, incrementa a
 versão com `version.py`, cria a seção da versão no `CHANGELOG.md`, faz
 fast-forward no `main` e cria a tag; `DRY=1` simula e `PUSH=1` envia.
-Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commitado, as worktrees o ligam ao checkout principal (`orca-setup.sh`) e a mensagem do commit de publicação é `ISSUE-NNN: Publish version X`.
+Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commitado, as worktrees o ligam ao checkout principal (`orca-setup.sh`) e a mensagem do commit de publicação é `#N: Publish version X` (`N` é o número da issue no GitHub).
 `make issue.test` testa o fluxo em repositórios descartáveis, com um `gh` falso.
 
 ### Tarefas no GitHub Issues (ISSUE-277)
 
-Uma tarefa ou é **local** (Backlog.md) ou está **no GitHub**; nunca nos dois. `backlog/github.json` guarda o mapa `ISSUE-NNN` → número e é a chave: sem ele, ou com `ISSUE_GITHUB=0`, tudo continua local. Arquivos de estudo, decisões e evidências continuam locais.
+Uma tarefa ou é **local** (Backlog.md) ou está **no GitHub**; nunca nos dois. `backlog/github.json` é a chave: sem ele, ou com `ISSUE_GITHUB=0`, tudo continua local. A tarefa no GitHub é identificada pelo número da issue (`#N` nos commits, `<tipo>/N-slug` na branch, `ISSUE=N` no `make`); o mapa nesse arquivo só traduz os códigos `ISSUE-NNN` das tarefas anteriores a 22/12/2026. Arquivos de estudo, decisões e evidências continuam locais.
 
 No GitHub uma tarefa está **aberta ou fechada**, sem PR, e um label acompanha: `open`, `in progress` (posto por `start`/`worktree`) ou `closed` (posto por `accept`). Fechar ou reabrir à mão no GitHub não troca o label. Fechar é decisão do usuário: fechada como *completed* é o aceite; como *not planned*, cancelada.
 

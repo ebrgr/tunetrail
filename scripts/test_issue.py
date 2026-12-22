@@ -46,7 +46,7 @@ class ChangelogTests(unittest.TestCase):
         self.assertEqual(issue.task_number("ISSUE-060"), "060")
         self.assertEqual(issue.task_number("7"), "007")
         task = {"title": "060 — Corrigir paginação do histórico de escutas antigas", "type": "bug"}
-        self.assertEqual(issue.branch_name("060", task), "fix/issue-060-corrigir-paginacao-do-historico-de")
+        self.assertEqual(issue.branch_name("ISSUE-060", task), "fix/issue-060-corrigir-paginacao-do-historico-de")
 
 
 class FrontMatterTests(unittest.TestCase):

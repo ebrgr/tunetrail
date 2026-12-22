@@ -27,7 +27,7 @@ help:
 	@echo "make demo            Start a disposable server with fictional data (own folder and port)"
 	@echo "make demo.stop       Stop the demo server and delete its temporary data"
 	@echo "make issue.new T=..  Create a task, on GitHub when enabled (TYPE=bug L=ui M=m-12 D=.. LOCAL=1)"
-	@echo "make issue.start ISSUE=N   Branch <type>/issue-NNN-slug and mark it in progress"
+	@echo "make issue.start ISSUE=N   Branch <type>/N-slug and mark it in progress"
 	@echo "make issue.review ISSUE=N MSG=..  Run checks and send for acceptance"
 	@echo "make issue.accept ISSUE=N MSG=..  Record the user's acceptance (Done; closes a GitHub issue)"
 	@echo "make issue.publish ISSUE=N     Publish an accepted task: version, tag (DRY=1, PUSH=1)"
@@ -134,7 +134,8 @@ version.check:
 version.bump:
 	python3 scripts/version.py --bump
 
-# Backlog.md task cycle (see /.agents/issue-first). ISSUE accepts 60, 060 or ISSUE-060.
+# Task cycle (see /.agents/issue-first). ISSUE is the GitHub issue number (53 or #53); an older
+# task can also be named by the id it had before (ISSUE-396).
 # issue.publish pushes only with PUSH=1, which requires the user's authorization.
 # Once backlog/github.json exists, tasks live on GitHub Issues (ISSUE-277); LOCAL=1 keeps one local.
 TYPE ?= bug
