@@ -166,13 +166,13 @@ type historicalRelayProbe struct {
 	targets atomic.Int64
 }
 
-func (p *historicalRelayProbe) ClaimRelayBatch(ctx context.Context, now time.Time) (relay.Batch, error) {
-	batch, err := p.Sqlite.ClaimRelayBatch(ctx, now)
+func (p *historicalRelayProbe) NextRelayWork(ctx context.Context) (time.Time, error) {
+	next, err := p.Sqlite.NextRelayWork(ctx)
 	select {
 	case p.polls <- struct{}{}:
 	default:
 	}
-	return batch, err
+	return next, err
 }
 func (p *historicalRelayProbe) RelayTarget(context.Context, relay.Batch) (string, string, relay.NetworkPolicy, error) {
 	p.targets.Add(1)

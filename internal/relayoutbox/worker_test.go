@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/db"
@@ -106,58 +108,192 @@ func TestWorkerCancellation(t *testing.T) {
 	require.Equal(t, 1, store.releases)
 }
 
-type failingClaimStore struct {
-	Store
-	calls               chan time.Time
-	claimErr, targetErr error
-	paused              chan relay.Class
+// queueStore is a scripted queue: items become claimable at due, until a claim takes them.
+type queueStore struct {
+	fixtureStore
+	wake                       chan struct{}
+	mu                         sync.Mutex
+	due                        time.Time // zero means nothing is scheduled
+	configured                 bool
+	nextErr, claimErr, target  error
+	looks, claims, configFails int
+	delivered                  []time.Time
 }
 
-func (s *failingClaimStore) ClaimRelayBatch(_ context.Context, at time.Time) (relay.Batch, error) {
-	s.calls <- at
-	return relay.Batch{Items: []relay.Item{{ID: "fixture"}}}, s.claimErr
+func newQueueStore() *queueStore {
+	return &queueStore{wake: make(chan struct{}, 1), configured: true}
 }
 
-func (s *failingClaimStore) RelayTarget(context.Context, relay.Batch) (string, string, relay.NetworkPolicy, error) {
-	return "", "", relay.NetworkPolicy{}, s.targetErr
-}
-
-func (s *failingClaimStore) FinishRelayBatch(_ context.Context, _ relay.Batch, _ []relay.Item, result relay.Result, _ time.Time, _ bool) (bool, error) {
-	if result.Class != "" {
-		s.paused <- result.Class
+// raise mirrors the commit hook of the real store.
+func (s *queueStore) raise() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
 	}
+}
+
+// enqueue changes the script the way a commit does: state first, then the wake.
+func (s *queueStore) enqueue(change func()) {
+	s.mu.Lock()
+	change()
+	s.mu.Unlock()
+	s.raise()
+}
+
+func (s *queueStore) RelayWake() <-chan struct{} { return s.wake }
+
+func (s *queueStore) NextRelayWork(context.Context) (time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.looks++
+	if !s.configured {
+		return time.Time{}, s.nextErr
+	}
+	return s.due, s.nextErr
+}
+
+func (s *queueStore) ClaimRelayBatch(context.Context, time.Time) (relay.Batch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.claims++
+	if s.claimErr != nil {
+		return relay.Batch{}, s.claimErr
+	}
+	if s.due.IsZero() || s.due.After(time.Now()) {
+		return relay.Batch{}, nil
+	}
+	s.raise() // A real claim commits.
+	if s.target == nil {
+		s.due = time.Time{}
+		s.delivered = append(s.delivered, time.Now())
+	}
+	return relay.Batch{Items: []relay.Item{{ID: "deleted"}}, PostBudget: 1}, nil
+}
+
+func (s *queueStore) RelayTarget(context.Context, relay.Batch) (string, string, relay.NetworkPolicy, error) {
+	return "", "", relay.NetworkPolicy{}, s.target
+}
+
+func (s *queueStore) FailRelaySource(context.Context, relay.Batch, relay.Item, error) error {
+	return nil
+}
+
+func (s *queueStore) FinishRelayBatch(_ context.Context, _ relay.Batch, _ []relay.Item, result relay.Result, _ time.Time, _ bool) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if result.Class == relay.ConfigInvalid {
+		s.configFails++
+	}
+	s.raise() // Releasing the claim commits too.
 	return true, nil
 }
 
-// TestWorkerPacesFailedClaims proves a new attempt needs a scheduler tick.
+// counts returns the looks, claims and deliveries so far.
+func (s *queueStore) counts() (int, int, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.looks, s.claims, len(s.delivered)
+}
+
+// startWork runs one worker on the fake clock and stops it when the test ends.
+func startWork(t *testing.T, store Store) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); work(ctx, ctx, store, time.Now) }()
+	t.Cleanup(func() { cancel(); <-done })
+}
+
+// TestIdleWorkerDoesNotPoll bounds the looks of an idle worker to one per minute, and requires that
+// nothing is claimed while no destination or item exists (ISSUE-400).
+func TestIdleWorkerDoesNotPoll(t *testing.T) {
+	for _, configured := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			store := newQueueStore()
+			store.configured = configured
+			startWork(t, store)
+			time.Sleep(10*time.Minute + time.Second)
+			looks, claims, _ := store.counts()
+			require.LessOrEqual(t, looks, 11)
+			require.Zero(t, claims)
+		})
+	}
+}
+
+// TestWorkerWakes requires new work, and work found by turning a relay on, to start at once.
+func TestWorkerWakes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newQueueStore()
+		store.configured = false
+		startWork(t, store)
+		time.Sleep(10 * time.Second)
+		store.enqueue(func() { store.due = time.Now() })
+		time.Sleep(10 * time.Second)
+		_, claims, _ := store.counts()
+		require.Zero(t, claims, "no destination, no claim")
+		store.enqueue(func() { store.configured = true })
+		synctest.Wait()
+		_, _, delivered := store.counts()
+		require.Equal(t, 1, delivered)
+		time.Sleep(10 * time.Second)
+		store.enqueue(func() { store.due = time.Now() })
+		synctest.Wait()
+		_, _, delivered = store.counts()
+		require.Equal(t, 2, delivered)
+	})
+}
+
+// TestWorkerRunsDueRetryOnTime requires a later retry to start at its time without any wake, also
+// when it is further away than one capped wait.
+func TestWorkerRunsDueRetryOnTime(t *testing.T) {
+	for _, delay := range []time.Duration{3 * time.Second, 150 * time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			store := newQueueStore()
+			due := time.Now().Add(delay)
+			store.due = due
+			startWork(t, store)
+			time.Sleep(delay + time.Second)
+			store.mu.Lock()
+			defer store.mu.Unlock()
+			require.Equal(t, []time.Time{due}, store.delivered)
+			require.Equal(t, 1, store.claims)
+		})
+	}
+}
+
+// TestWorkerPacesFailedClaims requires failures to be retried soon but never in a loop, although
+// every claim raises a wake of its own.
 func TestWorkerPacesFailedClaims(t *testing.T) {
 	for _, tc := range []struct {
-		name                string
-		claimErr, targetErr error
+		name                      string
+		nextErr, claimErr, target error
 	}{
-		{"busy", errors.New("SQLITE_BUSY"), nil},
-		{"target read", nil, errors.New("target lookup failed")},
-		{"invalid config", nil, relay.ErrConfigInvalid},
+		{"busy look", errors.New("SQLITE_BUSY"), nil, nil},
+		{"busy claim", nil, errors.New("SQLITE_BUSY"), nil},
+		{"target read", nil, nil, errors.New("target lookup failed")},
+		{"invalid config", nil, nil, relay.ErrConfigInvalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			done := make(chan struct{})
-			ticks := make(chan time.Time)
-			now := time.Unix(123, 0)
-			store := &failingClaimStore{calls: make(chan time.Time, 16), claimErr: tc.claimErr, targetErr: tc.targetErr, paused: make(chan relay.Class, 4)}
-			go func() { defer close(done); poll(ctx, ctx, store, func() time.Time { return now }, ticks) }()
-			defer func() { cancel(); <-done }()
-			require.Equal(t, now, <-store.calls)
-			if errors.Is(tc.targetErr, relay.ErrConfigInvalid) {
-				require.Equal(t, relay.ConfigInvalid, <-store.paused)
-			}
-			select {
-			case <-store.calls:
-				t.Fatal("claim repeated before the scheduler tick")
-			case <-time.After(20 * time.Millisecond):
-			}
-			ticks <- now
-			require.Equal(t, now, <-store.calls)
+			synctest.Test(t, func(t *testing.T) {
+				store := newQueueStore()
+				store.due, store.nextErr, store.claimErr, store.target = time.Now(), tc.nextErr, tc.claimErr, tc.target
+				startWork(t, store)
+				time.Sleep(5*time.Second + time.Millisecond)
+				looks, claims, delivered := store.counts()
+				require.Equal(t, 6, looks)
+				require.Zero(t, delivered)
+				if tc.nextErr == nil {
+					require.Equal(t, 6, claims)
+				}
+				store.mu.Lock()
+				require.Equal(t, errors.Is(tc.target, relay.ErrConfigInvalid), store.configFails > 0)
+				// Once the failure ends the work goes on without a new wake.
+				store.nextErr, store.claimErr, store.target = nil, nil, nil
+				store.mu.Unlock()
+				time.Sleep(time.Second)
+				_, _, delivered = store.counts()
+				require.Equal(t, 1, delivered)
+			})
 		})
 	}
 }

@@ -9,11 +9,16 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/idle"
 	"github.com/ebrgr/tunetrail/internal/relay"
 )
 
 // Store exposes only transactional claims and sanitized delivery state.
 type Store interface {
+	// RelayWake receives when relay work or its configuration may have changed.
+	RelayWake() <-chan struct{}
+	// NextRelayWork returns when the earliest item can be claimed, or zero when nothing is scheduled.
+	NextRelayWork(context.Context) (time.Time, error)
 	ClaimRelayBatch(context.Context, time.Time) (relay.Batch, error)
 	RelayTarget(context.Context, relay.Batch) (string, string, relay.NetworkPolicy, error)
 	RelayPayload(context.Context, relay.Batch, relay.Item) ([]byte, error)
@@ -24,6 +29,13 @@ type Store interface {
 	ExpireRelayWork(context.Context, int32, time.Time) (int64, error)
 }
 
+const (
+	// probeGap spaces the looks of one worker, because its own writes also raise wakes.
+	probeGap = 250 * time.Millisecond
+	// failurePause follows a failed or unproductive claim, including SQLite contention.
+	failurePause = time.Second
+)
+
 // Run starts bounded concurrent workers. Stop claims before canceling attempts.
 func Run(ctx, claims context.Context, store Store) <-chan struct{} {
 	done := make(chan struct{})
@@ -32,9 +44,7 @@ func Run(ctx, claims context.Context, store Store) <-chan struct{} {
 		var workers sync.WaitGroup
 		for range 4 {
 			workers.Go(func() {
-				tick := time.NewTicker(250 * time.Millisecond)
-				defer tick.Stop()
-				poll(ctx, claims, store, time.Now, tick.C)
+				work(ctx, claims, store, time.Now)
 			})
 		}
 		workers.Go(func() {
@@ -65,19 +75,28 @@ func Run(ctx, claims context.Context, store Store) <-chan struct{} {
 	return done
 }
 
-// poll waits after idle or unproductive claims, including temporary SQLite contention.
-func poll(ctx, claims context.Context, store Store, now func() time.Time, ticks <-chan time.Time) {
-	for claims.Err() == nil && ctx.Err() == nil {
-		batch, err := store.ClaimRelayBatch(claims, now())
-		if err == nil && len(batch.Items) > 0 && process(ctx, store, batch, now) {
-			continue
+// work claims only when an item is due and otherwise sleeps until a wake or the next known due time
+// (ISSUE-400). It continues at once after progress and pauses after a failed or unproductive claim.
+func work(ctx, claims context.Context, store Store, now func() time.Time) {
+	// Either context ends the wait.
+	waiting, cancel := context.WithCancel(claims)
+	defer cancel()
+	defer context.AfterFunc(ctx, cancel)()
+	for waiting.Err() == nil {
+		gap, delay := failurePause, failurePause
+		next, err := store.NextRelayWork(claims)
+		switch {
+		case err != nil: // The wake was already taken, so look again soon.
+		case next.IsZero() || next.After(now()):
+			gap, delay = probeGap, idle.Until(next, now())
+		default:
+			batch, err := store.ClaimRelayBatch(claims, now())
+			if err == nil && len(batch.Items) > 0 && process(ctx, store, batch, now) {
+				continue
+			}
 		}
-		select {
-		case <-claims.Done():
+		if !idle.Wait(waiting, store.RelayWake(), gap, delay) {
 			return
-		case <-ctx.Done():
-			return
-		case <-ticks:
 		}
 	}
 }

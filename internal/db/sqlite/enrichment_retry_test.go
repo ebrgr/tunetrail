@@ -28,12 +28,14 @@ func TestHistoricalFailuresDoNotStarveAdmission(t *testing.T) {
 		return enrichment.Result{Status: enrichment.Failed}
 	})
 	for range 8 {
-		require.NoError(t, s.StepHistoricalEnrichment(t.Context(), r))
+		_, err := s.StepHistoricalEnrichment(t.Context(), r)
+		require.NoError(t, err)
 		elapseBackoff(t, s)
 	}
 	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM enrichment_jobs`), "failures must not block admission")
 	for range 40 {
-		require.NoError(t, s.StepHistoricalEnrichment(t.Context(), r))
+		_, err := s.StepHistoricalEnrichment(t.Context(), r)
+		require.NoError(t, err)
 		elapseBackoff(t, s)
 	}
 	require.Equal(t, 3*enrichmentMaxAttempts, calls, "retries are bounded")

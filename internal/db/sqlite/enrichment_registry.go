@@ -67,6 +67,10 @@ func (s *Sqlite) SyncEnrichmentProviderSettings(ctx context.Context, settings []
 	})
 	if err == nil && len(settings) > 0 && settings[0].HistoryEnabled != nil && settings[0].GlobalEnabled != nil {
 		s.enrichmentHistory.Store(*settings[0].HistoryEnabled && *settings[0].GlobalEnabled)
+		// The commit above woke the history worker before this switch was visible to it (ISSUE-400).
+		if s.changes != nil {
+			s.changes.enrichment.raise()
+		}
 	}
 	return err
 }

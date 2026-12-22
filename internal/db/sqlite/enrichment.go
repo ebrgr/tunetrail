@@ -454,6 +454,10 @@ func (s *Sqlite) enrichmentPrior(ctx context.Context, c enrichmentClaim, exceptS
 // (ISSUE-397).
 func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 	var c enrichmentClaim
+	// See the commits that woke this worker before looking for work (ISSUE-400).
+	if err := s.settleWork(ctx, enrichmentTopic); err != nil {
+		return c, err
+	}
 	now := time.Now().Unix()
 	// enrichmentMaxAttempts is written as a literal to keep the statement a constant for the audit.
 	const due = `((state='found' AND lease='metadata-retry' AND lease_until<=?1 AND attempts<6) OR state='pending' OR (state='working' AND lease_until<=?1) OR (state IN ('failed','found') AND attempts<6 AND (lease_until IS NULL OR lease_until<=?1) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?1-` + enrichmentRetryDelay + `)))`

@@ -28,6 +28,8 @@ type changeTracker struct {
 	// commits counts every commit; generation only the ones that wrote a related table.
 	commits, generation atomic.Int64
 	unsettled           atomic.Int64
+	// relay and enrichment wake the background workers (ISSUE-400).
+	relay, enrichment *workSignal
 
 	mu                       sync.Mutex
 	seenCommits, seenVersion int64
@@ -47,8 +49,10 @@ func init() {
 		tracker := value.(*changeTracker)
 		// SQLite calls the three hooks on the goroutine that owns the connection.
 		related := false
+		var work workTopic
 		hooks.RegisterPreUpdateHook(func(change sqlite.SQLitePreUpdateData) {
 			related = related || !unrelatedTables[change.TableName]
+			work |= workTables[change.TableName]
 		})
 		hooks.RegisterCommitHook(func() int32 {
 			// The commit count moves first: see settledGeneration.
@@ -57,16 +61,23 @@ func init() {
 				tracker.generation.Add(1)
 				related = false
 			}
+			if work&relayTopic != 0 {
+				tracker.relay.raise()
+			}
+			if work&enrichmentTopic != 0 {
+				tracker.enrichment.raise()
+			}
+			work = 0
 			return 0
 		})
-		hooks.RegisterRollbackHook(func() { related = false })
+		hooks.RegisterRollbackHook(func() { related, work = false, 0 })
 		return nil
 	})
 }
 
 // trackChanges must run before the data source is opened, so that every connection is observed.
 func trackChanges(dsn string) *changeTracker {
-	value, _ := changeTrackers.LoadOrStore(dsn, &changeTracker{})
+	value, _ := changeTrackers.LoadOrStore(dsn, &changeTracker{relay: newWorkSignal(1), enrichment: newWorkSignal(2)})
 	return value.(*changeTracker)
 }
 

@@ -4,64 +4,93 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/stretchr/testify/require"
 )
 
-// TestRunEnrichmentLoopTicks drives the enrichment loop with an injected tick channel: progress
-// continues at once, an empty queue or a failure waits for a tick, and cancellation stops a
-// waiting loop (ISSUE-086).
-func TestRunEnrichmentLoopTicks(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
+// The engine finds these by type assertion, where a changed signature would silently stop a worker.
+var (
+	_ enrichmentResolver  = (*sqlite.Sqlite)(nil)
+	_ enrichmentHistorian = (*sqlite.Sqlite)(nil)
+)
+
+type loopOutcome struct {
+	found bool
+	err   error
+}
+
+// loopSteps runs the loop on a fake clock over a plan and returns when each step ran, relative to
+// the start. Steps past the plan find nothing.
+func loopSteps(t *testing.T, plan []loopOutcome, pace, length time.Duration, wake <-chan struct{}, next func(context.Context, time.Time) (time.Time, error)) []time.Duration {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), length)
 	defer cancel()
-	ticks := make(chan time.Time)
-	type outcome struct {
-		found bool
-		err   error
-	}
-	plan := []outcome{{true, nil}, {true, nil}, {false, nil}, {false, errors.New("busy")}, {true, nil}, {false, nil}}
-	calls := make(chan int, len(plan))
-	next := 0 // Only the loop goroutine runs step, so the counter needs no lock.
-	step := func(context.Context) (bool, error) {
-		n := next
-		next++
-		calls <- n
-		if n >= len(plan) {
-			return false, nil
+	start := time.Now()
+	var steps []time.Duration
+	runEnrichmentLoop(ctx, func(context.Context) (bool, error) {
+		steps = append(steps, time.Since(start))
+		if n := len(steps); n <= len(plan) {
+			return plan[n-1].found, plan[n-1].err
 		}
-		return plan[n].found, plan[n].err
-	}
-	done := make(chan struct{})
-	go func() { defer close(done); runEnrichmentLoop(ctx, step, "test warning", ticks) }()
+		return false, nil
+	}, "test warning", pace, wake, next)
+	return steps
+}
 
-	// Two productive steps and the empty third one run without any tick.
-	for want := range 3 {
-		require.Equal(t, want, <-calls)
-	}
-	requireNoCall(t, calls)
-	ticks <- time.Time{} // After the empty queue.
-	require.Equal(t, 3, <-calls)
-	requireNoCall(t, calls)
-	ticks <- time.Time{} // After the failure.
-	require.Equal(t, 4, <-calls)
-	require.Equal(t, 5, <-calls) // Progress again skips the wait.
-	requireNoCall(t, calls)
+func nothingDue(context.Context, time.Time) (time.Time, error) { return time.Time{}, nil }
 
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("loop did not stop after cancellation")
+// TestRunEnrichmentLoop drives the loop on a fake clock: progress continues at once or at the given
+// pace, a failure waits briefly and an empty queue sleeps (ISSUE-086, ISSUE-400).
+func TestRunEnrichmentLoop(t *testing.T) {
+	const s = time.Second
+	busy := errors.New("busy")
+	for _, tc := range []struct {
+		name string
+		plan []loopOutcome
+		pace time.Duration
+		next func(context.Context, time.Time) (time.Time, error)
+		want []time.Duration
+	}{
+		{"progress and failure", []loopOutcome{{true, nil}, {true, nil}, {false, busy}, {true, busy}, {true, nil}}, 0, nothingDue,
+			[]time.Duration{0, 0, 0, s, 2 * s, 2 * s, 62 * s, 122 * s}},
+		{"history keeps its pace", []loopOutcome{{true, nil}, {true, nil}, {true, nil}}, s, nothingDue,
+			[]time.Duration{0, s, 2 * s, 3 * s, 63 * s, 123 * s}},
+		{"retry due later", nil, 0, func(_ context.Context, after time.Time) (time.Time, error) {
+			if due := time.Unix(946684800+95, 0); due.After(after) { // The fake clock starts in 2000.
+				return due, nil
+			}
+			return time.Time{}, nil
+		}, []time.Duration{0, 60 * s, 95 * s}},
+		{"failed due time", nil, 0, func(_ context.Context, after time.Time) (time.Time, error) {
+			if after.Unix() == 946684800 {
+				return time.Time{}, busy
+			}
+			return time.Time{}, nil
+		}, []time.Duration{0, s, 61 * s, 121 * s}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				require.Equal(t, tc.want, loopSteps(t, tc.plan, tc.pace, 125*s, nil, tc.next))
+			})
+		})
 	}
 }
 
-// requireNoCall checks that the loop is parked on the tick channel.
-func requireNoCall(t *testing.T, calls <-chan int) {
-	t.Helper()
-	select {
-	case n := <-calls:
-		t.Fatalf("unexpected step %d without a tick", n)
-	case <-time.After(20 * time.Millisecond):
-	}
+// TestRunEnrichmentLoopWakes starts queued work at once and serves a wake raised right after a look
+// one pause later, so a burst of commits cannot become a burst of queries.
+func TestRunEnrichmentLoopWakes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wake := make(chan struct{}, 1)
+		go func() {
+			time.Sleep(10 * time.Second)
+			wake <- struct{}{}
+			time.Sleep(time.Millisecond)
+			wake <- struct{}{}
+		}()
+		require.Equal(t, []time.Duration{0, 10 * time.Second, 11 * time.Second},
+			loopSteps(t, nil, 0, 30*time.Second, wake, nothingDue))
+	})
 }

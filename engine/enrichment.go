@@ -8,6 +8,7 @@ import (
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/enrichment"
 	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/idle"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 )
@@ -15,7 +16,18 @@ import (
 type enrichmentResolver interface {
 	ConfigureEnrichmentProviders(context.Context, *enrichment.Registry) error
 	ResolveNextEnrichmentChain(context.Context, *enrichment.Registry) (bool, error)
+	// EnrichmentWake receives when work may have been queued for the live or the history worker.
+	EnrichmentWake(historical bool) <-chan struct{}
+	// NextEnrichmentWork returns the first retry or lease expiry after the given time, or zero.
+	NextEnrichmentWork(ctx context.Context, after time.Time) (time.Time, error)
 }
+
+type enrichmentHistorian interface {
+	StepHistoricalEnrichment(context.Context, *enrichment.Registry) (bool, error)
+}
+
+// enrichmentPause spaces the steps of the history worker and the looks of an idle or failing one.
+const enrichmentPause = time.Second
 
 // enrichmentRegistry lists every source this process knows. A source that is not configured is
 // registered as unavailable, so the stored registry still lists it; the effective configuration
@@ -95,48 +107,51 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 	}
 	var workers sync.WaitGroup
 	workers.Add(1)
-	if history, ok := store.(interface {
-		StepHistoricalEnrichment(context.Context, *enrichment.Registry) error
-	}); ok {
+	if history, ok := store.(enrichmentHistorian); ok {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			ticker := time.NewTicker(time.Second)
-			defer ticker.Stop()
-			// Reporting no progress keeps the historical pass paced by the ticker after every chain.
+			// The historical pass keeps its pace of one step per pause while it has work.
 			runEnrichmentLoop(ctx, func(ctx context.Context) (bool, error) {
-				return false, history.StepHistoricalEnrichment(ctx, registry)
-			}, "Historical enrichment could not be stored", ticker.C)
+				return history.StepHistoricalEnrichment(ctx, registry)
+			}, "Historical enrichment could not be stored", enrichmentPause, resolver.EnrichmentWake(true), resolver.NextEnrichmentWork)
 		}()
 	}
 	go func() { workers.Wait(); close(done) }()
 	go func() {
 		defer workers.Done()
-		timer := time.NewTicker(time.Second)
-		defer timer.Stop()
 		runEnrichmentLoop(ctx, func(ctx context.Context) (bool, error) {
 			return resolver.ResolveNextEnrichmentChain(ctx, registry)
-		}, "Enrichment work could not be stored", timer.C)
+		}, "Enrichment work could not be stored", 0, resolver.EnrichmentWake(false), resolver.NextEnrichmentWork)
 	}()
 	return done
 }
 
-// runEnrichmentLoop repeats step until ctx ends. It moves on at once after progress and otherwise
-// waits for the next tick, so a failure or an empty queue never spins. ISSUE-086: the ticks are
-// injected so tests drive the loop without real time.
-func runEnrichmentLoop(ctx context.Context, step func(context.Context) (bool, error), warning string, ticks <-chan time.Time) {
+// runEnrichmentLoop repeats step until ctx ends. After progress it waits only for pace; after a
+// failure it pauses briefly. With nothing to do it sleeps until a wake or the next retry or lease
+// expiry, instead of polling the queue every second (ISSUE-400).
+func runEnrichmentLoop(ctx context.Context, step func(context.Context) (bool, error), warning string, pace time.Duration,
+	wake <-chan struct{}, next func(context.Context, time.Time) (time.Time, error)) {
 	for ctx.Err() == nil {
+		started := time.Now()
 		found, err := step(ctx)
 		if err != nil && ctx.Err() == nil {
 			logger.FromContext(ctx).Warn().Msg(warning)
 		}
+		gap, delay := enrichmentPause, enrichmentPause
 		if err == nil && found {
-			continue
+			if pace == 0 {
+				continue
+			}
+			gap, delay = pace, pace
+		} else if err == nil {
+			// A failed read keeps the short pause: the wake that started this step is already spent.
+			if due, err := next(ctx, started); err == nil {
+				delay = idle.Until(due, time.Now())
+			}
 		}
-		select {
-		case <-ctx.Done():
+		if !idle.Wait(ctx, wake, gap, delay) {
 			return
-		case <-ticks:
 		}
 	}
 }
