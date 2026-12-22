@@ -16,8 +16,8 @@ import (
 // historyWrites holds row IDs only until the idle worker can check their committed class.
 // Bound both the connection-local transaction and the backlog of coalesced commits.
 type historyWrites struct {
-	Jobs, Listens []int64
-	rescan        bool
+	Jobs, Listens    []int64
+	rescan, overflow bool
 }
 
 func (h *historyWrites) observe(c sqlite.SQLitePreUpdateData) {
@@ -41,7 +41,8 @@ func (h *historyWrites) observe(c sqlite.SQLitePreUpdateData) {
 		if c.Op == sqlitecodes.SQLITE_DELETE {
 			h.rescan = c.TableName == "enrichment_jobs"
 		} else if len(h.Jobs)+len(h.Listens) >= maxHistoryWrites {
-			h.rescan = true
+			// Stop collecting IDs, but keep observing explicit invalidations.
+			h.overflow = true
 		} else if c.TableName == "listens" {
 			h.Listens = append(h.Listens, c.NewRowID)
 		} else {
@@ -60,15 +61,18 @@ type historySignal struct {
 
 // publish keeps the hints and their visibility barrier together, even with a full channel.
 func (h *historySignal) publish(w historyWrites) {
-	if !w.rescan && len(w.Jobs)+len(w.Listens) == 0 {
+	if !w.rescan && !w.overflow && len(w.Jobs)+len(w.Listens) == 0 {
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	p := &h.pending
-	if w.rescan || len(p.Jobs)+len(p.Listens)+len(w.Jobs)+len(w.Listens) > maxHistoryWrites {
-		p.rescan = true
-	} else if !p.rescan {
+	// Explicit invalidation takes precedence regardless of commit order.
+	if p.rescan || w.rescan {
+		*p = historyWrites{rescan: true}
+	} else if p.overflow || w.overflow || len(p.Jobs)+len(p.Listens)+len(w.Jobs)+len(w.Listens) > maxHistoryWrites {
+		*p = historyWrites{overflow: true}
+	} else {
 		p.Jobs = append(p.Jobs, w.Jobs...)
 		p.Listens = append(p.Listens, w.Listens...)
 	}
@@ -99,6 +103,10 @@ func (s *Sqlite) HistoricalEnrichmentChanged(ctx context.Context) bool {
 	h.mu.Unlock()
 	if !s.enrichmentHistory.Load() {
 		return false
+	}
+	// Overflow forces a normal step, preserving the scan cursor and cooldown.
+	if w.overflow {
+		return true
 	}
 	if !w.rescan && len(w.Jobs)+len(w.Listens) == 0 {
 		return false

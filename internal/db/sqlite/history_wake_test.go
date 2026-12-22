@@ -239,13 +239,69 @@ func TestHistoryWakeRelay(t *testing.T) {
 	require.Equal(t, next, s.historyScanAfter)
 }
 
-// A large restore cannot grow the signal without bound or lose the final listen.
+// Guard the positional reads in historyWrites.observe against schema changes.
+func TestHistoryWakeRelayColumns(t *testing.T) {
+	s, _ := relayStoreFixture(t)
+	for position, want := range map[int]string{
+		1: "generation", 2: "config_version", 4: "paused_until", 5: "pause_class", 11: "awaiting_approval", 12: "url",
+	} {
+		var name string
+		require.NoError(t, s.db.QueryRowContext(t.Context(), `SELECT name FROM pragma_table_info('relay_destinations') WHERE cid=?`, position).Scan(&name))
+		require.Equal(t, want, name, "relay_destinations column %d", position)
+	}
+}
+
+// Overflow still runs the ordinary step, but only explicit invalidation bypasses
+// the empty scan cooldown. Exercise both a single transaction and coalesced commits.
 func TestHistoryWakeOverflow(t *testing.T) {
-	s, r, _ := sleepingHistory(t)
-	execSQL(t, s, `WITH RECURSIVE stamps(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM stamps WHERE n<?)
- INSERT INTO listens(profile_id,track_id,listened_at) SELECT 1,1,n FROM stamps`, maxHistoryWrites+1)
-	requireHistoryWake(t, s)
-	found, err := s.StepHistoricalEnrichment(t.Context(), r)
-	require.NoError(t, err)
-	require.True(t, found)
+	const insert = `WITH RECURSIVE stamps(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM stamps WHERE n<?)
+ INSERT INTO listens(profile_id,track_id,listened_at) SELECT 1,1,n FROM stamps`
+	const providerChange = `UPDATE enrichment_providers SET priority=priority+1`
+	for _, tc := range []struct {
+		name  string
+		sizes []int
+	}{
+		{"transaction", []int{maxHistoryWrites + 1}},
+		{"coalesced", []int{maxHistoryWrites, 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, r, _ := sleepingHistory(t)
+			after := s.historyScanAfter
+			s.historyProfile, s.historyOccurrence = 1, 70
+			for _, size := range tc.sizes {
+				execSQL(t, s, insert, size)
+			}
+			requireHistoryWake(t, s)
+			require.Equal(t, after, s.historyScanAfter)
+			require.EqualValues(t, 1, s.historyProfile)
+			require.EqualValues(t, 70, s.historyOccurrence)
+			found, err := s.StepHistoricalEnrichment(t.Context(), r)
+			require.NoError(t, err)
+			require.False(t, found)
+			require.Equal(t, after, s.historyScanAfter)
+
+			// A provider change after overflow must win, even in the same transaction.
+			if tc.name == "transaction" {
+				require.NoError(t, s.withIngestWriter(t.Context(), func(tx *sql.Conn) error {
+					if _, err := tx.ExecContext(t.Context(), insert, maxHistoryWrites+1); err != nil {
+						return err
+					}
+					_, err := tx.ExecContext(t.Context(), providerChange)
+					return err
+				}))
+			} else {
+				for _, size := range tc.sizes {
+					execSQL(t, s, insert, size)
+				}
+				execSQL(t, s, providerChange)
+			}
+			requireHistoryWake(t, s)
+			require.True(t, s.historyScanAfter.IsZero())
+			require.Zero(t, s.historyProfile)
+			require.Zero(t, s.historyOccurrence)
+			found, err = s.StepHistoricalEnrichment(t.Context(), r)
+			require.NoError(t, err)
+			require.True(t, found)
+		})
+	}
 }
