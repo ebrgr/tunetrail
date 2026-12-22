@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- TuneTrail checks the listening history less often while fetching metadata for new listens (#54).
+
 ## [0.1.8] - 2026-12-22
 
 ### Changed

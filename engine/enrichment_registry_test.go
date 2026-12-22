@@ -107,6 +107,12 @@ func (f *concurrentHistoryFixture) StepHistoricalEnrichment(ctx context.Context,
 	<-ctx.Done()
 	return false, ctx.Err()
 }
+
+// The fixture blocks in its first step and never schedules another look.
+func (*concurrentHistoryFixture) HistoricalEnrichmentChanged(context.Context) bool { return true }
+func (*concurrentHistoryFixture) NextHistoricalEnrichmentWork(context.Context, time.Time) (time.Time, error) {
+	return time.Time{}, nil
+}
 func (*concurrentHistoryFixture) EnrichmentWake(bool) <-chan struct{} { return nil }
 func (*concurrentHistoryFixture) NextEnrichmentWork(context.Context, time.Time) (time.Time, error) {
 	return time.Time{}, nil

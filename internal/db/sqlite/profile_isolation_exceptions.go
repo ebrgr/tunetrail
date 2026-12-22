@@ -185,6 +185,14 @@ var profileIsolationExceptions = []profileIsolationException{
 		reason: "startup relay health routine lifts policy pauses on every destination whose network policy the server now allows, a global state repair",
 	},
 	{
+		file: "internal/db/sqlite/history_wake.go", table: "ingest_events", stmt: historyDeadline,
+		reason: "the global history worker reads only the earliest deadline across profiles to schedule its next step",
+	},
+	{
+		file: "internal/db/sqlite/history_wake.go", table: "relay_destinations", stmt: historyDeadline,
+		reason: "the global history worker reads only the earliest deadline across profiles to schedule its next step",
+	},
+	{
 		file:   "internal/db/sqlite/enrichment_history.go",
 		table:  "relay_destinations",
 		stmt:   `SELECT EXISTS(SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND (eligibility='configured' OR eligibility='profile-relay' AND EXISTS(SELECT 1 FROM relay_destinations WHERE awaiting_approval=0 AND token<>'' AND url=? AND (pause_class IS NULL OR paused_until<=unixepoch()))))`,

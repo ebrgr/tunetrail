@@ -23,6 +23,8 @@ type enrichmentResolver interface {
 }
 
 type enrichmentHistorian interface {
+	HistoricalEnrichmentChanged(context.Context) bool
+	NextHistoricalEnrichmentWork(context.Context, time.Time) (time.Time, error)
 	StepHistoricalEnrichment(context.Context, *enrichment.Registry) (bool, error)
 }
 
@@ -114,7 +116,7 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 			// The historical pass keeps its pace of one step per pause while it has work.
 			runEnrichmentLoop(ctx, func(ctx context.Context) (bool, error) {
 				return history.StepHistoricalEnrichment(ctx, registry)
-			}, "Historical enrichment could not be stored", enrichmentPause, resolver.EnrichmentWake(true), resolver.NextEnrichmentWork)
+			}, "Historical enrichment could not be stored", enrichmentPause, resolver.EnrichmentWake(true), history.NextHistoricalEnrichmentWork, history.HistoricalEnrichmentChanged)
 		}()
 	}
 	go func() { workers.Wait(); close(done) }()
@@ -122,7 +124,7 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 		defer workers.Done()
 		runEnrichmentLoop(ctx, func(ctx context.Context) (bool, error) {
 			return resolver.ResolveNextEnrichmentChain(ctx, registry)
-		}, "Enrichment work could not be stored", 0, resolver.EnrichmentWake(false), resolver.NextEnrichmentWork)
+		}, "Enrichment work could not be stored", 0, resolver.EnrichmentWake(false), resolver.NextEnrichmentWork, nil)
 	}()
 	return done
 }
@@ -131,7 +133,7 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 // failure it pauses briefly. With nothing to do it sleeps until a wake or the next retry or lease
 // expiry, instead of polling the queue every second (ISSUE-400).
 func runEnrichmentLoop(ctx context.Context, step func(context.Context) (bool, error), warning string, pace time.Duration,
-	wake <-chan struct{}, next func(context.Context, time.Time) (time.Time, error)) {
+	wake <-chan struct{}, next func(context.Context, time.Time) (time.Time, error), changed func(context.Context) bool) {
 	for ctx.Err() == nil {
 		started := time.Now()
 		found, err := step(ctx)
@@ -148,10 +150,35 @@ func runEnrichmentLoop(ctx context.Context, step func(context.Context) (bool, er
 			// A failed read keeps the short pause: the wake that started this step is already spent.
 			if due, err := next(ctx, started); err == nil {
 				delay = idle.Until(due, time.Now())
+				if changed != nil {
+					if !waitForHistory(ctx, wake, delay, changed) {
+						return
+					}
+					continue
+				}
 			}
 		}
 		if !idle.Wait(ctx, wake, gap, delay) {
 			return
 		}
 	}
+}
+
+// waitForHistory keeps the original deadline across live-only wakes. Only a successful
+// empty step can enter this wait. Progress, errors and restart always run another step.
+func waitForHistory(ctx context.Context, wake <-chan struct{}, delay time.Duration, changed func(context.Context) bool) bool {
+	deadline := time.Now().Add(delay)
+	gap := enrichmentPause
+	for idle.Wait(ctx, wake, gap, delay) {
+		// A wake racing the timer can also invalidate the empty scan cursor.
+		if changed(ctx) || !time.Now().Before(deadline) {
+			return true
+		}
+		delay = time.Until(deadline)
+		if delay <= 0 {
+			return true
+		}
+		gap = min(enrichmentPause, delay)
+	}
+	return false
 }

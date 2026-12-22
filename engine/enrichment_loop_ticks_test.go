@@ -36,7 +36,7 @@ func loopSteps(t *testing.T, plan []loopOutcome, pace, length time.Duration, wak
 			return plan[n-1].found, plan[n-1].err
 		}
 		return false, nil
-	}, "test warning", pace, wake, next)
+	}, "test warning", pace, wake, next, nil)
 	return steps
 }
 
@@ -92,5 +92,52 @@ func TestRunEnrichmentLoopWakes(t *testing.T) {
 		}()
 		require.Equal(t, []time.Duration{0, 10 * time.Second, 11 * time.Second},
 			loopSteps(t, nil, 0, 30*time.Second, wake, nothingDue))
+	})
+}
+
+// Live wakes keep arriving before and across a retry and a safety wake. A relevant
+// commit must still interrupt the wait, and cancellation must end it immediately.
+func TestHistoryWakeDeadlines(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const s = time.Second
+		start := time.Now()
+		ctx, cancel := context.WithTimeout(t.Context(), 73*s)
+		defer cancel()
+		wake := make(chan struct{}, 1)
+		go func() {
+			for range 72 {
+				time.Sleep(s)
+				select {
+				case wake <- struct{}{}:
+				default:
+				}
+			}
+		}()
+		var steps []time.Duration
+		runEnrichmentLoop(ctx, func(context.Context) (bool, error) {
+			steps = append(steps, time.Since(start))
+			return false, nil
+		}, "history", s, wake, func(_ context.Context, after time.Time) (time.Time, error) {
+			if after.Equal(start) {
+				return start.Add(5500 * time.Millisecond), nil
+			}
+			return time.Time{}, nil
+		}, func(context.Context) bool { return time.Since(start) >= 69*s && len(steps) == 3 })
+		require.Equal(t, []time.Duration{0, 5500 * time.Millisecond, 65500 * time.Millisecond, 69500 * time.Millisecond}, steps)
+		require.Equal(t, 73*s, time.Since(start))
+	})
+}
+
+// A buffered commit must be examined even when the timer and the minimum gap coincide.
+func TestHistoryWakeAtDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wake := make(chan struct{}, 1)
+		wake <- struct{}{}
+		checked := false
+		require.True(t, waitForHistory(t.Context(), wake, enrichmentPause, func(context.Context) bool {
+			checked = true
+			return false
+		}))
+		require.True(t, checked)
 	})
 }

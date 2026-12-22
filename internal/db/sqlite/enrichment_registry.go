@@ -70,6 +70,7 @@ func (s *Sqlite) SyncEnrichmentProviderSettings(ctx context.Context, settings []
 		// The commit above woke the history worker before this switch was visible to it (ISSUE-400).
 		if s.changes != nil {
 			s.changes.enrichment.raise()
+			s.changes.history.publish(historyWrites{rescan: true})
 		}
 	}
 	return err
@@ -235,6 +236,10 @@ func (s *Sqlite) configureEnrichment(ctx context.Context, choices map[string]cfg
 			break
 		}
 		s.enrichmentHistory.Store(history)
+		// Publish the in-memory switch even if the worker already saw the SQL commit.
+		if s.changes != nil {
+			s.changes.history.publish(historyWrites{rescan: true})
+		}
 		// Keep the source labels and instances of this process for the health-center "sem dado"
 		// computation. Availability can change at runtime through SetEnrichmentProvider, so the
 		// enabled and available flags stay in the registry rows and are read at query time.

@@ -124,7 +124,7 @@ func (s *Sqlite) StepHistoricalEnrichment(ctx context.Context, registry *enricht
 	if !s.enrichmentHistory.Load() {
 		return false, nil
 	}
-	if err := s.settleWork(ctx, enrichmentTopic); err != nil {
+	if err := s.settleWork(ctx, historyTopic); err != nil {
 		return false, err
 	}
 	var waiting, queued bool

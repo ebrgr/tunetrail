@@ -18,6 +18,7 @@ type workTopic uint8
 const (
 	relayTopic workTopic = 1 << iota
 	enrichmentTopic
+	historyTopic
 )
 
 // workTables maps each table that can make background work due to the topic that must look again.
@@ -66,6 +67,8 @@ func (s *Sqlite) settleWork(ctx context.Context, topic workTopic) error {
 	w := s.changes.relay
 	if topic == enrichmentTopic {
 		w = s.changes.enrichment
+	} else if topic == historyTopic {
+		w = s.changes.history.signal
 	}
 	commits := w.commits.Load()
 	if commits == w.settled.Load() {
@@ -95,7 +98,7 @@ func (s *Sqlite) EnrichmentWake(historical bool) <-chan struct{} {
 		return nil
 	}
 	if historical {
-		return s.changes.enrichment.wakes[1]
+		return s.changes.history.signal.wakes[0]
 	}
 	return s.changes.enrichment.wakes[0]
 }
