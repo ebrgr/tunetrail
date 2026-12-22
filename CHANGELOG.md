@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-22
+
 ### Changed
 
 - Metadata enrichment uses less CPU on large libraries when processing new listens and retrying failed lookups (ISSUE-403).
