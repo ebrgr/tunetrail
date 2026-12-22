@@ -24,7 +24,7 @@ python3 scripts/e2e.py --binary ./tunetrail --only admin public
 | legacy-env | `validate_standalone.py --legacy-env` (nomes `KOITO_*` descontinuados ainda iniciam, com aviso) |
 | shutdown | `validate_shutdown.py` |
 | vscode | `test_vscode_launch.py` |
-| tools | `test_e2e.py`, `test_version.py`, `test_issue.py`, `test_issue_github.py`, `test_roadmap06_fixture.py` |
+| tools | `test_e2e.py`, `test_version.py`, `test_issue.py`, `test_issue_github.py`, `test_roadmap06_fixture.py`, `test_demo.py`, `test_idle_cpu.py` |
 
 O limite de concorrência também pode ser ajustado com `--jobs N` no script. Cada jornada deve usar diretórios descartáveis e portas efêmeras. O `make check` executa a suíte Go completa uma vez e mantém os testes sensíveis a assets sem cache. O `make ui.check` continua incluindo os testes Go específicos da interface.
 
@@ -46,6 +46,23 @@ python3 scripts/demo.py status
 - **Isolamento:** o ambiente do processo é limpo de qualquer `TUNETRAIL_*`/`KOITO_*` do `.env`; `TUNETRAIL_CONFIG_DIR` aponta para a pasta temporária, então `.local/tunetrail` e o `conf.toml` reais não são lidos nem escritos.
 - **Sem rede externa:** MusicBrainz, Deezer, Cover Art Archive, enriquecimento, backfill de mídia na partida, notícias e importações ficam desligados; o processo só escuta em loopback.
 - `make demo` com o demo já rodando só reimprime os dados; `make demo.stop` só apaga uma pasta que tenha a marca `.tunetrail-demo`. Os dados são os mesmos a cada execução (semente fixa), com datas relativas a hoje. Testes: `test_demo.py` (parte da jornada `tools`).
+
+## CPU em repouso (`idle_cpu.py`)
+
+`idle_cpu.py` mede o tempo de CPU do processo do servidor por tempo decorrido, em janelas repetidas de 60 s (#58). Não faz parte do `make check`: leva alguns minutos e precisa da máquina quieta (não rode builds nem testes durante as janelas; a carga média fica registrada em cada linha).
+
+```sh
+python3 scripts/idle_cpu.py run                       # constrói, sobe três servidores descartáveis e mede (cerca de 4 min)
+python3 scripts/idle_cpu.py run --windows 3 --output relatorio.json
+IDLE_CPU_PASSWORD=... python3 scripts/idle_cpu.py attach --port 4110 --user NOME   # servidor já em execução
+```
+
+- **`run`** sobe um servidor por estado da fila, lado a lado: `active` (enriquecimento processando no ritmo padrão), `drained` (tudo concluído, nenhuma nova tentativa) e `failed` (todas as consultas falharam e a nova tentativa só vence em duas horas). Cada um recebe escutas fictícias pela API ListenBrainz (`--listens`, `--tracks`; a admissão é de cerca de 32 por segundo) e a única fonte ligada é o MusicBrainz, apontado para um substituto dentro do próprio script. Nada sai da máquina e nem `.env` nem `.local/tunetrail` são lidos. Os estados ociosos são preparados em ritmo acelerado e reiniciados com a configuração padrão antes de medir.
+- Cada estado é medido primeiro sem cliente e depois com uma página de perfil em "all time" aberta e quieta, com o fluxo de eventos conectado. No fim, uma escuta nova é enviada aos servidores ociosos e o script cronometra até a primeira consulta à fonte.
+- **`attach`** acha o processo pela porta, entra com a conta indicada, lê a página de Saúde, abre a página do perfil e sai. Não envia escutas nem altera nada; a senha vem de `IDLE_CPU_PASSWORD` ou de um prompt e o cookie fica só em memória. A linha de cada janela lista os outros clientes conectados à porta.
+- O servidor não tem contador de despertares de workers nem de consultas ao banco. O relatório traz o que o sistema operacional conta para o processo (despertares, chamadas de sistema, trocas de contexto) e o que dá para ver de fora (consultas à fonte, linhas da fila, sondas de saúde no log de acesso, escrita no banco).
+- Alvo: 1% de um núcleo nos estados ociosos (`--target`), julgado pela mediana das janelas; o `active` serve de contraste e não é julgado. O script sai com erro se um estado ocioso ficar acima do alvo, se uma janela sair do estado (fila que voltou a andar, nova tentativa vencida, servidor reiniciado) ou se o despertar passar de `--wake-limit`.
+- Testes: `test_idle_cpu.py` (parte da jornada `tools`).
 
 ## Ferramentas manuais
 
