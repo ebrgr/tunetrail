@@ -45,7 +45,8 @@ func TestClaimCandidateMatchesFormerStatement403(t *testing.T) {
 		for _, receipt := range receipts {
 			state := []string{"pending", "working", "found", "failed", "absent", "ambiguous", "disabled"}[random.Intn(7)]
 			var lease, until any
-			if state == "working" || (state != "pending" && random.Intn(3) == 0) {
+			// Pending rows with a lease are not written today, but the schema allows them.
+			if state == "working" || random.Intn(3) == 0 {
 				lease, until = []string{"metadata-retry", "owner", "owner:recovery"}[random.Intn(3)], now+int64(random.Intn(400)-200)
 			}
 			execSQL(t, s, `UPDATE enrichment_jobs SET state=?,lease=?,lease_until=?,attempts=? WHERE receipt_id=?`, state, lease, until, random.Intn(8), receipt)
@@ -73,6 +74,13 @@ func TestClaimCandidateMatchesFormerStatement403(t *testing.T) {
 		}
 	}
 	require.Greater(t, chosen, 300, "the random queues must exercise the search")
+
+	// An older pending row that kept a lease still goes before a newer one without it.
+	execSQL(t, s, `DELETE FROM enrichment_provider_runs; UPDATE enrichment_jobs SET state='absent',lease=NULL,lease_until=NULL; UPDATE ingest_events SET source_type='listenbrainz'`)
+	execSQL(t, s, `UPDATE enrichment_jobs SET state='pending',lease='owner',lease_until=? WHERE receipt_id=?`, now+100, receipts[3])
+	execSQL(t, s, `UPDATE enrichment_jobs SET state='pending' WHERE receipt_id=?`, receipts[9])
+	require.Equal(t, receipts[3], pick(fmt.Sprintf(claimBefore403, "<>"), now))
+	require.Equal(t, receipts[3], pick(claimCandidateLive, now))
 }
 
 // TestClaimCandidatePlan403 keeps the search from reading every finished job: failed lookups start
@@ -96,9 +104,9 @@ func TestClaimCandidatePlan403(t *testing.T) {
 		require.Contains(t, joined, "SEARCH j USING INDEX sqlite_autoindex_enrichment_jobs_1 (receipt_id=?)", joined)
 		require.NotContains(t, joined, "SCAN j", joined)
 		// The pending search is the first one and must not sort its rows.
-		first := strings.Index(joined, "idx_enrichment_pending (state=?)")
+		first := strings.Index(joined, "idx_enrichment_pending (state=? AND lease_until=?)")
 		require.GreaterOrEqual(t, first, 0, joined)
-		next := strings.Index(joined[first:], "SEARCH j USING INDEX idx_enrichment_pending (state=? AND lease_until<?)")
+		next := strings.Index(joined[first:], "SEARCH j USING INDEX idx_enrichment_pending (state=? AND lease_until>?)")
 		require.GreaterOrEqual(t, next, 0, joined)
 		require.NotContains(t, joined[first:first+next], "TEMP B-TREE", joined)
 	}

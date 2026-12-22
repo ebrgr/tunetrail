@@ -48,11 +48,16 @@ const enrichmentRetryDelay = `CASE WHEN attempts<=1 THEN 60 WHEN attempts=2 THEN
 // from the provider runs, which hold only failed and ambiguous answers (CROSS JOIN fixes that
 // order), and skips runs younger than the shortest retry delay before reading the job. ?1 is the
 // current time and ?2 the same time, or zero while retries are paused (ISSUE-402). The conditions
-// mirror the due condition that claimEnrichment rechecks under the writer lock.
+// mirror the due condition that claimEnrichment rechecks under the writer lock. Pending work
+// without a lease is read in index order, which is rowid order, so the search stops at the first
+// row; a pending row that kept a lease is not written by any current path, but the schema allows
+// it, so it has its own search and the oldest rowid still wins.
 const (
 	claimCandidateOpen = `SELECT receipt_id FROM (
- SELECT * FROM (SELECT j.receipt_id,0 AS late,j.rowid AS seq FROM enrichment_jobs j WHERE j.state='pending'`
-	claimCandidateWorking = ` ORDER BY j.lease_until,j.rowid LIMIT 1)
+ SELECT * FROM (SELECT j.receipt_id,0 AS late,j.rowid AS seq FROM enrichment_jobs j WHERE j.state='pending' AND j.lease_until IS NULL`
+	claimCandidateLeased = ` ORDER BY j.rowid LIMIT 1)
+ UNION ALL SELECT * FROM (SELECT j.receipt_id,0,j.rowid FROM enrichment_jobs j WHERE j.state='pending' AND j.lease_until IS NOT NULL`
+	claimCandidateWorking = ` ORDER BY j.rowid LIMIT 1)
  UNION ALL SELECT * FROM (SELECT j.receipt_id,0,j.rowid FROM enrichment_jobs j WHERE j.state='working' AND j.lease_until<=?1`
 	claimCandidateMetadata = ` ORDER BY j.rowid LIMIT 1)
  UNION ALL SELECT * FROM (SELECT j.receipt_id,1,j.rowid FROM enrichment_jobs j WHERE j.state='found' AND j.lease_until<=?2 AND j.lease='metadata-retry' AND j.attempts<6`
@@ -69,8 +74,8 @@ const (
 	claimClassLive    = ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=j.receipt_id AND e.source_type<>'enrichment-history')`
 	claimClassHistory = ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=j.receipt_id AND e.source_type='enrichment-history')`
 	// Complete statements, so the profile isolation audit sees exactly these two.
-	claimCandidateLive    = claimCandidateOpen + claimClassLive + claimCandidateWorking + claimClassLive + claimCandidateMetadata + claimClassLive + claimCandidateFailed + claimClassLive + claimCandidateClose
-	claimCandidateHistory = claimCandidateOpen + claimClassHistory + claimCandidateWorking + claimClassHistory + claimCandidateMetadata + claimClassHistory + claimCandidateFailed + claimClassHistory + claimCandidateClose
+	claimCandidateLive    = claimCandidateOpen + claimClassLive + claimCandidateLeased + claimClassLive + claimCandidateWorking + claimClassLive + claimCandidateMetadata + claimClassLive + claimCandidateFailed + claimClassLive + claimCandidateClose
+	claimCandidateHistory = claimCandidateOpen + claimClassHistory + claimCandidateLeased + claimClassHistory + claimCandidateWorking + claimClassHistory + claimCandidateMetadata + claimClassHistory + claimCandidateFailed + claimClassHistory + claimCandidateClose
 )
 
 // enrichmentCatalogFingerprint captures the catalog fields used to bind a lookup.
