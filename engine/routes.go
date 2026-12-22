@@ -172,7 +172,7 @@ func bindRoutes(
 		if !cfg.RateLimitDisabled() {
 			lbLimit = middleware.ListenBrainzRateLimit(30, 10*time.Second)
 		}
-		for _, path := range []string{"/submit-listens", "/delete-listen", "/validate-token", "/user/{user}/listen-count", "/user/{user}/playing-now", "/user/{user}/listens", "/stats/user/{user}/artists", "/stats/user/{user}/recordings", "/stats/user/{user}/releases", "/stats/user/{user}/listening-activity", "/stats/user/{user}/artist-evolution-activity", "/stats/user/{user}/daily-activity", "/stats/user/{user}/genre-activity", "/search/users"} {
+		for _, path := range []string{"/submit-listens", "/delete-listen", "/playing-now/delete", "/validate-token", "/user/{user}/listen-count", "/user/{user}/playing-now", "/user/{user}/listens", "/stats/user/{user}/artists", "/stats/user/{user}/recordings", "/stats/user/{user}/releases", "/stats/user/{user}/listening-activity", "/stats/user/{user}/artist-evolution-activity", "/stats/user/{user}/daily-activity", "/stats/user/{user}/genre-activity", "/search/users"} {
 			r.Options(path, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 		}
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
@@ -180,6 +180,9 @@ func bindRoutes(
 		// Deletion uses the submission key and group budget; the profile is the key's.
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
 			Post("/delete-listen", handlers.LbzDeleteListenHandler(db))
+		// ISSUE-394: players clear the key's profile playback on pause or stop.
+		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
+			Post("/playing-now/delete", handlers.LbzDeletePlayingNowHandler())
 		r.With(lbLimit).Get("/validate-token", handlers.LbzValidateTokenHandler(db))
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/user/{user}/listen-count", handlers.LbzListenCountHandler(db))
 		// Playing-now and history share the existing profile privacy and transport contract.

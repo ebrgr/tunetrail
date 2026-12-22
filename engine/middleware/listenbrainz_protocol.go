@@ -17,7 +17,7 @@ import (
 func ListenBrainzProtocol(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		methods := "GET, HEAD, OPTIONS"
-		if strings.HasSuffix(r.URL.Path, "/submit-listens") || strings.HasSuffix(r.URL.Path, "/delete-listen") || strings.HasSuffix(r.URL.Path, "/feedback/recording-feedback") {
+		if strings.HasSuffix(r.URL.Path, "/submit-listens") || strings.HasSuffix(r.URL.Path, "/delete-listen") || strings.HasSuffix(r.URL.Path, "/playing-now/delete") || strings.HasSuffix(r.URL.Path, "/feedback/recording-feedback") {
 			methods = "POST, OPTIONS"
 		}
 		if strings.HasSuffix(r.URL.Path, "/get-feedback-for-recordings") {

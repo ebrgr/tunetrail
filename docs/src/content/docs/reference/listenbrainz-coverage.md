@@ -5,7 +5,7 @@ description: Which routes of the official ListenBrainz API TuneTrail implements,
 
 TuneTrail speaks the part of the [ListenBrainz API](https://listenbrainz.readthedocs.io/en/latest/users/api/index.html)
 that players and dashboards use. This page compares it with the full list of
-routes in the official documentation. Of 146 routes, TuneTrail implements 18.
+routes in the official documentation. Of 146 routes, TuneTrail implements 19.
 
 Paths are relative to `/apis/listenbrainz/1` in TuneTrail and to `/1` on the
 hosted service. For request and response details of the implemented routes, see
@@ -24,7 +24,7 @@ the [dashboard reading API](/reference/dashboard-api/) and the
 
 ## Core
 
-7 of 13 routes are implemented.
+8 of 13 routes are implemented.
 
 | Route | Status | Notes |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ the [dashboard reading API](/reference/dashboard-api/) and the
 | `GET /user/{user}/listens` | Implemented | `inserted_at` is always 0, `recording_msid` is calculated, and only dated history is returned. |
 | `GET /user/{user}/listen-count` | Implemented |  |
 | `GET /user/{user}/playing-now` | Implemented | Kept in memory; returns at most one listen. |
-| `POST /playing-now/delete` | Not implemented | |
+| `POST /playing-now/delete` | Implemented | The optional `client` protects an entry submitted by another client. An invalid body is 400 even when nothing is playing. |
 | `GET /user/{user}/similar-users` | Not implemented | |
 | `GET /user/{user}/similar-to/{user}` | Not implemented | |
 | `GET /validate-token` | Implemented | Also accepts `?token=`. |

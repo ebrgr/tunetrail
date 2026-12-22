@@ -145,6 +145,7 @@ Use `/apis/listenbrainz/1` as the prefix. This is a subset of the ListenBrainz A
 | `GET /stats/user/{slug}/releases` | `200` with `payload.releases`, pagination and snapshot fields | Same as listen-count |
 | `GET /stats/user/{slug}/listening-activity` | `200` with `payload.listening_activity` | Same as listen-count |
 | `POST /delete-listen` | `200 {"status":"ok"}`; see [Pano Scrobbler](/guides/pano-scrobbler/) | Profile key |
+| `POST /playing-now/delete` | `200 {"status":"ok"}`; see [Clear the current track](/reference/now-playing/#clear-the-current-track) | Profile key |
 
 Favorites use the three `feedback` routes described in
 [Recording feedback](/reference/recording-feedback/).

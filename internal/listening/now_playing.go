@@ -71,8 +71,9 @@ func (m SubmittedMetadata) Duration(catalog int32) int32 {
 type submittedFields struct {
 	Release string `json:"release_name"`
 	Info    struct {
-		Duration   int32 `json:"duration"`
-		DurationMs int32 `json:"duration_ms"`
+		Duration         int32  `json:"duration"`
+		DurationMs       int32  `json:"duration_ms"`
+		SubmissionClient string `json:"submission_client"` // Owner check on deletion (ISSUE-394).
 	} `json:"additional_info"`
 }
 
@@ -84,6 +85,30 @@ func (m SubmittedMetadata) fields() submittedFields {
 		return submittedFields{}
 	}
 	return fields
+}
+
+// ClearNowPlaying ends the live playback of one profile and wakes its streams
+// (ISSUE-394). As in listenbrainz-server, a nonempty client only protects an entry
+// that names a different submission_client: it reports false and keeps that entry.
+// It reports true when the entry was removed or nothing was playing.
+func ClearNowPlaying(profile int32, client string) bool {
+	key := fmt.Sprintf("now-playing:%d", profile)
+	for {
+		value, version, ok := memkv.Store.GetVersioned(key)
+		if !ok {
+			return true
+		}
+		if entry, valid := value.(NowPlayingEntry); valid && client != "" {
+			if owner := entry.Metadata.fields().Info.SubmissionClient; owner != "" && owner != client {
+				return false
+			}
+		}
+		// A concurrent submission replaced the checked entry; check the new one.
+		if memkv.Store.DeleteVersion(key, version) {
+			Notify(profile)
+			return true
+		}
+	}
 }
 
 // ReadNowPlaying pairs the token with the submitted snapshot and clears only the stale entry observed.

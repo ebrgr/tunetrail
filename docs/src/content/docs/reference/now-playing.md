@@ -37,6 +37,35 @@ Check the count rather than the envelope's `playing_now`, which is always true.
 The upstream shape has no `started_at`, local catalog ID or playback progress.
 See [dashboard API compatibility](/reference/dashboard-api/).
 
+## Clear the current track
+
+`POST /apis/listenbrainz/1/playing-now/delete` ends the current track at once,
+for a player that pauses or stops. It requires
+`Authorization: Token YOUR_PROFILE_KEY` and only affects that key's profile. The
+web interface and network displays switch to "nothing playing" immediately.
+Listening history does not change.
+
+The JSON body is optional:
+
+```json
+{"client": "Example player"}
+```
+
+With `client`, a track submitted by a different `additional_info.submission_client`
+is kept and the answer is `404`. Without a body or `client`, or when the player
+that submitted the track did not send `submission_client`, the track is always
+cleared.
+
+| Status | Meaning |
+| --- | --- |
+| `200 {"status":"ok"}` | Cleared, or nothing was playing |
+| `400` | The body is not a JSON object, or `client` is not a string |
+| `401` | Missing or invalid key |
+| `404` | The current track was submitted by another client |
+
+To show the track again after a pause, submit `playing_now` again. The deletion
+is not forwarded to relay destinations, where the track stays until it expires.
+
 ## Network displays
 
 A network display, such as a 64×64 LED panel, can poll TuneTrail or keep an
@@ -140,7 +169,8 @@ its `listened_at`. Changing tracks starts a new playback; returning to a previou
 track also starts a new playback. A notification received after expiration starts
 a new playback even if the track is the same.
 
-The entry expires at start plus duration. Because repeats are ignored, a
+The entry expires at start plus duration, or when a player
+[clears it](#clear-the-current-track). Because repeats are ignored, a
 pause is not accounted for: a paused track can leave before it ends. Playback
 state is isolated per profile and stored only in memory; a server restart clears
 it. Missing or deleted tracks are cleared on read.

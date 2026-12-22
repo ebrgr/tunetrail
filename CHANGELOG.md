@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Players can clear "Now playing" when playback pauses or stops, through the ListenBrainz-compatible `POST /apis/listenbrainz/1/playing-now/delete` (ISSUE-394).
+
 ## [0.1.6] - 2026-12-22
 
 ### Fixed
