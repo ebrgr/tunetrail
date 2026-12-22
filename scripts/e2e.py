@@ -6,6 +6,7 @@ external services disabled; nothing reads .env or the operational database.
 Usage: python3 scripts/e2e.py --binary ./tunetrail [--only NAME ...] [--list]
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import subprocess
 import sys
 import tempfile
@@ -49,9 +50,9 @@ JOURNEYS = [
 
 
 def run(name, script, needs_binary, extra, binary, root, timeout):
-    # Run one journey in its own process so a failure cannot leak servers or state.
+    # Each process uses disposable fixtures and ephemeral ports, independently of other journeys.
     if script is None:
-        cmd = [sys.executable, "-m", "unittest", "-q", "test_version", "test_issue", "test_issue_github", "test_roadmap06_fixture", "test_demo"]
+        cmd = [sys.executable, "-m", "unittest", "-q", "test_e2e", "test_version", "test_issue", "test_issue_github", "test_roadmap06_fixture", "test_demo"]
     else:
         cmd = [sys.executable, str(SCRIPTS / script)]
         if needs_binary:
@@ -72,7 +73,10 @@ def main():
     parser.add_argument("--only", nargs="+", metavar="NAME", help="run only these journeys")
     parser.add_argument("--list", action="store_true", help="list journeys and exit")
     parser.add_argument("--timeout", type=int, default=300, help="seconds per journey")
+    parser.add_argument("--jobs", type=int, default=1, help="maximum concurrent journeys (default: 1)")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
     if args.list:
         for name, _, _, _, about in JOURNEYS:
             print(f"{name:12} {about}")
@@ -89,12 +93,19 @@ def main():
         binary = None
     failures = []
     with tempfile.TemporaryDirectory(prefix="tunetrail-e2e-") as tmp:
-        for name, script, needs_binary, extra, _ in selected:
-            ok, seconds, output = run(name, script, needs_binary, extra, binary, Path(tmp), args.timeout)
-            print(f"{'PASS' if ok else 'FAIL'}  {name:12} {seconds:5.1f}s", flush=True)
-            if not ok:
-                failures.append(name)
-                print("\n".join("      " + line for line in output.strip().splitlines()[-25:]), flush=True)
+        # Bound concurrency to avoid overloading small runners while preserving every journey.
+        with ThreadPoolExecutor(max_workers=args.jobs) as executor:
+            futures = {
+                executor.submit(run, name, script, needs_binary, extra, binary, Path(tmp), args.timeout): name
+                for name, script, needs_binary, extra, _ in selected
+            }
+            for future in as_completed(futures):
+                name = futures[future]
+                ok, seconds, output = future.result()
+                print(f"{'PASS' if ok else 'FAIL'}  {name:12} {seconds:5.1f}s", flush=True)
+                if not ok:
+                    failures.append(name)
+                    print("\n".join("      " + line for line in output.strip().splitlines()[-25:]), flush=True)
     print(f"e2e: {len(selected) - len(failures)}/{len(selected)} journeys passed")
     if failures:
         sys.exit(1)

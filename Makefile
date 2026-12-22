@@ -78,11 +78,14 @@ docs.dev:
 	cd docs && $(YARN) dev
 
 # check is the quality gate used locally, in CI and by issue.review/issue.publish.
-check: api.vet api.test ui.check e2e
+# The complete Go suite already covers the UI packages, so run their checks once.
+check: api.vet api.test ui.assets.check e2e
 
 # Starts isolated loopback servers on fictional data; never uses the database in .env.
+E2E_JOBS ?= 2
+
 e2e: api.build
-	python3 scripts/e2e.py --binary ./tunetrail
+	python3 scripts/e2e.py --binary ./tunetrail --jobs $(E2E_JOBS)
 
 # Disposable server on fictional data in a temporary folder; never touches .local/tunetrail or the real
 # conf.toml and contacts no external source (ISSUE-363). DEMO_PORT overrides the default port 14180.
@@ -97,9 +100,12 @@ demo.stop:
 ui.preview:
 	CGO_ENABLED=0 go run ./cmd/ui-preview
 
-ui.check:
+.PHONY: ui.assets.check
+ui.check: ui.assets.check
 	CGO_ENABLED=0 go vet ./internal/webui ./internal/webquery ./internal/listening ./cmd/ui-preview
 	CGO_ENABLED=0 go test -count=1 ./internal/webui ./internal/webquery ./internal/listening ./cmd/ui-preview
+
+ui.assets.check:
 	node --check assets/js/theme.js
 	node --check assets/js/news.js
 	node --test internal/webui/news.test.mjs internal/webui/media-metadata.test.mjs
@@ -185,7 +191,7 @@ ui.compare:
 ui.reference.test:
 	python3 -m unittest discover -s scripts -p test_compare_ui_reference.py
 
-ui.check: ui.reference.test
+ui.assets.check: ui.reference.test
 
 # Compare the current chart/navigation reference (kept in testdata/ui-reference since ISSUE-276, as backlog/ is no longer published); visual acceptance remains a separate user decision.
 .PHONY: ui.reference.check
@@ -194,7 +200,7 @@ ui.reference.check:
 	TZ=UTC TUNETRAIL_UI_REFERENCE="$$task_reference_dir/candidate" CGO_ENABLED=0 go test ./internal/webui -run '^TestUIReference$$' -count=1 && \
 	python3 scripts/compare_ui_reference.py testdata/ui-reference "$$task_reference_dir/candidate"
 
-ui.check: ui.reference.check
+ui.assets.check: ui.reference.check
 
 # External assets and catalogs are required parts of a local distribution.
 .PHONY: package

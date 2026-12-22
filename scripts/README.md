@@ -5,7 +5,8 @@
 `make e2e` constrói o binário e roda `scripts/e2e.py`, que executa as jornadas de ponta a ponta contra o binário real, cada uma com servidores em `127.0.0.1`, dados fictícios em diretório descartável e serviços externos desligados. Nenhuma lê `.env` nem o banco operacional. A suíte faz parte de `make check`, portanto do CI e de `make issue.review`/`issue.publish`.
 
 ```sh
-make e2e                                               # todas as jornadas
+make e2e                                               # todas as jornadas, duas simultâneas
+make e2e E2E_JOBS=1                                     # execução sequencial
 python3 scripts/e2e.py --list                          # o que cada jornada cobre
 python3 scripts/e2e.py --binary ./tunetrail --only admin public
 ```
@@ -23,7 +24,9 @@ python3 scripts/e2e.py --binary ./tunetrail --only admin public
 | legacy-env | `validate_standalone.py --legacy-env` (nomes `KOITO_*` descontinuados ainda iniciam, com aviso) |
 | shutdown | `validate_shutdown.py` |
 | vscode | `test_vscode_launch.py` |
-| tools | `test_version.py`, `test_issue.py`, `test_issue_github.py`, `test_roadmap06_fixture.py` |
+| tools | `test_e2e.py`, `test_version.py`, `test_issue.py`, `test_issue_github.py`, `test_roadmap06_fixture.py` |
+
+O limite de concorrência também pode ser ajustado com `--jobs N` no script. Cada jornada deve usar diretórios descartáveis e portas efêmeras. O `make check` executa a suíte Go completa uma vez e mantém os testes sensíveis a assets sem cache. O `make ui.check` continua incluindo os testes Go específicos da interface.
 
 Para acrescentar uma jornada, crie o script com `--binary` e diretório descartável e registre-o em `JOURNEYS` no `e2e.py`. Não use número de issue no nome: o histórico fica na tarefa.
 
