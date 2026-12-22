@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-22
+
 ### Fixed
 
 - An idle server with a large history no longer keeps one CPU core busy: the search for history tracks still waiting for metadata now takes milliseconds instead of reading the whole event history of the profile for every listen (ISSUE-401).
