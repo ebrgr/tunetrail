@@ -3,6 +3,7 @@ package webquery
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -113,6 +114,7 @@ func TimeframeFromRequest(r *http.Request) db.Timeframe {
 
 func Timezone(r *http.Request) *time.Location { return TimezoneWithForce(r, cfg.ForceTZ()) }
 
+// TimezoneWithForce resolves forced, query, legacy/plain cookie, then server timezones.
 func TimezoneWithForce(r *http.Request, forced *time.Location) *time.Location {
 
 	// this map is obviously AI.
@@ -245,11 +247,13 @@ func TimezoneWithForce(r *http.Request, forced *time.Location) *time.Location {
 	}
 
 	if c, err := r.Cookie("tz"); err == nil {
-		var tz string
-		if fixedTz, exists := overrides[c.Value]; exists {
+		tz := c.Value
+		// Older browsers stored escaped IANA names; malformed escapes retain the raw value.
+		if decoded, err := url.PathUnescape(tz); err == nil {
+			tz = decoded
+		}
+		if fixedTz, exists := overrides[tz]; exists {
 			tz = fixedTz
-		} else {
-			tz = c.Value
 		}
 		if loc, err := time.LoadLocation(tz); err == nil {
 			return loc

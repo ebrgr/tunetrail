@@ -2,7 +2,13 @@
 
 ## [Unreleased]
 
-- Opening a profile avoids a redundant reload when browser preferences match the page and opens only one live event stream (#55)
+### Changed
+
+- Opening a profile avoids a redundant reload when browser preferences match the page and opens only one live event stream (#55).
+
+### Fixed
+
+- Returning visitors with an older time zone cookie now see their history in their own time zone instead of the server’s time zone (#55).
 
 ## [0.1.9] - 2026-12-22
 
