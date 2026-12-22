@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Opening a profile avoids a redundant reload when browser preferences match the page and opens only one live event stream (#55)
+
 ## [0.1.9] - 2026-12-22
 
 ### Changed

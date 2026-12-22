@@ -2,25 +2,26 @@
   const body = document.body;
   const query = new URLSearchParams(location.search);
   const cookies = () => Object.fromEntries(document.cookie.split(';').map(part => part.trim().split('=').map(decodeURIComponent)));
-  // Establish the browser's timezone and week layout once, before subsequent reads.
+  // Compare persisted preferences with the rendered context before replacing the document.
   let changed = false;
   try {
     const stored = cookies();
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (!stored.tz && tz) {
-      document.cookie = `tz=${encodeURIComponent(tz)}; Path=/; Max-Age=31536000; SameSite=Lax`;
-      changed = cookies().tz === tz && !query.has('tz') && body.dataset.forceTimezone !== 'true';
+      // IANA zone names are cookie-safe; Go reads this value without URL decoding.
+      document.cookie = `tz=${tz}; Path=/; Max-Age=31536000; SameSite=Lax`;
+      changed = cookies().tz === tz && !query.has('tz') && body.dataset.forceTimezone !== 'true' && tz !== body.dataset.timezone;
     }
     let first = 0;
     try { first = new Intl.Locale(navigator.language).getWeekInfo().firstDay % 7; } catch {}
     // Renamed from koito-weekstart in ISSUE-111 (no fallback, user decision).
     if (stored['tunetrail-weekstart'] !== String(first)) {
       document.cookie = `tunetrail-weekstart=${first}; Path=/; Max-Age=31536000; SameSite=Lax`;
-      changed ||= cookies()['tunetrail-weekstart'] === String(first);
+      changed ||= cookies()['tunetrail-weekstart'] === String(first) && String(first) !== body.dataset.weekStart;
     }
     if (body.dataset.section === 'home' && !query.has('period')) {
       const cached = localStorage.getItem(`period_selection_${body.dataset.profileId}:home`);
-      if (['day','week','month','year','all_time'].includes(cached)) {query.set('period',cached);location.replace(location.pathname+'?'+query);return;}
+      if (['day','week','month','year'].includes(cached)) {query.set('period',cached);location.replace(location.pathname+'?'+query);return;}
     }
   } catch {}
   if (changed) {location.reload();return;}
@@ -108,12 +109,11 @@
   // A history navigation may rebuild the page from the HTTP cache without the bfcache;
   // revalidate it like a restore so a stale badge or controls never survive a logout.
   activate(performance.getEntriesByType('navigation')[0]?.type === 'back_forward');
-})();
 
 /* Live "now playing" (ISSUE-084). The stream only announces a new state; the element
    is then fetched from this same page. It stays closed while the tab is hidden, and
    without this script the page simply shows the state it was loaded with. */
-(() => {
+  // Preference navigation returns before this document can open an event stream.
   const current = () => document.querySelector('[data-now-playing]');
   const slug = document.body.dataset.profileSlug;
   if (!current() || !slug || !window.EventSource) return;

@@ -108,7 +108,7 @@ ui.check: ui.assets.check
 ui.assets.check:
 	node --check assets/js/theme.js
 	node --check assets/js/news.js
-	node --test internal/webui/news.test.mjs internal/webui/media-metadata.test.mjs
+	node --test internal/webui/live.test.mjs internal/webui/news.test.mjs internal/webui/media-metadata.test.mjs
 	node --check assets/js/ui.js
 	node --check assets/js/theme-picker.js
 	node --check assets/js/search.js
