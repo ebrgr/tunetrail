@@ -180,7 +180,7 @@ func TestIssue301RediscoveryMeasure(t *testing.T) {
 		fmt.Fprintf(&report, "- GetRediscovery com revalidação completa: mediana %s · p95 %s · máxima %s\n", ms(revalidation.median), ms(revalidation.p95), ms(revalidation.max))
 		fmt.Fprintf(&report, "- sob ingestão concorrente: cálculo mediana %s · GetRediscovery mediana %s, p95 %s, máxima %s · %d commits, o mais lento %s\n",
 			ms(loadScan.median), ms(loadGet.median), ms(loadGet.p95), ms(loadGet.max), len(commits), ms(slowest))
-		fmt.Fprintf(&report, "- plano do cálculo: `%s`\n", planOf(t, s, scopedRead(ctx, rediscoveryScanQuery), db.DatedListenStart, now.Unix(), cutoff.Unix(), rediscoveryPool))
+		fmt.Fprintf(&report, "- plano do cálculo: `%s`\n", planOf(t, s, scopedRead(db.ProfileID(ctx), rediscoveryScanQuery), db.ProfileID(ctx), db.DatedListenStart, now.Unix(), cutoff.Unix(), rediscoveryPool))
 		fmt.Fprintf(&report, "- plano da revalidação: `%s`\n\n", planOf(t, s, query, args...))
 		// Written after each scale so a long 3M run cannot lose the smaller results.
 		if out := os.Getenv("ISSUE301_REPORT"); out != "" {

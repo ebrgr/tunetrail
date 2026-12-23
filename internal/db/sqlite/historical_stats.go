@@ -31,9 +31,10 @@ type historicalStatsCache struct {
 }
 
 // newStatsStore keeps data_version on one read-only connection: its values are connection-local.
+// Observe SQL on both dedicated connections using the same driver as the main pool.
 // This also catches deletes, duration edits and shared-catalog merges/splits without schema changes.
 func newStatsStore(database *sql.DB, dsn string) (*Sqlite, error) {
-	observer, err := sql.Open("sqlite", dsn)
+	observer, err := openObserved(dsn)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("statistics observer: %w", err), database.Close())
 	}

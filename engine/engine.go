@@ -282,13 +282,26 @@ func Run(
 	if err := relayStore.ActivateRelayDelivery(ctx); err != nil {
 		return fmt.Errorf("activate durable relay: %w", err)
 	}
-	relayCtx, cancelRelay := context.WithCancel(ctx)
+	// The diagnostics reporter owns its timer and never wakes the workers.
+	workers := &logger.Workers{}
+	workerBase := logger.WithWorkers(ctx, workers)
+	reportCtx, stopReporting := context.WithCancel(ctx)
+	reportDone := make(chan struct{})
+	go func() {
+		defer close(reportDone)
+		workers.Run(reportCtx)
+	}()
+	defer func() {
+		stopReporting()
+		<-reportDone
+	}()
+	relayCtx, cancelRelay := context.WithCancel(workerBase)
 	defer cancelRelay()
 	claimCtx, stopClaims := context.WithCancel(relayCtx)
 	defer stopClaims()
 	relayDone := relayoutbox.Run(relayCtx, claimCtx, relayStore)
 	// Configure the enrichment gate before the server begins accepting receipts.
-	ingestCtx, stopIngest := context.WithCancel(ctx)
+	ingestCtx, stopIngest := context.WithCancel(workerBase)
 	defer stopIngest()
 	enrichmentDone := startEnrichment(ingestCtx, store, mbzC)
 	ingestDone := startIngestRecovery(ingestCtx, store, mbzC)

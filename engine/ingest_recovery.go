@@ -27,6 +27,8 @@ func startIngestRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCal
 		close(done)
 		return done
 	}
+	// Attribute both receipt SQL and the existing retry tick to this worker.
+	ctx = logger.WithWorker(ctx, func(w *logger.Workers) *logger.Worker { return &w.ReceiptRecovery })
 	go func() {
 		defer close(done)
 		timer := time.NewTicker(ingestRecoveryInterval)
@@ -34,6 +36,7 @@ func startIngestRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCal
 		for ctx.Err() == nil {
 			for attempt := 0; attempt < 32 && ctx.Err() == nil; attempt++ {
 				found, err := resolver.ResolveNextIngest(ctx, mbzc)
+				logger.Step(ctx, found)
 				if err != nil {
 					if ctx.Err() == nil {
 						logger.FromContext(ctx).Warn().Msg("Active ingest resolution failed; receipt remains durable")
@@ -48,6 +51,7 @@ func startIngestRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCal
 			case <-ctx.Done():
 				return
 			case <-timer.C:
+				logger.Wake(ctx, false, false)
 			}
 		}
 	}()

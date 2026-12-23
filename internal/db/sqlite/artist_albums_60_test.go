@@ -190,7 +190,7 @@ func TestArtistAlbumsPlan60(t *testing.T) {
 	s := generate60(t, 1)
 	plan := func(ctx context.Context, counts, reader string, args ...any) []string {
 		t.Helper()
-		rows, err := s.db.Query("EXPLAIN QUERY PLAN "+scopedRead(ctx, "WITH "+counts+reader), append([]any{1, 0, 1 << 40}, args...)...)
+		rows, err := s.db.Query("EXPLAIN QUERY PLAN "+scopedRead(db.ProfileID(ctx), "WITH "+counts+reader), append([]any{db.ProfileID(ctx), 1, 0, 1 << 40}, args...)...)
 		require.NoError(t, err)
 		defer rows.Close()
 		var steps []string

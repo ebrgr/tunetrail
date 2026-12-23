@@ -3,8 +3,11 @@ import hashlib
 import json
 import random
 import sqlite3
+import tempfile
 import unittest
-from unittest.mock import patch
+from contextlib import closing
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 import scale_audit
 from roadmap05_fixture import apply_migrations
@@ -267,6 +270,49 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(scale_audit.judge({**row, "status": 303, "cold_ms": 2000.0}), "cold 2000 ms > 1000")
         self.assertIsNone(scale_audit.judge({**row, "status": 500, "cold_ms": 9000.0}))
         self.assertIsNone(scale_audit.judge({**row, "status": "timeout", "cold_ms": 120000.0}))
+
+    def test_debug_replay_matches_request_id_and_explains_only_budget_misses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "db.sqlite"
+            with closing(sqlite3.connect(database)) as conn, closing(seeded()) as fixture:
+                fixture.backup(conn)
+            log = Path(directory) / "server.log"
+            wanted = {"message": "request_sql", "request_id": "matching", "statement_count": 3, "omitted": 1,
+                      "statements": [{"sql": "SELECT username FROM users WHERE id=?", "total_ns": 2000000, "count": 2}]}
+            log.write_text(json.dumps({**wanted, "statements": []}) + "\n")
+            client = Mock()
+
+            def replay(url):
+                self.assertIn("/stats/user/", url)
+                with log.open("a") as stream:
+                    stream.write(json.dumps({**wanted, "request_id": "different"}) + "\n")
+                return 200, "application/json", b"{}", 0.002, "matching"
+
+            client.get_with_request_id.side_effect = replay
+            slow = {"type": "json", "status": 200, "cold_ms": 2, "repeated_ms": None,
+                    "identity": "administrator", "url": "/apis/listenbrainz/1/stats/user/ana/artists"}
+            fast = {**slow, "cold_ms": 0.1, "url": "/other"}
+            with patch.dict(scale_audit.BUDGETS, {"json": (1, 1)}):
+                over = [row for row in (slow, fast) if scale_audit.judge(row)]
+            def flush_log(_):
+                with log.open("a") as stream:
+                    stream.write(json.dumps(wanted) + "\n")
+
+            with patch.object(scale_audit.time, "sleep", side_effect=flush_log):
+                scale_audit.diagnose(client, over, database, log)
+            client.get_with_request_id.assert_called_once_with(slow["url"])
+            report = scale_audit.sql_report(over)
+            self.assertIn("2.000 ms total", report)
+            self.assertIn("1 omitted", report)
+            self.assertIn("SELECT username FROM users WHERE id=?", report)
+            self.assertIn("SEARCH users USING INTEGER PRIMARY KEY", report)
+            self.assertNotIn("/other", report)
+
+    def test_explain_never_runs_a_write_and_surfaces_missing_tables(self):
+        with closing(seeded()) as conn:
+            self.assertIn("plan", scale_audit.explain(conn, "UPDATE users SET username=? WHERE id=?"))
+            self.assertEqual([("ana",)], conn.execute("SELECT username FROM users WHERE id=1").fetchall())
+            self.assertIn("plan_error", scale_audit.explain(conn, "SELECT * FROM missing"))
 
     def test_a_path_that_only_answered_errors_is_not_measured(self):
         rows = [{"route": "/ana/rewind?year=…", "status": 400}, {"route": "/ana/rewind", "status": 200}, {"route": "/admin", "status": 303},

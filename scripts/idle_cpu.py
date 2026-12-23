@@ -13,9 +13,9 @@ run     builds the binary and starts three disposable servers on loopback, one p
 attach  measures a server that is already running, found by its listening port. It signs in, reads the
         health page, opens the profile page and signs out; it never submits or changes anything else.
 
-The server has no counter of worker wakeups or of database queries. The report carries what the
-operating system counts for the process (wakeups, system calls, context switches) and what the fixtures
-can see from outside (source requests, queue rows, health probes in the access log, database writes).
+The report includes operating system process counters and, when structured debug logs are
+available, SQL executions, steps and wakeups by worker. Minute buckets are attributed to the
+measurement window in which they were emitted.
 
 Usage: python3 scripts/idle_cpu.py run [--windows N] [--output report.json]
        IDLE_CPU_PASSWORD=... python3 scripts/idle_cpu.py attach --port 4110 --user NAME
@@ -262,13 +262,46 @@ def unfinished(health):
     return sum(int(numbers[key]) for key in ("Pending", "Processing", "Waiting for provider limit") if numbers.get(key, "").isdigit())
 
 
-def log_counts(path, offset):
-    """Count what the server logged after offset: answered health probes, and warnings or errors."""
+def structured_events(path, offset, message, end=None):
+    """Read complete structured events appended to a server log between two offsets."""
     with open(path, "rb") as log:
         log.seek(offset)
-        lines = [re.sub(rb"\x1b\[[0-9;]*m", b"", line) for line in log]
+        while end is None or log.tell() < end:
+            line = log.readline() if end is None else log.readline(end - log.tell())
+            if not line.endswith(b"\n"):
+                break
+            if message.encode() not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except (ValueError, UnicodeError):
+                continue
+            if isinstance(event, dict) and event.get("message") == message:
+                yield event
+
+
+def worker_counts(path, start, end=None):
+    """Sum the server's minute buckets ending during the sample, with their coverage."""
+    totals, seconds = {}, 0
+    if end is not None and end < start:
+        return {}
+    for event in structured_events(path, start, "worker_activity", end):
+        seconds += event["interval_seconds"]
+        for name, counts in event["workers"].items():
+            total = totals.setdefault(name, {})
+            for field, value in counts.items():
+                total[field] = total.get(field, 0) + value
+    return {"workers": totals, "worker_interval_s": seconds} if seconds else {}
+
+
+def log_counts(path, offset, end=None):
+    """Count health responses and warnings in console or structured logs after offset."""
+    with open(path, "rb") as log:
+        log.seek(offset)
+        chunk = log.read() if end is None else log.read(max(0, end - offset))
+    lines = [re.sub(rb"\x1b\[[0-9;]*m", b"", line) for line in chunk.splitlines()]
     return {"probes_logged": sum(b"Received GET " + HEALTH.encode() in line for line in lines),
-            "warnings": sum(b" WRN " in line or b" ERR " in line for line in lines)}
+            "warnings": sum(any(marker in line for marker in (b" WRN ", b" ERR ", b'"level":"warn"', b'"level":"error"')) for line in lines)}
 
 
 def hardware():
@@ -296,7 +329,7 @@ class Fixture:
         self.settings = {"TUNETRAIL_DISABLE_MUSICBRAINZ": "false", "TUNETRAIL_MUSICBRAINZ_URL": self.sources.url,
                          "TUNETRAIL_ENRICHMENT_ENABLED": "true", "TUNETRAIL_ENRICHMENT_HISTORY_ENABLED": "true",
                          "TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP": "false", "TUNETRAIL_SHOW_NEWS": "false",
-                         "TUNETRAIL_LOG_LEVEL": "info", "TUNETRAIL_FORCE_TZ": "UTC"}
+                         "TUNETRAIL_LOG_LEVEL": "debug", "TUNETRAIL_ENABLE_STRUCTURED_LOGGING": "true", "TUNETRAIL_FORCE_TZ": "UTC"}
         # The active queue must last, so it keeps the default pace from the start.
         self.server = validation.Server(binary, root / name, environment={**self.settings, **({} if name == "active" else FAST)})
         self.database = root / name / "tunetrail.db"
@@ -367,7 +400,8 @@ class Fixture:
         if self.name == "failed" and (queue["next_retry_s"] or 0) <= 0:
             problem = "a retry came due"
         return {"queue": queue["jobs"], "next_retry_s": queue["next_retry_s"], "source_requests": after["source_requests"] - before["source_requests"],
-                "db_written": after["wal"] != before["wal"], **log_counts(self.server.directory / "server.log", before["log"]), "problem": problem}
+                "db_written": after["wal"] != before["wal"], **log_counts(self.server.directory / "server.log", before["log"], after["log"]),
+                **worker_counts(self.server.directory / "server.log", before["log"], after["log"]), "problem": problem}
 
     def page(self):
         return QuietPage(self.server.origin, self.slug)
@@ -400,8 +434,9 @@ class Running:
 
     name = "running"
 
-    def __init__(self, origin, port, slug, cookies):
+    def __init__(self, origin, port, slug, cookies, log=None):
         self.origin, self.port, self.slug, self.cookies = origin, port, slug, cookies
+        self.log = log
 
     def pid(self):
         """The process listening on the port now."""
@@ -417,11 +452,12 @@ class Running:
         return other_clients(output, {os.getpid(), self.pid()})
 
     def context(self):
-        return {"pid": self.pid(), "clients": self.clients()}
+        return {"pid": self.pid(), "clients": self.clients(), "log": self.log.stat().st_size if self.log else None}
 
     def describe(self, before, after):
         restarted = before["pid"] != after["pid"]
-        return {"other_clients": sorted(set(before["clients"]) | set(after["clients"])), "pid": after["pid"],
+        activity = worker_counts(self.log, before["log"], after["log"]) if self.log and not restarted else {}
+        return {**activity, "other_clients": sorted(set(before["clients"]) | set(after["clients"])), "pid": after["pid"],
                 "problem": "the server was restarted during the window" if restarted else None}
 
     def page(self):
@@ -507,6 +543,16 @@ def finish(report, args):
     """Print the summary, store the report and fail when an idle state stayed above the target."""
     report["summary"] = summarize(report["rows"], args.target)
     print("\n" + markdown(report))
+    print("\nWorker activity from debug buckets ending during each window")
+    for row in report["rows"]:
+        label = f"{row['state']} {row['client']} #{row['window']}"
+        if "workers" not in row:
+            print(f"{label}: no worker sample")
+            continue
+        print(f"{label}: {row['worker_interval_s']} s of counters")
+        for name, counts in sorted(row["workers"].items()):
+            print(f"  {name}: {counts['statements']} SQL, {counts['steps']} steps ({counts['found']} found work), "
+                  f"wakeups {counts['signal']} signal / {counts['due']} due / {counts['ceiling']} ceiling")
     for name, seconds in report.get("wake", {}).items():
         print(f"wake {name}: " + (f"{seconds} s from the listen to the first source request" if seconds is not None else f"no source request within {args.wake_limit} s"))
     if report.get("note"):
@@ -554,7 +600,7 @@ def run(args):
         report = {"mode": "run", "target_percent": args.target, "hardware": hardware(), "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                   "revision": subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True).stdout.strip(),
                   "settings": {"listens": args.listens, "tracks": args.tracks, "active_tracks": lasting, "window_s": args.seconds, "warmup_s": args.warmup,
-                               "settle_s": args.settle, "probe_interval_s": args.probe_interval}, "rows": [], "wake": {}}
+                               "settle_s": args.settle, "probe_interval_s": args.probe_interval, "log_level": "debug"}, "rows": [], "wake": {}}
         try:
             for fixture in fixtures:
                 fixture.start()
@@ -586,7 +632,7 @@ def run(args):
 
 def attach(args):
     origin, cookies = f"http://127.0.0.1:{args.port}", http.cookiejar.CookieJar()
-    target = Running(origin, args.port, args.profile or args.user, cookies)
+    target = Running(origin, args.port, args.profile or args.user, cookies, args.log)
     if not target.pid():
         sys.exit(f"idle_cpu: nothing listens on port {args.port}")
     report = {"mode": "attach", "target_percent": args.target, "hardware": hardware(), "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -644,6 +690,7 @@ def main():
     generated.add_argument("--tracks", type=int, default=400, help="distinct tracks in that history (default: 400)")
     running.add_argument("--port", type=int, required=True, help="loopback port of the running server")
     running.add_argument("--user", help="account to sign in with; the password comes from IDLE_CPU_PASSWORD or a prompt")
+    running.add_argument("--log", type=Path, help="read worker counters from this structured server log")
     running.add_argument("--profile", help="profile address to open (default: the account name)")
     args = parser.parse_args()
     if args.windows < 1 or args.seconds <= 0:

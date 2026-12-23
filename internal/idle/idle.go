@@ -4,6 +4,8 @@ package idle
 import (
 	"context"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/logger"
 )
 
 // Max caps every wait. It covers work this process cannot be told about, such as a write made by
@@ -22,6 +24,11 @@ func Until(next, now time.Time) time.Duration {
 // during the gap stays buffered in its channel, so it is served late but never lost: the gap keeps a
 // worker from spinning on the wakes its own writes raise. It reports false when ctx ends.
 func Wait(ctx context.Context, wake <-chan struct{}, gap, delay time.Duration) bool {
+	return WaitWithCeiling(ctx, wake, gap, delay, delay == Max)
+}
+
+// WaitWithCeiling retains the original ceiling when intervening signals shorten the delay.
+func WaitWithCeiling(ctx context.Context, wake <-chan struct{}, gap, delay time.Duration, ceiling bool) bool {
 	timer := time.NewTimer(gap)
 	defer timer.Stop()
 	select {
@@ -30,14 +37,24 @@ func Wait(ctx context.Context, wake <-chan struct{}, gap, delay time.Duration) b
 	case <-timer.C:
 	}
 	if delay <= gap {
-		return ctx.Err() == nil
+		if ctx.Err() != nil {
+			return false
+		}
+		logger.Wake(ctx, false, ceiling)
+		return true
 	}
 	timer.Reset(delay - gap)
+	signal := false
 	select {
 	case <-ctx.Done():
 		return false
 	case <-wake:
+		signal = true
 	case <-timer.C:
 	}
-	return ctx.Err() == nil
+	if ctx.Err() != nil {
+		return false
+	}
+	logger.Wake(ctx, signal, ceiling)
+	return true
 }

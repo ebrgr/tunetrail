@@ -63,11 +63,16 @@ func Logger(baseLogger *zerolog.Logger) func(next http.Handler) http.Handler {
 
 			// Inject logger into context
 			r = logger.Inject(r, &l)
+			ctx, trace := logger.WithRequestSQL(r.Context(), &l)
+			if trace != nil {
+				r = r.WithContext(ctx)
+			}
 
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			t1 := time.Now()
 			defer func() {
 				t2 := time.Now()
+				trace.Log(&l)
 				if rec := recover(); rec != nil {
 					// The common-fields hook derives type=error from the level.
 					l.Error().

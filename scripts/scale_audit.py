@@ -23,8 +23,8 @@ timing   A fresh process per identity. Each address is requested once (cold) and
          and signing in is the only form post.
 
 The run fails when a route is over the budget of its page type (BUDGETS), was not measured, is not
-covered, or when a page links to an address that answers an error. The server does not record
-which SQL statements a request ran, so the report cannot show them; see scripts/README.md.
+covered, or when a page links to an address that answers an error. Requests over budget are
+replayed with debug logging for statement timings and query plans.
 
 Usage: python3 scripts/scale_audit.py [--output report.json] [--markdown routes.md] [--keep DIR]
 Not part of `make check`: a run takes a few minutes and needs a quiet machine.
@@ -418,6 +418,10 @@ class Client:
 
     def get(self, url):
         """Request one address and read it whole: status, content type, body and seconds."""
+        return self.get_with_request_id(url)[:4]
+
+    def get_with_request_id(self, url):
+        """Read the full response and retain its server-generated request ID for diagnostics."""
         headers = {}
         if self.keys and url.startswith("/apis/"):
             slug = next((slug for slug in self.keys if slug in url), next(iter(self.keys)))
@@ -433,9 +437,9 @@ class Client:
                 response = error
             with response:
                 body = response.read()
-                return response.status, response.headers.get("Content-Type", ""), body, time.perf_counter() - began
+                return response.status, response.headers.get("Content-Type", ""), body, time.perf_counter() - began, response.headers.get("X-Request-ID")
         except OSError as error:
-            return "timeout" if "timed out" in str(error) else "failed", "", b"", time.perf_counter() - began
+            return "timeout" if "timed out" in str(error) else "failed", "", b"", time.perf_counter() - began, None
 
 
 def discover(client, seeds, limit):
@@ -560,6 +564,73 @@ def over_by_path(rows):
     return "\n".join(lines)
 
 
+def explain(conn, sql):
+    """Prepare a read-only query plan with neutral bindings; do not run the statement."""
+    explain_sql = "EXPLAIN QUERY PLAN " + sql
+    try:
+        try:
+            rows = conn.execute(explain_sql).fetchall()
+        except sqlite3.ProgrammingError as error:
+            parameters = re.search(r"statement uses (\d+)", str(error))
+            if not parameters:
+                raise
+            rows = conn.execute(explain_sql, (1,) * int(parameters[1])).fetchall()
+        return {"plan": [row[3] for row in rows]}
+    except sqlite3.Error as error:
+        return {"plan_error": str(error)}
+
+
+def diagnose(client, rows, database, log):
+    """Replay budget misses and join the debug event by response request ID."""
+    requests = {}
+    offset = log.stat().st_size
+    for row in rows:
+        status, _, _, _, request_id = client.get_with_request_id(row["url"])
+        diagnostic = row["sql_diagnostics"] = {"replay_status": status, "request_id": request_id}
+        if request_id:
+            requests[request_id] = diagnostic
+
+    with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as conn:
+        register_functions(conn)
+        # The planner needs function signatures, and EXPLAIN never evaluates their row results.
+        conn.create_function("tt_fold", 1, lambda value: value, deterministic=True)
+        conn.create_function("tt_relay_canonical", 1, lambda value: value, deterministic=True)
+        conn.create_function("instance_key", 1, lambda value: value, deterministic=True)
+        # A handler can flush the body before its deferred access and SQL logs are written.
+        deadline = time.monotonic() + 1
+        while requests:
+            for event in idle_cpu.structured_events(log, offset, "request_sql"):
+                diagnostic = requests.pop(event.get("request_id"), None)
+                if diagnostic is None:
+                    continue
+                diagnostic.update(statement_count=event["statement_count"], omitted=event["omitted"], statements=event["statements"])
+                for statement in diagnostic["statements"]:
+                    statement.update(explain(conn, statement["sql"]))
+            if not requests or time.monotonic() >= deadline:
+                break
+            time.sleep(.02)
+
+
+def sql_report(rows):
+    """Render the statements and plans from each over-budget request's debug replay."""
+    lines = ["### Slowest statements from debug replay"]
+    for row in rows:
+        diagnostic = row.get("sql_diagnostics", {})
+        lines += ["", f"**{row['identity']} {row['url']}**"]
+        if "statements" not in diagnostic:
+            lines.append("- No matching debug event was recorded.")
+            continue
+        lines.append(f"- Request ID `{diagnostic['request_id']}`, HTTP {diagnostic['replay_status']}, "
+                     f"{diagnostic['statement_count']} statements, {diagnostic['omitted']} omitted.")
+        for statement in diagnostic["statements"]:
+            lines.append(f"- {statement['total_ns'] / 1e6:.3f} ms total, {statement['count']} execution(s)")
+            lines.extend(["", "```sql", statement["sql"].strip(), "```"])
+            lines.extend(f"  - {detail}" for detail in statement.get("plan", []))
+            if "plan_error" in statement:
+                lines.append(f"  - Plan unavailable: {statement['plan_error']}")
+    return "\n".join(lines)
+
+
 def finish(report, args):
     """Print the report, store it and fail when something is over budget, unmeasured or not covered."""
     rows = slowest_first(report["rows"])
@@ -572,7 +643,7 @@ def finish(report, args):
     print(f"\n## Over budget: {len(over)} request(s) in {len({urllib.parse.urlsplit(row['route']).path for row in over})} path(s)\n")
     if over:
         print(over_by_path(rows))
-        print("\nSQL statements: not available. The server does not record the statements a request runs, so no query plan can be shown.")
+        print("\n" + sql_report(over))
     print(f"\n## Per page type\n\n{by_type(rows)}")
     print(f"\n## Slowest {min(args.top, len(rows))} of {len(rows)} requests\n\n{table(rows[:args.top])}")
     for title, items in (("Not measured (every request answered an error)", [f"`{route}`: {', '.join(statuses)}" for route, statuses in report["unmeasured"].items()]),
@@ -584,11 +655,12 @@ def finish(report, args):
         args.output.write_text(json.dumps(report, indent=2) + "\n")
         print(f"\nreport: {args.output}")
     if args.markdown:
-        args.markdown.write_text(f"# Scale audit {report['started']} ({report.get('version')}, {report['revision']})\n\n{by_type(rows)}\n\n{over_by_path(rows)}\n\n{table(rows)}\n")
+        args.markdown.write_text(f"# Scale audit {report['started']} ({report.get('version')}, {report['revision']})\n\n{by_type(rows)}\n\n{over_by_path(rows)}\n\n{sql_report(over) if over else ''}\n\n{table(rows)}\n")
         print(f"table: {args.markdown}")
     problems = [f"{len(found)} {what}" for found, what in ((over, "request(s) over budget"), (report["unmeasured"], "route(s) not measured"),
                                                            (report["broken"], "link(s) that answer an error"), (report["uncovered"], "route(s) not covered")) if found]
     if problems:
+        sys.stdout.flush()
         sys.exit("scale_audit: " + ", ".join(problems))
 
 
@@ -609,7 +681,7 @@ def run(args):
     sources = idle_cpu.Sources()
     settings = {"TUNETRAIL_DEFAULT_USERNAME": PROFILES[0], "TUNETRAIL_DISABLE_MUSICBRAINZ": "false", "TUNETRAIL_MUSICBRAINZ_URL": sources.url,
                 "TUNETRAIL_ENRICHMENT_ENABLED": "true", "TUNETRAIL_ENRICHMENT_HISTORY_ENABLED": "true", "TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP": "false",
-                "TUNETRAIL_SHOW_NEWS": "false", "TUNETRAIL_FORCE_TZ": "UTC"}
+                "TUNETRAIL_SHOW_NEWS": "false", "TUNETRAIL_FORCE_TZ": "UTC", "TUNETRAIL_LOG_LEVEL": "warn"}
     report = {"started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "hardware": idle_cpu.hardware(),
               "revision": subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True).stdout.strip(),
               "settings": {"listens": args.listens, "tracks": args.tracks, "repeat": args.repeat, "slow_s": args.slow}, "budgets": BUDGETS, "types": TYPES, "load": {}}
@@ -690,6 +762,15 @@ def run(args):
         for row in report["rows"]:
             row["over"] = judge(row)
         report["unmeasured"] = unmeasured(report["rows"])
+        over = [row for row in slowest_first(report["rows"]) if row["over"]]
+        if over:
+            server.stop()
+            server.extra_environment = {**settings, "TUNETRAIL_LOG_LEVEL": "debug", "TUNETRAIL_ENABLE_STRUCTURED_LOGGING": "true"}
+            server.start()
+            log = server.directory / "server.log"
+            for name in ("visitor", "administrator"):
+                client = Client(name, server.origin, timeout=args.timeout) if name == "visitor" else Client(name, server.origin, server.cookies, keys, args.timeout)
+                diagnose(client, [row for row in over if row["identity"] == name], database, log)
     finally:
         if server and server.process and server.process.poll() is None:
             server.stop()

@@ -10,6 +10,7 @@ import (
 
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/idle"
+	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/relay"
 )
 
@@ -48,6 +49,8 @@ func Run(ctx, claims context.Context, store Store) <-chan struct{} {
 			})
 		}
 		workers.Go(func() {
+			// Maintenance is independent of claims and keeps its own periodic counters.
+			claims := logger.WithWorker(claims, func(w *logger.Workers) *logger.Worker { return &w.OutboxMaintenance })
 			tick := time.NewTicker(time.Minute)
 			defer tick.Stop()
 			for {
@@ -57,16 +60,21 @@ func Run(ctx, claims context.Context, store Store) <-chan struct{} {
 				case <-ctx.Done():
 					return
 				case now := <-tick.C:
+					logger.Wake(claims, false, false)
 					profiles, err := store.RelayProfiles(claims)
+					found := false
 					if err != nil {
+						logger.Step(claims, false)
 						continue
 					}
 					for _, profile := range profiles {
 						if claims.Err() != nil {
 							return
 						}
-						_, _ = store.ExpireRelayWork(claims, profile, now) // Retry on the next maintenance tick.
+						expired, err := store.ExpireRelayWork(claims, profile, now) // Retry errors on the next maintenance tick.
+						found = found || err == nil && expired > 0
 					}
+					logger.Step(claims, found)
 				}
 			}
 		})
@@ -78,6 +86,10 @@ func Run(ctx, claims context.Context, store Store) <-chan struct{} {
 // work claims only when an item is due and otherwise sleeps until a wake or the next known due time
 // (ISSUE-400). It continues at once after progress and pauses after a failed or unproductive claim.
 func work(ctx, claims context.Context, store Store, now func() time.Time) {
+	// Count claims and delivery with the same counter, keeping their separate cancellation.
+	selectWorker := func(w *logger.Workers) *logger.Worker { return &w.Outbox }
+	ctx = logger.WithWorker(ctx, selectWorker)
+	claims = logger.WithWorker(claims, selectWorker)
 	// Either context ends the wait.
 	waiting, cancel := context.WithCancel(claims)
 	defer cancel()
@@ -85,16 +97,20 @@ func work(ctx, claims context.Context, store Store, now func() time.Time) {
 	for waiting.Err() == nil {
 		gap, delay := failurePause, failurePause
 		next, err := store.NextRelayWork(claims)
+		found := false
 		switch {
 		case err != nil: // The wake was already taken, so look again soon.
 		case next.IsZero() || next.After(now()):
 			gap, delay = probeGap, idle.Until(next, now())
 		default:
 			batch, err := store.ClaimRelayBatch(claims, now())
-			if err == nil && len(batch.Items) > 0 && process(ctx, store, batch, now) {
+			found = err == nil && len(batch.Items) > 0
+			if found && process(ctx, store, batch, now) {
+				logger.Step(claims, true)
 				continue
 			}
 		}
+		logger.Step(claims, found)
 		if !idle.Wait(waiting, store.RelayWake(), gap, delay) {
 			return
 		}

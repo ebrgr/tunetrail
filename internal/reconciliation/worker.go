@@ -209,12 +209,15 @@ func (m Manager) recoverWork(ctx context.Context) {
 // Run resumes confirmed local work on startup and joins the engine's shutdown lifecycle.
 func (m Manager) Run(ctx context.Context) <-chan struct{} {
 	done := make(chan struct{})
+	// Count one scan per iteration, including scans with no durable work markers.
+	ctx = logger.WithWorker(ctx, func(w *logger.Workers) *logger.Worker { return &w.Reconciliation })
 	go func() {
 		defer close(done)
 		m.recoverWork(ctx)
 		timer := time.NewTicker(time.Second)
 		defer timer.Stop()
 		for ctx.Err() == nil {
+			found := false
 			for _, p := range m.profiles() {
 				if ctx.Err() != nil {
 					return
@@ -222,14 +225,18 @@ func (m Manager) Run(ctx context.Context) <-chan struct{} {
 				if _, err := os.Lstat(filepath.Join(m.Root, "reconciliation", strconv.Itoa(int(p)), "work.json")); err != nil {
 					continue
 				}
-				if _, err := m.Advance(ctx, p); err != nil && ctx.Err() == nil {
+				active, err := m.Advance(ctx, p)
+				found = found || active
+				if err != nil && ctx.Err() == nil {
 					logger.FromContext(ctx).Warn().Msg("Reconciliation work remains durable and will be retried")
 				}
 			}
+			logger.Step(ctx, found)
 			select {
 			case <-ctx.Done():
 				return
 			case <-timer.C:
+				logger.Wake(ctx, false, false)
 			}
 		}
 	}()

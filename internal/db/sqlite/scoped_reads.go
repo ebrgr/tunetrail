@@ -9,31 +9,45 @@ import (
 	"github.com/ebrgr/tunetrail/internal/db"
 )
 
-// A statement-local CTE scopes every reference to listens, including nested
-// rankings and first-listen aggregates. main.listens is the physical table.
-// Internal catalog jobs have no profile scope; HTTP middleware always sets one
-// for public listening reads. Values here are typed integers, never URL strings.
-func scopedRead(ctx context.Context, query string) string {
-	id := db.ProfileID(ctx)
+// scopedRead gives the first anonymous parameter to the profile CTE. Scoped
+// statements use anonymous parameters for their own arguments, which follow it.
+func scopedRead(id int32, query string) string {
 	if id <= 0 {
 		return query
 	}
-	scope := fmt.Sprintf("listens AS (SELECT * FROM main.listens WHERE profile_id = %d)", id)
+	const scope = "listens AS (SELECT * FROM main.listens WHERE profile_id = ?)"
 	q := strings.TrimSpace(query)
-	upper := strings.ToUpper(q)
-	if strings.HasPrefix(upper, "WITH RECURSIVE ") {
-		return "WITH RECURSIVE " + scope + ", " + q[len("WITH RECURSIVE "):]
+	const recursive = "WITH RECURSIVE "
+	const with = "WITH "
+	if len(q) >= len(recursive) && strings.EqualFold(q[:len(recursive)], recursive) {
+		return recursive + scope + ", " + q[len(recursive):]
 	}
-	if strings.HasPrefix(upper, "WITH ") {
-		return "WITH " + scope + ", " + q[len("WITH "):]
+	if len(q) >= len(with) && strings.EqualFold(q[:len(with)], with) {
+		return with + scope + ", " + q[len(with):]
 	}
-	return "WITH " + scope + " " + q
+	return with + scope + " " + q
 }
+
+// queryContext binds the active profile before any arguments in the statement body.
 func (s *Sqlite) queryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return s.db.QueryContext(ctx, scopedRead(ctx, query), args...)
+	id := db.ProfileID(ctx)
+	if id > 0 {
+		var scoped [12]any
+		scoped[0] = id
+		args = append(scoped[:1], args...)
+	}
+	return s.db.QueryContext(ctx, scopedRead(id, query), args...)
 }
+
+// queryRowContext applies the same binding order for single-row reads.
 func (s *Sqlite) queryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
-	return s.db.QueryRowContext(ctx, scopedRead(ctx, query), args...)
+	id := db.ProfileID(ctx)
+	if id > 0 {
+		var scoped [12]any
+		scoped[0] = id
+		args = append(scoped[:1], args...)
+	}
+	return s.db.QueryRowContext(ctx, scopedRead(id, query), args...)
 }
 
 // requireRelated checks the occurrence actually heard by the profile.

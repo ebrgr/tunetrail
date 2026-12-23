@@ -33,9 +33,10 @@ func memoryDSN() string {
 }
 
 // openMemory opens an empty in-memory database limited to one connection, which keeps it alive.
+// Use the observed pool so tests exercise the production driver path.
 // Concurrent callers must hold memoryMu.
 func openMemory(dsn string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", dsn)
+	db, err := openObserved(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open: %w", err)
 	}

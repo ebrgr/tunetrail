@@ -114,7 +114,8 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 		go func() {
 			defer workers.Done()
 			// The historical pass keeps its pace of one step per pause while it has work.
-			runEnrichmentLoop(ctx, func(ctx context.Context) (bool, error) {
+			historyCtx := logger.WithWorker(ctx, func(w *logger.Workers) *logger.Worker { return &w.HistoricalEnrichment })
+			runEnrichmentLoop(historyCtx, func(ctx context.Context) (bool, error) {
 				return history.StepHistoricalEnrichment(ctx, registry)
 			}, "Historical enrichment could not be stored", enrichmentPause, resolver.EnrichmentWake(true), history.NextHistoricalEnrichmentWork, history.HistoricalEnrichmentChanged)
 		}()
@@ -122,7 +123,8 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 	go func() { workers.Wait(); close(done) }()
 	go func() {
 		defer workers.Done()
-		runEnrichmentLoop(ctx, func(ctx context.Context) (bool, error) {
+		liveCtx := logger.WithWorker(ctx, func(w *logger.Workers) *logger.Worker { return &w.LiveEnrichment })
+		runEnrichmentLoop(liveCtx, func(ctx context.Context) (bool, error) {
 			return resolver.ResolveNextEnrichmentChain(ctx, registry)
 		}, "Enrichment work could not be stored", 0, resolver.EnrichmentWake(false), resolver.NextEnrichmentWork, nil)
 	}()
@@ -137,6 +139,7 @@ func runEnrichmentLoop(ctx context.Context, step func(context.Context) (bool, er
 	for ctx.Err() == nil {
 		started := time.Now()
 		found, err := step(ctx)
+		logger.Step(ctx, found)
 		if err != nil && ctx.Err() == nil {
 			logger.FromContext(ctx).Warn().Msg(warning)
 		}
@@ -167,9 +170,11 @@ func runEnrichmentLoop(ctx context.Context, step func(context.Context) (bool, er
 // waitForHistory keeps the original deadline across live-only wakes. Only a successful
 // empty step can enter this wait. Progress, errors and restart always run another step.
 func waitForHistory(ctx context.Context, wake <-chan struct{}, delay time.Duration, changed func(context.Context) bool) bool {
+	// Classify the eventual timer by the original wait even after an irrelevant wake.
+	ceiling := delay == idle.Max
 	deadline := time.Now().Add(delay)
 	gap := enrichmentPause
-	for idle.Wait(ctx, wake, gap, delay) {
+	for idle.WaitWithCeiling(ctx, wake, gap, delay, ceiling) {
 		// A wake racing the timer can also invalidate the empty scan cursor.
 		if changed(ctx) || !time.Now().Before(deadline) {
 			return true

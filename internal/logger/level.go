@@ -20,6 +20,7 @@ var levels = struct {
 	until      time.Time
 	timer      *time.Timer
 	generation uint64
+	changed    chan struct{}
 }{base: zerolog.InfoLevel}
 
 // Level describes the configured level and a temporary override, if any.
@@ -48,9 +49,9 @@ func CurrentLevel() Level {
 // running override. actor names who asked, for the audit line.
 func StartTemporaryDebug(d time.Duration, actor string) {
 	levels.Lock()
-	resetLevelLocked()
+	clearOverrideLocked()
 	generation := levels.generation
-	zerolog.SetGlobalLevel(min(levels.base, zerolog.DebugLevel))
+	setLevelLocked(min(levels.base, zerolog.DebugLevel))
 	levels.until = time.Now().Add(d)
 	levels.timer = time.AfterFunc(d, func() { expireTemporaryLevel(generation) })
 	until := levels.until
@@ -83,13 +84,40 @@ func expireTemporaryLevel(generation uint64) {
 
 // resetLevelLocked drops the override; the caller holds the lock.
 func resetLevelLocked() {
+	clearOverrideLocked()
+	setLevelLocked(levels.base)
+}
+
+// clearOverrideLocked invalidates any expiry callback while holding levels' lock.
+func clearOverrideLocked() {
 	if levels.timer != nil {
 		levels.timer.Stop()
 		levels.timer = nil
 	}
 	levels.generation++
 	levels.until = time.Time{}
-	zerolog.SetGlobalLevel(levels.base)
+}
+
+// WatchLevel returns the current level and a channel closed on the next change.
+func WatchLevel() (zerolog.Level, <-chan struct{}) {
+	levels.Lock()
+	defer levels.Unlock()
+	if levels.changed == nil {
+		levels.changed = make(chan struct{})
+	}
+	return zerolog.GlobalLevel(), levels.changed
+}
+
+// setLevelLocked publishes an effective log level change while holding levels' lock.
+func setLevelLocked(level zerolog.Level) {
+	if zerolog.GlobalLevel() == level {
+		return
+	}
+	zerolog.SetGlobalLevel(level)
+	if levels.changed != nil {
+		close(levels.changed)
+		levels.changed = nil
+	}
 }
 
 // audit builds an audit line that no configured level can drop: it has no zerolog

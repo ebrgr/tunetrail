@@ -13,7 +13,6 @@ import (
 	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/google/uuid"
-	_ "modernc.org/sqlite"
 )
 
 const defaultItemsPerPage = 20
@@ -84,7 +83,7 @@ func newDatabase(allowCreate bool) (*Sqlite, error) {
 	}
 	dsn := sqliteURI(databasePath) + "?mode=rw&_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)&_pragma=synchronous(FULL)"
 	trackChanges(dsn)
-	db, err := sql.Open("sqlite", dsn)
+	db, err := openObserved(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.New: open: %w", err)
 	}

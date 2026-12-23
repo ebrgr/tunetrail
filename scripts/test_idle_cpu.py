@@ -1,4 +1,5 @@
 """Guard the arithmetic and the parsing of the idle CPU check without starting a TuneTrail server."""
+import json
 import tempfile
 import threading
 import time
@@ -80,6 +81,20 @@ class ParsingTests(unittest.TestCase):
                             + b"now INF > Received GET /default?period=all_time - Responded with 200\n")
             self.assertEqual(idle_cpu.log_counts(log, 0), {"probes_logged": 2, "warnings": 1})
             self.assertEqual(idle_cpu.log_counts(log, len(old)), {"probes_logged": 1, "warnings": 1})
+
+    def test_worker_counts_only_use_complete_debug_buckets_in_the_window(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "server.log"
+            one = {"steps": 2, "found": 1, "signal": 1, "due": 1, "ceiling": 1, "statements": 6}
+            event = {"message": "worker_activity", "interval_seconds": 60, "workers": {"outbox": one}}
+            bucket = json.dumps(event).encode() + b"\n"
+            unrelated = b'{"message":"request_sql"}\n'
+            log.write_bytes(bucket + unrelated + bucket * 3)
+            start, end = len(bucket), len(bucket) * 4 + len(unrelated) - 1
+            self.assertEqual(idle_cpu.worker_counts(log, start, end),
+                             {"worker_interval_s": 120, "workers": {"outbox": {key: 2 * value for key, value in one.items()}}})
+            self.assertEqual(idle_cpu.worker_counts(log, 0, len(bucket) - 1), {})
+            self.assertEqual(idle_cpu.worker_counts(log, start, 0), {})
 
 
 class FixtureTests(unittest.TestCase):
