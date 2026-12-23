@@ -950,6 +950,7 @@
   "admin.review.duplicates": "Duplicate listens in the same profile and second:",
   "admin.review.profiles_separate": ". Listens from different profiles stay separate.",
   "admin.review.alias_policy": "The destination retains its aliases, MusicBrainz ID and other metadata; aliases from the source are removed.",
+  "admin.review.artist_alias_policy": "The source artist's aliases are added as secondary aliases. The destination keeps its primary name, existing aliases and MusicBrainz ID.",
   "admin.review.artist_policy": "Source artist relations move to the destination; existing destination relations take precedence.",
   "admin.review.album_policy": "Tracks move to the destination and source album artists are added as secondary artists.",
   "admin.review.track_policy": "Source listens move to the destination track. Track artist relations, duration and aliases are not transferred; source artists may be associated with the destination album.",

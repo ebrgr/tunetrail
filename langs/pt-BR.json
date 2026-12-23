@@ -950,6 +950,7 @@
   "admin.review.duplicates": "Reproduções duplicadas no mesmo perfil e segundo:",
   "admin.review.profiles_separate": ". Reproduções de perfis diferentes permanecem separadas.",
   "admin.review.alias_policy": "O destino mantém seus aliases, ID do MusicBrainz e outros metadados; os aliases da origem são removidos.",
+  "admin.review.artist_alias_policy": "Os aliases do artista de origem são adicionados como secundários. O destino mantém seu nome principal, os aliases existentes e o ID do MusicBrainz.",
   "admin.review.artist_policy": "As relações do artista de origem passam para o destino; relações existentes no destino têm prioridade.",
   "admin.review.album_policy": "As faixas passam para o destino e os artistas do álbum de origem são adicionados como secundários.",
   "admin.review.track_policy": "As reproduções de origem passam para a faixa de destino. Relações de artistas, duração e aliases da faixa não são transferidos; artistas de origem podem ser associados ao álbum de destino.",

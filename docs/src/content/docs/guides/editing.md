@@ -80,7 +80,10 @@ preserve the undo window. Deleting an occurrence removes its entry from the undo
 history. Later track merge and undo operations prune expired entries. The legacy JSON merge and undo endpoints have been removed; use these administration tasks instead.
 
 Artist and album merges move catalog associations into the destination and cannot
-be undone.
+be undone. The destination artist keeps its primary name and adds the source
+artist's names as secondary aliases. TuneTrail can match new listens sent under
+the old name when it identifies a single artist. Aliases from a profile import
+keep their original scope.
 
 #### Recording ID of a track without an album
 
@@ -163,8 +166,10 @@ Deletion and merging require a separate global impact review and final POST.
 The review names the source, destination and surviving ID. The current item
 starts as the source; use Reverse direction to change that choice
 and always read the review.
-A changed catalog/history requires a fresh review. Artist and album merges keep
-the destination metadata and remove source aliases; they cannot be undone.
+A changed catalog/history requires a fresh review. Artist merges keep the
+destination's primary name and add the source aliases as secondary aliases.
+Album merges keep the destination metadata and remove the source aliases.
+Artist and album merges are permanent.
 Track merges preserve both occurrences, their metadata and every listen, apart
 from an explicitly reviewed recording ID cleanup. They can be undone for 30 days
 from the track's **Merge** task, as described above.

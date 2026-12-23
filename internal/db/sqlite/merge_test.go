@@ -2,11 +2,13 @@ package sqlite
 
 import (
 	"context"
-	"github.com/ebrgr/tunetrail/internal/db"
-	"github.com/ebrgr/tunetrail/internal/testfixtures"
-	"github.com/stretchr/testify/require"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
+	"github.com/stretchr/testify/require"
 )
 
 // mergeFixture gives both people the same two tracks at an identical timestamp.
@@ -74,9 +76,14 @@ func TestMergeIdentitiesAndRollback(t *testing.T) {
 				require.Equal(t, before, mergeSnapshot(t, s))
 			}
 			// Trigger failures occur after a preceding mutation and must roll everything back.
-			trigger := map[string]string{"artist": `CREATE TRIGGER fail_merge BEFORE UPDATE ON artist_releases BEGIN SELECT RAISE(ABORT,'injected'); END`, "album": `CREATE TRIGGER fail_merge BEFORE INSERT ON artist_releases BEGIN SELECT RAISE(ABORT,'injected'); END`, "track": `CREATE TRIGGER fail_merge BEFORE UPDATE OF recording_id ON occurrences BEGIN SELECT RAISE(ABORT,'injected'); END`}[kind]
+			trigger := map[string]string{
+				// Abort the source deletion after its aliases have been copied.
+				"artist": `CREATE TEMP TRIGGER fail_merge BEFORE DELETE ON artists BEGIN SELECT RAISE(ABORT,'injected'); END`,
+				"album":  `CREATE TRIGGER fail_merge BEFORE INSERT ON artist_releases BEGIN SELECT RAISE(ABORT,'injected'); END`,
+				"track":  `CREATE TRIGGER fail_merge BEFORE UPDATE OF recording_id ON occurrences BEGIN SELECT RAISE(ABORT,'injected'); END`,
+			}[kind]
 			require.NoError(t, s.Exec(trigger))
-			require.Error(t, merge(1, 2))
+			require.ErrorContains(t, merge(1, 2), "injected")
 			require.Equal(t, before, mergeSnapshot(t, s))
 			require.NoError(t, s.Exec(`DROP TRIGGER fail_merge`))
 			require.NoError(t, merge(1, 2))
@@ -88,6 +95,30 @@ func TestMergeIdentitiesAndRollback(t *testing.T) {
 			assertForeignKeys(t, s)
 		})
 	}
+}
+
+// TestArtistMergeAliases keeps destination entries and preserves imported provenance.
+func TestArtistMergeAliases(t *testing.T) {
+	s := mergeFixture(t)
+	ctx := t.Context()
+	importSource := db.ImportedAliasSource(db.WithImportedCatalog(ctx, 1), "User")
+	execSQL(t, s, `UPDATE artist_aliases SET source=? WHERE artist_id=1 AND alias='One';
+		INSERT INTO artist_aliases VALUES(1,'Two','Other source',0),(1,'Alternate One','User',0)`, importSource)
+	require.NoError(t, s.MergeArtists(ctx, 1, 2, false))
+
+	aliases, err := s.GetAllArtistAliases(ctx, 2)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []models.Alias{
+		{ID: 2, Alias: "Two", Source: "User", Primary: true},
+		{ID: 2, Alias: "One", Source: importSource},
+		{ID: 2, Alias: "Alternate One", Source: "User"},
+	}, aliases)
+	artist, err := s.GetArtist(db.WithProfile(ctx, 1), db.GetArtistOpts{Name: "One"})
+	require.NoError(t, err)
+	require.EqualValues(t, 2, artist.ID)
+	require.Equal(t, "Two", artist.Name)
+	_, err = s.GetArtist(db.WithProfile(ctx, 2), db.GetArtistOpts{Name: "One"})
+	require.ErrorIs(t, err, db.ErrNotFound)
 }
 
 func TestMergesPreserveUnrelatedAndUnplayedSurvivors(t *testing.T) {

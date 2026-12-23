@@ -51,6 +51,26 @@ func TestCatalogReviewSeparatesSummaryChangesAndConfirmation(t *testing.T) {
 	require.NotContains(t, frag.Body.String(), "<h1")
 }
 
+// TestCatalogReviewAliasPolicy checks the wording for each kind of merge in both languages.
+func TestCatalogReviewAliasPolicy(t *testing.T) {
+	a := taskApp139(t)
+	require.NoError(t, a.store.Exec(`INSERT INTO releases(id) VALUES(21);
+		INSERT INTO release_aliases VALUES(21,'Target Album','User',1)`))
+	for _, tc := range []struct {
+		path, en, ptBR string
+	}{
+		{"artist/10/review?action=merge&to=20", "are added as secondary aliases", "são adicionados como secundários"},
+		{"album/11/review?action=merge&to=21", "aliases from the source are removed", "os aliases da origem são removidos"},
+		{"track/12/review?action=merge&to=13", "This merges only the recording identity", "apenas a identidade da gravação"},
+	} {
+		for locale, want := range map[string]string{"en": tc.en, "pt-BR": tc.ptBR} {
+			page := taskRequest139(a, "GET", "/second/manage/"+tc.path, a.cookie, nil, map[string]string{"Accept-Language": locale})
+			require.Equal(t, 200, page.Code, tc.path)
+			require.Contains(t, page.Body.String(), want, "%s in %s", tc.path, locale)
+		}
+	}
+}
+
 // TestReviewDocumentsEnforceCatalogAccountAndListenScopes pins the boundary of the three review documents: the catalog and the account
 // deletion belong to root, the listens of one profile to its owner or root, and nobody else.
 func TestReviewDocumentsEnforceCatalogAccountAndListenScopes(t *testing.T) {

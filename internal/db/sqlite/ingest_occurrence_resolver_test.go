@@ -718,13 +718,15 @@ func TestOccurrenceStandaloneSameSecond(t *testing.T) {
 	}
 }
 
-// TestOccurrenceHomonymousArtistCredits preserves the name without choosing a homonym.
+// TestOccurrenceHomonymousArtistCredits preserves ambiguity when a merge transfers a shared name.
 func TestOccurrenceHomonymousArtistCredits(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	execSQL(t, s, `INSERT INTO artists(id,musicbrainz_id) VALUES
 		(20,'fa000000-0000-4000-8000-000000000020'),
-		(21,'fa000000-0000-4000-8000-000000000021');
-		INSERT INTO artist_aliases VALUES(20,'Homonym','Fixture',1),(21,'Homonym','Fixture',1)`)
+		(21,'fa000000-0000-4000-8000-000000000021'),
+		(22,'fa000000-0000-4000-8000-000000000022');
+		INSERT INTO artist_aliases VALUES(20,'Homonym','Fixture',1),(21,'Homonym','Fixture',1),(22,'Destination','Fixture',1)`)
+	require.NoError(t, s.MergeArtists(t.Context(), 20, 22, false))
 
 	item := ingest.Snapshot{Title: "Homonymous credit", Artist: "Homonym"}
 	id := admitOccurrenceFixture(t, s, item, 2200, "")

@@ -96,10 +96,13 @@
     {{template "admin/heading" (heading .Dialog 0 "review-changes-title" (tr "admin.review.changes" "What will change"))}}
     <ul class="review-list">
       {{- if and (eq .Plan.Action "merge") (ne .Kind "track")}}
-        <li>{{tr
+        <li>{{if eq .Kind "artist"}}{{tr
+          "admin.review.artist_alias_policy"
+          "The source artist's aliases are added as secondary aliases. The destination keeps its primary name, existing aliases and MusicBrainz ID."
+        }}{{else}}{{tr
           "admin.review.alias_policy"
           "The destination retains its aliases, MusicBrainz ID and other metadata; aliases from the source are removed."
-        }}</li>
+        }}{{end}}</li>
         <li>{{if eq .Kind "artist"}}{{tr
           "admin.review.artist_policy"
           "Source artist relations move to the destination; existing destination relations take precedence."

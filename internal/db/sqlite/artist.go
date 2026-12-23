@@ -729,6 +729,14 @@ func mergeArtistsIn(ctx context.Context, tx *sql.Tx, fromId, toId int32, replace
 	if err := relinkMergedStandaloneCredits(ctx, tx, fromId, toId); err != nil {
 		return fmt.Errorf("MergeArtists: link exact credits: %w", err)
 	}
+	// Copy aliases after relinking so the update matches the reviewed credit changes.
+	// Keep import provenance and let existing destination aliases take precedence.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO artist_aliases (artist_id, alias, source, is_primary)
+		SELECT ?, alias, source, 0 FROM artist_aliases WHERE artist_id = ?
+		ON CONFLICT (artist_id, alias) DO NOTHING`, toId, fromId); err != nil {
+		return fmt.Errorf("MergeArtists: preserve aliases: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM artists WHERE id = ?`, fromId); err != nil {
 		return fmt.Errorf("MergeArtists: delete from: %w", err)
 	}
