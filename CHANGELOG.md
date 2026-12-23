@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-23
+
 ### Added
 
 - New `trace` log level, below `debug`, that adds the timed SQL statements of each request. Debug logs now include minute-by-minute database and wakeup counts for background workers (#65).
