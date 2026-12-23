@@ -80,6 +80,8 @@ func copySettings(source map[string]string) map[string]string {
 func managedFromConfig(c *config) map[string]string {
 	level := "info"
 	switch c.logLevel {
+	case -1:
+		level = "trace"
 	case 0:
 		level = "debug"
 	case 2:

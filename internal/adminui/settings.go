@@ -228,8 +228,8 @@ func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin
 
 		}
 		if spec.Kind == "level" {
-			for _, level := range []string{"debug", "info", "warn", "error", "fatal"} {
-				field.Options = append(field.Options, settingOption{level, level, value == level})
+			for _, level := range []string{"trace", "debug", "info", "warn", "error", "fatal"} {
+				field.Options = append(field.Options, settingOption{level, logLevelLabel(level), value == level})
 			}
 		}
 		// Preserve unexpected submitted select values instead of silently selecting the first option.

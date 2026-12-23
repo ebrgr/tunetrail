@@ -140,9 +140,9 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix='tunetrail-log-redaction-') as temp:
         root = Path(temp)
-        # One structured server drives the request journeys.
+        # One structured server drives the request journeys, at trace so the logged SQL is checked too (#65).
         server = Server(binary, root / 'server', environment={
-            'TUNETRAIL_LOG_LEVEL': 'debug', 'TUNETRAIL_ENABLE_STRUCTURED_LOGGING': 'true'})
+            'TUNETRAIL_LOG_LEVEL': 'trace', 'TUNETRAIL_ENABLE_STRUCTURED_LOGGING': 'true'})
         server.start()
         try:
             server.login()
@@ -177,6 +177,8 @@ def main():
         check_secrets(text, {'admin password': PASSWORD, 'API key': key,
                              'relay token': RELAY_TOKEN, 'Authorization header': 'Token ' + key},
                       failures, label)
+        if not any(line.get('message') == 'request_sql' and line.get('level') == 'trace' for _, line in parsed):
+            failures.append('request server: no request_sql line at trace')
         if relay_line is None:
             failures.append('request server: the failing relay never logged a line')
         else:

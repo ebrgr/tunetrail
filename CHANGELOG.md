@@ -4,7 +4,7 @@
 
 ### Added
 
-- Debug logs now show timed SQL statements per request and minute-by-minute database and wakeup counts for background workers (#65).
+- New `trace` log level, below `debug`, that adds the timed SQL statements of each request. Debug logs now include minute-by-minute database and wakeup counts for background workers (#65).
 
 ## [0.1.16] - 2026-12-23
 

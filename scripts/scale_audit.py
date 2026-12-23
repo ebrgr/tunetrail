@@ -24,7 +24,7 @@ timing   A fresh process per identity. Each address is requested once (cold) and
 
 The run fails when a route is over the budget of its page type (BUDGETS), was not measured, is not
 covered, or when a page links to an address that answers an error. Requests over budget are
-replayed with debug logging for statement timings and query plans.
+replayed with trace logging for statement timings and query plans.
 
 Usage: python3 scripts/scale_audit.py [--output report.json] [--markdown routes.md] [--keep DIR]
 Not part of `make check`: a run takes a few minutes and needs a quiet machine.
@@ -581,7 +581,7 @@ def explain(conn, sql):
 
 
 def diagnose(client, rows, database, log):
-    """Replay budget misses and join the debug event by response request ID."""
+    """Replay budget misses and join the trace event by response request ID."""
     requests = {}
     offset = log.stat().st_size
     for row in rows:
@@ -612,13 +612,13 @@ def diagnose(client, rows, database, log):
 
 
 def sql_report(rows):
-    """Render the statements and plans from each over-budget request's debug replay."""
-    lines = ["### Slowest statements from debug replay"]
+    """Render the statements and plans from each over-budget request's trace replay."""
+    lines = ["### Slowest statements from trace replay"]
     for row in rows:
         diagnostic = row.get("sql_diagnostics", {})
         lines += ["", f"**{row['identity']} {row['url']}**"]
         if "statements" not in diagnostic:
-            lines.append("- No matching debug event was recorded.")
+            lines.append("- No matching trace event was recorded.")
             continue
         lines.append(f"- Request ID `{diagnostic['request_id']}`, HTTP {diagnostic['replay_status']}, "
                      f"{diagnostic['statement_count']} statements, {diagnostic['omitted']} omitted.")
@@ -765,7 +765,7 @@ def run(args):
         over = [row for row in slowest_first(report["rows"]) if row["over"]]
         if over:
             server.stop()
-            server.extra_environment = {**settings, "TUNETRAIL_LOG_LEVEL": "debug", "TUNETRAIL_ENABLE_STRUCTURED_LOGGING": "true"}
+            server.extra_environment = {**settings, "TUNETRAIL_LOG_LEVEL": "trace", "TUNETRAIL_ENABLE_STRUCTURED_LOGGING": "true"}
             server.start()
             log = server.directory / "server.log"
             for name in ("visitor", "administrator"):

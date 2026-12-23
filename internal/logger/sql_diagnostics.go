@@ -12,7 +12,7 @@ import (
 type requestKey struct{}
 type workerKey struct{}
 
-// SQLDebugEnabled reports whether a debug event can pass the global log level.
+// SQLDebugEnabled reports whether worker counters, published at debug, need SQL to be observed.
 func SQLDebugEnabled() bool { return zerolog.GlobalLevel() <= zerolog.DebugLevel }
 
 const (
@@ -35,9 +35,12 @@ type RequestSQL struct {
 	bySQL  map[string]statement
 }
 
+// requestSQLEnabled keeps statement text and timing out of debug: they need the trace level (#65).
+func requestSQLEnabled() bool { return zerolog.GlobalLevel() <= zerolog.TraceLevel }
+
 // WithRequestSQL allocates a collector only when the request logger can emit it.
 func WithRequestSQL(ctx context.Context, log *zerolog.Logger) (context.Context, *RequestSQL) {
-	if !SQLDebugEnabled() || log.GetLevel() > zerolog.DebugLevel {
+	if !requestSQLEnabled() || log.GetLevel() > zerolog.TraceLevel {
 		return ctx, nil
 	}
 	request := &RequestSQL{}
@@ -101,7 +104,7 @@ func (r *RequestSQL) Log(log *zerolog.Logger) {
 		return
 	}
 
-	event := log.Debug()
+	event := log.Trace()
 	if !event.Enabled() {
 		return
 	}

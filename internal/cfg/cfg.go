@@ -320,6 +320,9 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	}
 
 	switch strings.ToLower(getenv(LOG_LEVEL_ENV)) {
+	case "trace":
+		// The level below debug adds the SQL of each request (#65).
+		cfg.logLevel = -1
 	case "debug":
 		cfg.logLevel = 0
 	case "warn":

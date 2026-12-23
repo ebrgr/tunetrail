@@ -21,10 +21,10 @@ import (
 // TestBoundedRequestSQL checks sorting by total time and omissions for a busy request.
 func TestBoundedRequestSQL(t *testing.T) {
 	old := zerolog.GlobalLevel()
-	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	zerolog.SetGlobalLevel(zerolog.TraceLevel)
 	t.Cleanup(func() { zerolog.SetGlobalLevel(old) })
 	var out bytes.Buffer
-	log := logger.New(&out, zerolog.DebugLevel)
+	log := logger.New(&out, zerolog.TraceLevel)
 	ctx, request := logger.WithRequestSQL(t.Context(), log)
 	for i := range 250 {
 		r, w := logger.SQLScope(ctx)

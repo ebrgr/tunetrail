@@ -28,10 +28,18 @@ const (
 )
 
 var (
-	logLevelOptions = []string{"debug", "info", "warn", "error"}
+	logLevelOptions = []string{"trace", "debug", "info", "warn", "error"}
 	logTypeOptions  = []string{"access", "app", "error", "audit"}
 	logRequestID    = regexp.MustCompile(`^[0-9A-Za-z]{1,64}$`)
 )
+
+// logLevelLabel names a level in the controls and says what trace adds over debug (#65).
+func logLevelLabel(level string) string {
+	if level == "trace" {
+		return "trace (SQL)"
+	}
+	return level
+}
 
 // logFilter is the validated query of the logs document.
 type logFilter struct {
@@ -47,8 +55,8 @@ type logRow struct {
 
 // logLevelLink is one choice of the minimum level, keeping the other filters.
 type logLevelLink struct {
-	Level, URL string // an empty level means every line
-	Current    bool
+	Level, Label, URL string // an empty level means every line
+	Current           bool
 }
 
 // levelLinks builds the one-click minimum level choices.
@@ -61,7 +69,7 @@ func (f logFilter) levelLinks() []logLevelLink {
 		if query := choice.values().Encode(); query != "" {
 			target += "?" + query
 		}
-		links = append(links, logLevelLink{Level: level, URL: target, Current: level == f.Level})
+		links = append(links, logLevelLink{Level: level, Label: logLevelLabel(level), URL: target, Current: level == f.Level})
 	}
 	return links
 }

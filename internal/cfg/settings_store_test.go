@@ -607,3 +607,19 @@ func TestRelaySettingsSave(t *testing.T) {
 		t.Fatalf("relay policy was not persisted: %v", err)
 	}
 }
+
+// TestTraceLogLevel checks that the level below debug survives the environment, the file and the settings page (#65).
+func TestTraceLogLevel(t *testing.T) {
+	values := copySettings(managedDefaults)
+	values[LOG_LEVEL_ENV] = "trace"
+	if err := validateManaged(values); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadConfig(func(key string) string { return values[key] }, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.logLevel != -1 || managedFromConfig(c)[LOG_LEVEL_ENV] != "trace" {
+		t.Fatalf("level %d, managed %q", c.logLevel, managedFromConfig(c)[LOG_LEVEL_ENV])
+	}
+}

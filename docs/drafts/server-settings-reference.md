@@ -278,9 +278,9 @@ One-line explanation: basic server behavior: log verbosity and automatic release
 ### `logging.level` — Log level
 
 - **Environment variable:** `TUNETRAIL_LOG_LEVEL` (deprecated alias `KOITO_LOG_LEVEL`; plus `_FILE` forms) (`internal/cfg/cfg.go:26`, `internal/cfg/env_alias.go:33`).
-- **Type and accepted values:** string, one of `debug`, `info`, `warn`, `error`, `fatal`; the page offers them in a select (`internal/cfg/toml.go:321-325`, `internal/adminui/settings.go:218-221`).
+- **Type and accepted values:** string, one of `trace`, `debug`, `info`, `warn`, `error`, `fatal`; the page offers them in a select (`internal/cfg/toml.go:321-325`, `internal/adminui/settings.go:218-221`).
 - **Default:** `info` (`internal/cfg/toml.go:98`).
-- **Validation:** must be one of the five levels (`internal/cfg/toml.go:321-325`).
+- **Validation:** must be one of the six levels (`internal/cfg/toml.go:321-325`).
 - **Restart needed:** yes (`internal/cfg/settings_store.go:184`).
 - **Precedence:** environment > `_FILE` > TOML > default (`internal/cfg/env_alias.go:8-15`).
 - **Secret:** no.

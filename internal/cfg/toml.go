@@ -335,7 +335,7 @@ func validateManaged(v map[string]string) error {
 		return err
 	}
 	switch v[LOG_LEVEL_ENV] {
-	case "debug", "info", "warn", "error", "fatal":
+	case "trace", "debug", "info", "warn", "error", "fatal":
 	default:
 		return fmt.Errorf("invalid logging.level")
 	}

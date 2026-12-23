@@ -21,14 +21,14 @@ import (
 // TestDiagnosticDriver observes database errors without values or driver error messages.
 func TestDiagnosticDriver(t *testing.T) {
 	old := zerolog.GlobalLevel()
-	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	zerolog.SetGlobalLevel(zerolog.TraceLevel)
 	t.Cleanup(func() { zerolog.SetGlobalLevel(old) })
 
 	store, err := NewInMemory()
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close(t.Context()) })
 	var out bytes.Buffer
-	log := logger.New(&out, zerolog.DebugLevel)
+	log := logger.New(&out, zerolog.TraceLevel)
 	ctx, trace := logger.WithRequestSQL(t.Context(), log)
 	tx, err := store.db.BeginTx(ctx, nil)
 	require.NoError(t, err)
@@ -72,13 +72,13 @@ func TestDiagnosticDriver(t *testing.T) {
 // TestCancelledRequestSQLDriver keeps the ID and executed SQL when SQLite is interrupted.
 func TestCancelledRequestSQLDriver(t *testing.T) {
 	old := zerolog.GlobalLevel()
-	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	zerolog.SetGlobalLevel(zerolog.TraceLevel)
 	t.Cleanup(func() { zerolog.SetGlobalLevel(old) })
 	store, err := NewInMemory()
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close(t.Context()) })
 	var out bytes.Buffer
-	log := logger.New(&out, zerolog.DebugLevel)
+	log := logger.New(&out, zerolog.TraceLevel)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	const slow = "WITH RECURSIVE count65(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM count65 WHERE n<100000000) SELECT sum(n) FROM count65"
@@ -118,7 +118,7 @@ func TestCancelledRequestSQLDriver(t *testing.T) {
 // TestConcurrentDiagnosticSQL keeps statements tied to the context, even on a shared pool.
 func TestConcurrentDiagnosticSQL(t *testing.T) {
 	old := zerolog.GlobalLevel()
-	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	zerolog.SetGlobalLevel(zerolog.TraceLevel)
 	t.Cleanup(func() { zerolog.SetGlobalLevel(old) })
 	store, err := NewInMemory()
 	require.NoError(t, err)
@@ -129,7 +129,7 @@ func TestConcurrentDiagnosticSQL(t *testing.T) {
 	for i, query := range queries {
 		second.Go(func() {
 			var out bytes.Buffer
-			log := logger.New(&out, zerolog.DebugLevel)
+			log := logger.New(&out, zerolog.TraceLevel)
 			ctx, trace := logger.WithRequestSQL(t.Context(), log)
 			// Keep both request contexts active while the same pool executes their SQL.
 			first.Done()

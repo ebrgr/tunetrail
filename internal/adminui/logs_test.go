@@ -113,6 +113,7 @@ func TestServerLogs294(t *testing.T) {
 	for query, want := range map[string][]string{
 		"level=warn":                           {"broken", "alert(1)"},
 		"level=error":                          {"broken"},
+		"level=trace":                          {"first line", "broken", "alert(1)"},
 		"type=access":                          {"first line"},
 		"profile=maria":                        {"first line"},
 		"q=disk+full":                          {"alert(1)"},
@@ -136,6 +137,7 @@ func TestServerLogs294(t *testing.T) {
 	require.Contains(t, chosen, `<input type="hidden" name="level" value="warn">`)
 	require.NotContains(t, chosen, `<select name="level"`)
 	require.Contains(t, body, `href="/admin/logs" aria-current="true">All</a>`)
+	require.Contains(t, body, `href="/admin/logs?level=trace">trace (SQL)</a>`)
 	require.NotContains(t, body, `name="level" value=`)
 	require.Regexp(t, `<time datetime="\d{4}-\d\d-\d\dT[^"]+" title="\d{4}-\d\d-\d\d `, body)
 

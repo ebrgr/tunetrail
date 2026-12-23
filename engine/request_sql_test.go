@@ -24,9 +24,9 @@ func TestRequestSQL(t *testing.T) {
 
 	old := zerolog.GlobalLevel()
 	t.Cleanup(func() { zerolog.SetGlobalLevel(old) })
-	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	zerolog.SetGlobalLevel(zerolog.TraceLevel)
 	var out bytes.Buffer
-	log := logger.New(zerolog.SyncWriter(&out), zerolog.DebugLevel)
+	log := logger.New(zerolog.SyncWriter(&out), zerolog.TraceLevel)
 	app.router = middleware.WithRequestID(middleware.Logger(log)(app.router))
 
 	paths := []string{"/default?period=all_time", "/apis/tunetrail/v1/listens?period=all_time"}
@@ -85,9 +85,12 @@ func TestRequestSQL(t *testing.T) {
 	require.NotContains(t, out.String(), app.cookie)
 	require.NotContains(t, out.String(), "test-password")
 
-	// The same handler keeps serving at info without an SQL event.
-	out.Reset()
-	zerolog.SetGlobalLevel(zerolog.InfoLevel)
-	require.Equal(t, http.StatusOK, app.request("GET", paths[1], "", "first-key", true).Code)
-	require.NotContains(t, out.String(), "request_sql")
+	// The same handler keeps serving at debug and info without an SQL event.
+	for _, level := range []zerolog.Level{zerolog.DebugLevel, zerolog.InfoLevel} {
+		out.Reset()
+		zerolog.SetGlobalLevel(level)
+		require.Equal(t, http.StatusOK, app.request("GET", paths[1], "", "first-key", true).Code)
+		require.NotEmpty(t, out.String())
+		require.NotContains(t, out.String(), "request_sql")
+	}
 }

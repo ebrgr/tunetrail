@@ -267,7 +267,7 @@ at startup and changes nothing. Remove the variable and use the profile's
 ##### TUNETRAIL_LOG_LEVEL
 
 - Default: `info`
-- Description: One of `debug | info | warn | error | fatal`
+- Description: One of `trace | debug | info | warn | error | fatal`. `trace` adds the SQL statements of each request, with their timings and without their values, to everything `debug` writes. It is very verbose: use it only while investigating a slow page.
 
 Administrators can read recent log lines at **Administration → Logs** (`/admin/logs`), without access to the host:
 

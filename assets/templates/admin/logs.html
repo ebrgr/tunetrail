@@ -32,7 +32,7 @@
       <span id="logs-min-level">{{tr "admin.logs.min_level" "Minimum level"}}</span>
       {{range $page.Levels}}
         <a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>
-          {{- if .Level}}{{.Level}}{{else}}{{tr "admin.logs.all" "All"}}{{end -}}
+          {{- if .Level}}{{.Label}}{{else}}{{tr "admin.logs.all" "All"}}{{end -}}
         </a>
       {{end}}
     </nav>

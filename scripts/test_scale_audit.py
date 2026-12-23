@@ -271,7 +271,7 @@ class RequestTests(unittest.TestCase):
         self.assertIsNone(scale_audit.judge({**row, "status": 500, "cold_ms": 9000.0}))
         self.assertIsNone(scale_audit.judge({**row, "status": "timeout", "cold_ms": 120000.0}))
 
-    def test_debug_replay_matches_request_id_and_explains_only_budget_misses(self):
+    def test_trace_replay_matches_request_id_and_explains_only_budget_misses(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "db.sqlite"
             with closing(sqlite3.connect(database)) as conn, closing(seeded()) as fixture:
