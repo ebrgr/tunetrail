@@ -9,14 +9,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestArtistMergeListenBrainzIngestion checks that a replay of an imported primary name uses the surviving artist.
+// TestArtistMergeListenBrainzIngestion checks that replaying an imported or ordinary primary name uses the surviving artist.
 func TestArtistMergeListenBrainzIngestion(t *testing.T) {
 	const sourceMBID = "11111111-2222-4333-8444-555555555555"
 	for _, tc := range []struct {
-		name, album, submittedMBID, destinationMBID string
+		name, album, submittedMBID, destinationMBID, aliasSource string
 	}{
 		{name: "album track", album: "Fixture Album"},
 		{name: "standalone track"},
+		{name: "ordinary name on an album track", album: "Fixture Album", aliasSource: "Canonical"},
+		{name: "ordinary name on a standalone track", aliasSource: "Canonical"},
 		{name: "old MBID with empty destination MBID", album: "Fixture Album", submittedMBID: sourceMBID},
 		{name: "old MBID with different destination MBID", album: "Fixture Album", submittedMBID: sourceMBID,
 			destinationMBID: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"},
@@ -25,9 +27,13 @@ func TestArtistMergeListenBrainzIngestion(t *testing.T) {
 			app := newProfileTestApp(t)
 			ctx := t.Context()
 			require.NoError(t, app.store.SetIngestReview(ctx, 1, false))
+			aliasSource := tc.aliasSource
+			if aliasSource == "" {
+				aliasSource = "ProfileImport:1"
+			}
 			require.NoError(t, app.store.Exec(`INSERT INTO artists(id,musicbrainz_id) VALUES(10,?),(11,nullif(?,''));
-				INSERT INTO artist_aliases VALUES(10,'Old Spelling','ProfileImport:1',1),(11,'Preferred Spelling','User',1)`,
-				sourceMBID, tc.destinationMBID))
+				INSERT INTO artist_aliases VALUES(10,'Old Spelling',?,1),(11,'Preferred Spelling','User',1)`,
+				sourceMBID, tc.destinationMBID, aliasSource))
 			submit := func(stamp int) {
 				t.Helper()
 				artistMBIDs := "[]"
