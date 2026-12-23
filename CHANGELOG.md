@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-22
+
 ### Changed
 
 - Reopening the Rewind share page is faster (#61).
