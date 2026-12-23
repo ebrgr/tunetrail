@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.16] - 2026-12-23
+
 ### Changed
 
 - The top recordings, top releases and genre activity that ListenBrainz-compatible apps request answer two to four times faster on large listening histories (#63).
