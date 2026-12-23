@@ -152,9 +152,5 @@ footer a:hover { text-decoration: underline; }
 }
 }
 
-/* ISSUE-075: native full-document navigation keeps history and cache ownership in the browser. */
-@view-transition { navigation: auto; }
-@media (prefers-reduced-motion: reduce) {
-  @view-transition { navigation: none; }
-  ::view-transition-old(root), ::view-transition-new(root) { animation:none; }
-}
+/* ISSUE-075: native full-document navigation keeps history and cache ownership in the browser.
+   #81: no cross-document view transition; its 250 ms cross-fade delayed every page change. */

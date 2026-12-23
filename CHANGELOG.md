@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Moving between pages feels immediate: the new page appears at once instead of fading in over a quarter of a second (#81).
+
 ## [0.1.17] - 2026-12-23
 
 ### Added
