@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-23
+
 ### Fixed
 
 - Artist merges preserve old names as aliases so new listens can still match the surviving artist (#72).

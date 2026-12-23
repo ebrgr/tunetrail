@@ -80,7 +80,7 @@ Next:
 
 ## Installation
 
-The image is `ghcr.io/ebrgr/tunetrail`, for Linux amd64 and arm64. Use the `latest` tag to follow each release. It is the simplest way to stay up to date: pull the image and recreate the container when you want to upgrade. Use a version tag such as `0.1.18` instead when you want a fixed release, or a way back after an upgrade.
+The image is `ghcr.io/ebrgr/tunetrail`, for Linux amd64 and arm64. Use the `latest` tag to follow each release. It is the simplest way to stay up to date: pull the image and recreate the container when you want to upgrade. Use a version tag such as `0.1.19` instead when you want a fixed release, or a way back after an upgrade.
 
 A minimal `compose.yaml`:
 
@@ -118,7 +118,7 @@ Bug reports and feature ideas are welcome as [GitHub issues](https://github.com/
 
 ## Development
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) and the [development roadmap](<backlog/docs/roadmaps/doc-001 - ROADMAP.md>). The current source version is **TuneTrail 0.1.18**; the patch number advances once per accepted task, when `make issue.publish` publishes it (for example, 0.1.0 to 0.1.1), and `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
+See [DEVELOPMENT.md](DEVELOPMENT.md) and the [development roadmap](<backlog/docs/roadmaps/doc-001 - ROADMAP.md>). The current source version is **TuneTrail 0.1.19**; the patch number advances once per accepted task, when `make issue.publish` publishes it (for example, 0.1.0 to 0.1.1), and `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
 
 ## Origin
 
