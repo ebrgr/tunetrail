@@ -2,7 +2,7 @@ name: tunetrail
 
 services:
   tunetrail:
-    image: ghcr.io/ebrgr/tunetrail:${TUNETRAIL_IMAGE_TAG:-0.1.13}
+    image: ghcr.io/ebrgr/tunetrail:${TUNETRAIL_IMAGE_TAG:-0.1.14}
     restart: unless-stopped
     ports:
       - "${TUNETRAIL_HOST_BIND:-127.0.0.1}:${TUNETRAIL_HOST_PORT:-4110}:4110"
