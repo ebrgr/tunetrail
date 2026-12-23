@@ -45,14 +45,14 @@ JOURNEYS = [
     ("vscode", "test_vscode_launch.py", False, [],
      "VS Code launch configuration starts the Go server"),
     ("tools", None, False, [],
-     "unit tests of the version, issue workflow, fixture and idle CPU measurement scripts"),
+     "unit tests of the version, issue workflow, fixture, idle CPU measurement and scale audit scripts"),
 ]
 
 
 def run(name, script, needs_binary, extra, binary, root, timeout):
     # Each process uses disposable fixtures and ephemeral ports, independently of other journeys.
     if script is None:
-        cmd = [sys.executable, "-m", "unittest", "-q", "test_e2e", "test_version", "test_issue", "test_issue_github", "test_roadmap06_fixture", "test_demo", "test_idle_cpu"]
+        cmd = [sys.executable, "-m", "unittest", "-q", "test_e2e", "test_version", "test_issue", "test_issue_github", "test_roadmap06_fixture", "test_demo", "test_idle_cpu", "test_scale_audit"]
     else:
         cmd = [sys.executable, str(SCRIPTS / script)]
         if needs_binary:

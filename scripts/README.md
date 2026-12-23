@@ -24,7 +24,7 @@ python3 scripts/e2e.py --binary ./tunetrail --only admin public
 | legacy-env | `validate_standalone.py --legacy-env` (nomes `KOITO_*` descontinuados ainda iniciam, com aviso) |
 | shutdown | `validate_shutdown.py` |
 | vscode | `test_vscode_launch.py` |
-| tools | `test_e2e.py`, `test_version.py`, `test_issue.py`, `test_issue_github.py`, `test_roadmap06_fixture.py`, `test_demo.py`, `test_idle_cpu.py` |
+| tools | `test_e2e.py`, `test_version.py`, `test_issue.py`, `test_issue_github.py`, `test_roadmap06_fixture.py`, `test_demo.py`, `test_idle_cpu.py`, `test_scale_audit.py` |
 
 O limite de concorrência também pode ser ajustado com `--jobs N` no script. Cada jornada deve usar diretórios descartáveis e portas efêmeras. O `make check` executa a suíte Go completa uma vez e mantém os testes sensíveis a assets sem cache. O `make ui.check` continua incluindo os testes Go específicos da interface.
 
@@ -63,6 +63,26 @@ IDLE_CPU_PASSWORD=... python3 scripts/idle_cpu.py attach --port 4110 --user NOME
 - O servidor não tem contador de despertares de workers nem de consultas ao banco. O relatório traz o que o sistema operacional conta para o processo (despertares, chamadas de sistema, trocas de contexto) e o que dá para ver de fora (consultas à fonte, linhas da fila, sondas de saúde no log de acesso, escrita no banco).
 - Alvo: 1% de um núcleo nos estados ociosos (`--target`), julgado pela mediana das janelas; o `active` serve de contraste e não é julgado. O script sai com erro se um estado ocioso ficar acima do alvo, se uma janela sair do estado (fila que voltou a andar, nova tentativa vencida, servidor reiniciado) ou se o despertar passar de `--wake-limit`.
 - Testes: `test_idle_cpu.py` (parte da jornada `tools`).
+
+## Auditoria de escala (`scale_audit.py`)
+
+`scale_audit.py` cronometra todas as páginas e leituras JSON do servidor sobre um histórico grande gerado (#30) e aponta as que passam do orçamento. Não faz parte do `make check`: leva alguns minutos e precisa da máquina quieta (não rode builds nem testes durante a medição; a carga média fica registrada no relatório).
+
+```
+python3 scripts/scale_audit.py                                    # constrói, gera o histórico, descobre as rotas e mede
+python3 scripts/scale_audit.py --output relatorio.json --markdown rotas.md
+python3 scripts/scale_audit.py --keep /tmp/auditoria              # guarda o banco descartável para inspecionar depois
+python3 scripts/scale_audit.py --only '/ana/artist' --listens 5000 --tracks 1500   # ensaio rápido; não confere a cobertura
+```
+
+- **Histórico.** O servidor cria o banco com as próprias migrações e admite seis escutas pela API ListenBrainz. Depois é parado e o script copia as linhas que ele gravou, com outros nomes e horários, direto nesse banco: por padrão 45.000 escutas em dois perfis (`ana`, 30 mil enviadas uma a uma ao longo de seis anos; `bruno`, 15 mil importadas no último mês), 12.000 faixas, todas ouvidas, e uma tarefa de enriquecimento pendente por escuta. Pela API seriam cerca de 23 minutos (32 escutas por segundo). A geração confere que as linhas geradas deixam vazias as mesmas colunas das linhas gravadas pelo servidor e que nenhuma referência ficou quebrada. Os dados são fictícios e a semente é fixa; as datas são relativas a hoje.
+- **Servidor.** Porta livre em loopback, pasta de dados descartável, e a única fonte ligada é o MusicBrainz, apontado para um substituto dentro do script (a fila de enriquecimento só existe com uma fonte configurada; o substituto responde "nada encontrado", então a fila anda no ritmo padrão durante a medição). Nada sai da máquina e nem `.env` nem `.local/tunetrail` são lidos.
+- **Rotas.** As leituras JSON saem dos registros de `engine/routes.go`. Os documentos ficam atrás de um curinga, então são achados seguindo os links das páginas como administrador, a partir das palavras de rota das listas de páginas (`webui.IsPage`, `httpx.IsAdminPage` e as funções que elas usam). Endereços que só mudam a linha escolhida (ids, página, datas) contam como um só; os períodos curtos são pedidos uma vez por página e todas as visões são pedidas sobre o histórico inteiro. Toda palavra de rota e todo registro tem de terminar pedido ou excluído com motivo (`EXCLUDED`, `NOT_PAGES`); se não, a execução falha, e assim uma rota nova não é pulada em silêncio. O que não tem link (busca, fragmentos) está em `SEARCHES`, `FRAGMENTS` e `QUERIES`.
+- **Medição.** Um processo novo por identidade. Cada endereço é pedido uma vez (frio) e depois `--repeat` vezes (padrão 3) com os outros endereços no meio; o valor repetido é a mediana. O visitante pede tudo; o administrador pede o que foi recusado ao visitante, as leituras JSON com a chave de API e um endereço de cada outra página. Só são enviados `GET`, e o login é o único formulário. Um endereço que só respondeu acima de `--slow` segundos (padrão 2) é repetido uma vez só.
+- **Orçamento** por tipo de página (`BUDGETS`, em ms, frio / repetido): páginas 1000 / 300, leituras JSON 500 / 150, downloads do histórico inteiro e cartões 5000 / 5000. O script sai com erro se algum pedido passar do orçamento, se uma rota só respondeu erro, se uma página tem link para um endereço que responde erro ou se algo conhecido pelo roteador não foi pedido.
+- **Relatório.** Os caminhos acima do orçamento primeiro, depois a mediana por tipo de página e a tabela dos pedidos, do mais lento ao mais rápido (`--top`; `--markdown` grava todos, `--output` grava o JSON completo).
+- **Comandos SQL.** O servidor não registra quais comandos SQL um pedido executou (o log de acesso traz só rota, status e duração), então o relatório não mostra os comandos nem o plano de consulta das rotas lentas. Com `--keep` o banco fica guardado para rodar `EXPLAIN QUERY PLAN` à mão.
+- Testes: `test_scale_audit.py` (parte da jornada `tools`).
 
 ## Ferramentas manuais
 
