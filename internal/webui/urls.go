@@ -25,17 +25,15 @@ func cloneQuery(q url.Values) url.Values {
 }
 
 // switchURL preserves supported ranking destinations when changing profiles.
+// The share page switches to the share page of the other profile: its format, theme,
+// name and set parameters are only valid there, and Rewind answers 400 to them (#64).
 func switchURL(slug, path string, q url.Values) string {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	suffix := ""
 	if len(parts) > 1 {
 		candidate := strings.Join(parts[1:], "/")
-		// The share page keeps the period when switching profiles (ISSUE-099).
-		if candidate == "rewind/share" {
-			candidate = "rewind"
-		}
 		switch candidate {
-		case "milestones", "listens", "rewind", "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
+		case "milestones", "listens", "rewind", "rewind/share", "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
 			suffix = "/" + candidate
 		}
 	}

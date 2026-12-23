@@ -157,6 +157,10 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.access.LoginFor(destination)
 	p.access.SignOutFor(destination)
 	for _, profile := range all {
+		// The share page offers only profiles this viewer can read; the others answer 404 (#64).
+		if p.Section == "rewind/share" && admin.AuthorizeAction(p.identity.User, admin.ReadListening, &profile) != nil {
+			continue
+		}
 		p.Profiles = append(p.Profiles, publicProfile(profile))
 		p.SwitchLinks[profile.Slug] = switchURL(profile.Slug, r.URL.Path, r.URL.Query())
 	}
