@@ -213,24 +213,30 @@ func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
 	if c.recut {
 		models = recutModels(selection.Month)
 	}
-	// One count per distinct period decides which cards exist.
-	enough := map[int]bool{}
+	// Share requests reuse ranked rows under the same generation and budget as Home.
+	ctx := r.Context()
+	if store, ok := h.store.(interface {
+		ReuseReads(context.Context) context.Context
+	}); ok {
+		ctx = store.ReuseReads(ctx)
+	}
+	// The availability check and every card in the same period share one summary.
+	periods := map[int]*summary.Summary{}
 	for _, model := range models {
-		ok, known := enough[model.month]
+		stats, known := periods[model.month]
 		if !known {
-			_, err := h.periodStats(r.Context(), p.Profile.ID, c, model.month)
+			stats, err = h.periodStats(ctx, p.Profile.ID, c, model.month)
 			if err != nil && !errors.Is(err, errTooFewPlays) {
 				logger.FromContext(r.Context()).Err(err).Msg("HTML share summary failed")
 				h.fail(w, r, p, http.StatusInternalServerError)
 				return
 			}
-			ok = err == nil
-			enough[model.month] = ok
+			periods[model.month] = stats
 		}
 		item := ShareCard{Title: translated(p.Locale, model.key, model.title), Height: c.format.Height()}
-		// ISSUE-366: the card is built once here for its availability and its text alternative.
+		ok := stats != nil
 		if ok {
-			spec, err := h.buildCard(r.Context(), p, forKind(c, model.kind))
+			spec, err := h.cardDetails(ctx, p, forKind(c, model.kind), stats, true)
 			switch {
 			case errors.Is(err, errTooFewPlays):
 				ok = false

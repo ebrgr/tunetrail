@@ -16,10 +16,9 @@ import (
 	"github.com/ebrgr/tunetrail/internal/models"
 )
 
-// #56: a repeated all-time Home used to run every aggregate again although nothing had changed.
-// The page pins the data generation once, before its first read, and the reads below reuse a
-// value only under the generation, listens and options that produced it. Contexts without a pin
-// (the APIs, other pages and periods) read the database as before.
+// The all-time Home (#56) and Rewind share page (#61) pin the data generation before
+// their aggregates. A value is reused only under the generation, listens and options
+// that produced it. Contexts without a pin read the database directly.
 
 // reuseBytes bounds the approximate memory of all kept values. Time zones and other request
 // parameters only rotate entries inside it.
@@ -290,6 +289,16 @@ func (s *Sqlite) ClientDistribution(ctx context.Context, tf db.Timeframe) ([]db.
 		}
 		return slices.Clone(v), size
 	}, func() ([]db.ClientCount, error) { return s.readClientDistribution(ctx, from, to) })
+}
+
+// NewArtistDiscovery counts discoveries and unique artists. For a pinned share
+// request, the generation fixes earlier listens and the range key fixes the candidates.
+func (s *Sqlite) NewArtistDiscovery(ctx context.Context, tf db.Timeframe) (db.Discovery, error) {
+	from, to := db.StatisticsTimeRange(tf)
+	key := reuseKey{kind: "artist-discovery", from: from.Unix()}
+	return reuseRead(ctx, s, key, nil, to.Unix(), func(v db.Discovery) (db.Discovery, int) {
+		return v, 32
+	}, func() (db.Discovery, error) { return s.readArtistDiscovery(ctx, from.Unix(), to.Unix()) })
 }
 
 // GetTopArtistsPaginated ranks the artists heard; the first page is reused under a pin (#56).

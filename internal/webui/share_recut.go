@@ -106,28 +106,42 @@ func (h *Pages) buildCard(ctx context.Context, p LivePage, c cardRequest) (card.
 	if err != nil {
 		return card.Spec{}, err
 	}
+	return h.cardDetails(ctx, p, c, stats, false)
+}
+
+// cardDetails shares availability and text between the HTML and PNG paths. Only
+// the image needs cover colours and the decorative band.
+func (h *Pages) cardDetails(ctx context.Context, p LivePage, c cardRequest, stats *summary.Summary, textOnly bool) (card.Spec, error) {
 	spec := h.cardSpec(p, c, stats)
 	ctx = db.WithProfile(ctx, int32(p.Profile.ID))
 	tf := c.selection.Timeframe
 	tf.Month = c.selection.Month
 	switch c.kind {
 	case card.KindMonth:
-		if len(spec.Items) > 0 {
+		if !textOnly && len(spec.Items) > 0 {
 			spec.Accent = cardAccent(ctx, spec.Items[0].Cover, spec.Palette)
 		}
 		return spec, nil
 	case card.KindTop5, card.KindAnnual:
 		return spec, nil
 	}
-	albums, err := h.store.GetTopAlbumsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: albumCandidates, Timeframe: tf})
-	if err != nil {
-		return card.Spec{}, err
+	r := &card.Recut{}
+	var albums []db.RankedItem[*models.Album]
+	if !textOnly || c.kind == card.KindCollage {
+		page, err := h.store.GetTopAlbumsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: albumCandidates, Timeframe: tf})
+		if err != nil {
+			return card.Spec{}, err
+		}
+		albums = page.Items
 	}
-	r := &card.Recut{Band: h.band(ctx, albums.Items, spec.Palette)}
+	if !textOnly {
+		r.Band = h.band(ctx, albums, spec.Palette)
+	}
 	spec.Recut = r
 	locale := p.Locale
 	year := fmt.Sprint(c.selection.Year)
 	spec.Kicker = "TuneTrail · " + year
+	var err error
 	switch c.kind {
 	case card.KindPoster:
 		err = h.poster(ctx, locale, tf, c, stats, &spec)
@@ -164,10 +178,13 @@ func (h *Pages) buildCard(ctx context.Context, p LivePage, c cardRequest) (card.
 			r.Weights = append(r.Weights, a.ListenCount)
 		}
 	case card.KindCollage:
-		err = collage(locale, c, albums.Items, &spec)
+		err = collage(locale, c, albums, &spec)
 	}
 	if err != nil {
 		return card.Spec{}, err
+	}
+	if textOnly {
+		return spec, nil
 	}
 	hero := r.Hero.Cover
 	if c.kind == card.KindFive || c.kind == card.KindCollage {
@@ -367,4 +384,3 @@ func cardAlt(spec card.Spec) string {
 	add(spec.Period)
 	return strings.Join(parts, ". ")
 }
-

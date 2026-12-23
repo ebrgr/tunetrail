@@ -45,9 +45,8 @@ func (s *Sqlite) recordingReleaseDiscovery(ctx context.Context, tf db.Timeframe,
 	return result, nil
 }
 
-// NewArtistDiscovery preserves undated evidence across every credited occurrence of each artist.
-func (s *Sqlite) NewArtistDiscovery(ctx context.Context, tf db.Timeframe) (db.Discovery, error) {
-	from, to := db.StatisticsTimeRange(tf)
+// readArtistDiscovery preserves undated evidence across every credited occurrence of each artist.
+func (s *Sqlite) readArtistDiscovery(ctx context.Context, from, to int64) (db.Discovery, error) {
 	var result db.Discovery
 	err := s.queryRowContext(ctx, `WITH first_listens AS MATERIALIZED (
  SELECT track_id, MIN(listened_at) AS first_listen FROM listens GROUP BY track_id
@@ -65,7 +64,7 @@ func (s *Sqlite) NewArtistDiscovery(ctx context.Context, tf db.Timeframe) (db.Di
  SELECT id,plays FROM discoveries ORDER BY plays DESC,id LIMIT 1
  ) SELECT (SELECT COUNT(*) FROM candidates),COUNT(*),
  COALESCE((SELECT id FROM leader),0),COALESCE((SELECT plays FROM leader),0) FROM discoveries`,
-		from.Unix(), to.Unix(), from.Unix(), to.Unix()).Scan(&result.Unique, &result.Count, &result.ID, &result.Plays)
+		from, to, from, to).Scan(&result.Unique, &result.Count, &result.ID, &result.Plays)
 	if err != nil {
 		return result, fmt.Errorf("read artist discovery: %w", err)
 	}
