@@ -267,15 +267,17 @@ at startup and changes nothing. Remove the variable and use the profile's
 ##### TUNETRAIL_LOG_LEVEL
 
 - Default: `info`
-- Description: One of `trace | debug | info | warn | error | fatal`. `trace` adds the SQL statements of each request, with their timings and without their values, to everything `debug` writes. It is very verbose: use it only while investigating a slow page.
+- Description: One of `trace | debug | info | warn | error | fatal`, from the most to the least detailed. Each level also writes everything from the levels after it. Restart the server to apply a change.
+  - `debug` adds details of what the server is doing and, once a minute, a `worker_activity` line that counts the steps, wakeups and SQL statements of each background worker.
+  - `trace` adds a `request_sql` line for each request that used the database: how many SQL statements it ran and the slowest ones, with their timings and without their values. It is very verbose, so use it only while investigating a slow page and then return to the previous level.
 
 Administrators can read recent log lines at **Administration → Logs** (`/admin/logs`), without access to the host:
 
-- The lines are kept only in memory, as JSON, whatever the console format: at most 5,000 lines and 8 MB, with each line limited to 64 KB (longer lines are shortened and marked `truncated`). Nothing is written to disk and a restart empties the list. A quarter of that space is reserved: the most recent warnings and errors, up to 1,250 lines or 2 MB, are kept however many debug and info lines arrive. These limits are not configurable.
+- The lines are kept only in memory, as JSON, whatever the console format: at most 5,000 lines and 8 MB, with each line limited to 64 KB (longer lines are shortened and marked `truncated`). Nothing is written to disk and a restart empties the list. A quarter of that space is reserved: the most recent warnings and errors, up to 1,250 lines or 2 MB, are kept however many trace, debug and info lines arrive. These limits are not configurable.
 - Choose the minimum level with one click, filter by type, profile, text and request ID, select a request ID to see the whole request, and download the filtered lines as JSON Lines.
-- **Log debug details for 30 minutes** changes the level of the running server without a restart; the configured level returns on its own. Debug output is verbose and shortens how far back debug and info lines go.
+- **Log debug details for 30 minutes** changes the level of the running server without a restart; the configured level returns on its own. It does not turn on `trace`, which has to be configured as the log level. Debug and trace output is verbose and shortens how far back the lines below warning go.
 - The ingestion health page shows administrators the errors and warnings of the last hour that are still in memory.
-- Logs may contain sensitive information, such as titles at debug level or values in a crash report. Review them before sharing.
+- Logs may contain sensitive information, such as titles at debug and trace level or values in a crash report. Review them before sharing.
 
 ##### TUNETRAIL_ARTIST_SEPARATORS_REGEX
 
