@@ -41,11 +41,33 @@ func playedRepeatedly(t *testing.T, s *Sqlite, profile, track, count int, last t
 	}
 }
 
+// settledRediscovery returns the first finished answer of a profile. One scan runs at a time for
+// the whole server, so while another one is running a first read answers Pending by design (#66).
+// It waits for the scan slot before reading and repeats only a Pending answer: a finished one is
+// returned as it came, so that a stale list still fails the test.
+func settledRediscovery(t *testing.T, s *Sqlite, profile int32, cutoff, now time.Time) db.Rediscovery {
+	t.Helper()
+	ctx := db.WithProfile(context.Background(), profile)
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		s.rediscovery.mu.Lock()
+		running := s.rediscovery.running
+		s.rediscovery.mu.Unlock()
+		if running {
+			continue
+		}
+		got, err := s.GetRediscovery(ctx, cutoff, now)
+		require.NoError(t, err)
+		if !got.Pending {
+			return got
+		}
+	}
+	require.FailNow(t, "rediscovery scan did not finish")
+	return db.Rediscovery{}
+}
+
 func suggested(t *testing.T, s *Sqlite, profile int32) []int32 {
 	t.Helper()
-	got, err := s.GetRediscovery(db.WithProfile(context.Background(), profile), db.RediscoveryCutoff(rediscoveryNow), rediscoveryNow)
-	require.NoError(t, err)
-	require.False(t, got.Pending)
+	got := settledRediscovery(t, s, profile, db.RediscoveryCutoff(rediscoveryNow), rediscoveryNow)
 	ids := []int32{}
 	for _, item := range got.Items {
 		ids = append(ids, item.Track.ID)
@@ -246,8 +268,7 @@ func TestRediscoveryArtists368(t *testing.T) {
 	ctx := db.WithProfile(context.Background(), 1)
 	artists := func(ctx context.Context) []string {
 		t.Helper()
-		got, err := s.GetRediscovery(ctx, cutoff, rediscoveryNow)
-		require.NoError(t, err)
+		got := settledRediscovery(t, s, db.ProfileID(ctx), cutoff, rediscoveryNow)
 		names := []string{}
 		for _, a := range got.Artists {
 			names = append(names, a.Artist.Name)
