@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The top recordings, top releases and genre activity that ListenBrainz-compatible apps request answer two to four times faster on large listening histories (#63).
+
 ## [0.1.15] - 2026-12-23
 
 ### Fixed
