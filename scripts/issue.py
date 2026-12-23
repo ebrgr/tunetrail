@@ -441,6 +441,19 @@ def cmd_accept(args):
     print(f"{ref} aceita pelo usuário (Done)")
 
 
+def group_entries(body):
+    # Several tasks write under [Unreleased], so a group may appear more than once: join equal
+    # groups and list them in a fixed order. Text above the first group is the introduction.
+    intro, *parts = re.split(r"^### (.+)\n", body, flags=re.M)
+    groups = {}
+    for name, entries in zip(parts[::2], parts[1::2]):
+        groups.setdefault(name.strip(), []).append(entries.strip())
+    order = ["Security", "Added", "Changed", "Deprecated", "Fixed", "Removed"]
+    names = sorted(groups, key=lambda name: order.index(name) if name in order else len(order))
+    blocks = [intro.strip()] + [f"### {name}\n\n" + "\n".join(e for e in groups[name] if e) for name in names]
+    return "\n" + "\n\n".join(b for b in blocks if b) + "\n\n"
+
+
 def roll_changelog(text, version, today, ref):
     # Keep a fresh [Unreleased] and turn its current entries into the release section.
     match = re.search(r"^## \[Unreleased\][^\n]*\n?", text, re.M)
@@ -449,9 +462,8 @@ def roll_changelog(text, version, today, ref):
     head, rest = text[:match.start()], text[match.end():]
     nxt = re.search(r"^## \[", rest, re.M)
     body, tail = (rest[:nxt.start()], rest[nxt.start():]) if nxt else (rest, "")
-    if not body.strip():
-        body = f"\n- No user-visible changes ({ref}).\n\n"
-    return f"{head}## [Unreleased]\n\n## [{version}] - {today}\n{body}{tail}"
+    body = group_entries(body) if body.strip() else f"\n- No user-visible changes ({ref}).\n\n"
+    return f"{head}## [Unreleased]\n\n## [{version}] - {today}\n{body}{tail}".rstrip("\n") + "\n"
 
 
 def next_version(minor=False):
@@ -626,15 +638,43 @@ def cmd_release(args):
     print("Para enviar (com autorização do usuário): make release.push")
 
 
+def previous_sent_tag(tag):
+    # The closest earlier release that is on the remote; versions that stayed local are skipped.
+    listed = git("ls-remote", "--tags", REMOTE, check=False)
+    sent = set(re.findall(r"refs/tags/(\S+?)(?:\^\{\})?$", listed, re.M))
+    while tag and sent:
+        tag = git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", f"{tag}^", check=False)
+        if tag in sent:
+            return tag
+    return ""
+
+
+def release_notes(tag, repo):
+    """The GitHub release page: CHANGELOG section, every issue, how to update and the full diff."""
+    version = tag[1:]
+    parts = [changelog_section(git("show", f"{tag}:CHANGELOG.md"), version)]
+    # The tag message holds one "#81: Title" line per task, internal ones included.
+    titles = re.findall(r"^((?:#|[A-Z]+-)\d+): (.+)$", git("tag", "-l", "--format=%(contents:body)", tag), re.M)
+    if titles:
+        parts.append("## All issues in this version\n\n" + "\n".join(f"- {title} ({ref})" for ref, title in titles))
+    parts.append(f"## Docker image\n\n```sh\ndocker pull ghcr.io/{repo.lower()}:{version}\n```")
+    if before := previous_sent_tag(tag):
+        parts.append(f"**Full Changelog**: https://github.com/{repo}/compare/{before}...{tag}")
+    return "\n\n".join(p for p in parts if p) + "\n"
+
+
 def cmd_push(args):
     """Send the last release: main up to its tag, the tag and the GitHub release page (#84)."""
     tag = last_tag()
     if not tag:
         raise Fail("nenhuma versão criada")
-    notes = changelog_section(git("show", f"{tag}:CHANGELOG.md"), tag[1:])
+    github = mirror()
+    notes = release_notes(tag, github.read()["repo"]) if github.enabled() else ""
     print(f"Envio de {tag} para {REMOTE}: {MAIN} até a versão, a tag e a página de versão no GitHub")
     # A pushed v* tag triggers the Docker workflow, which publishes a public image.
     print(f"  ATENÇÃO: a tag {tag} dispara .github/workflows/docker.yml e publica a imagem no GHCR (inclusive como latest)")
+    if notes:
+        print(f"\nPágina da versão no GitHub:\n\n{notes}")
     if args.dry_run:
         print("DRY: nada foi enviado")
         return
@@ -644,8 +684,8 @@ def cmd_push(args):
     if remote_main and git("merge-base", tag, remote_main, check=False) == git("rev-parse", f"{tag}^{{commit}}"):
         refs = refs[1:]  # The remote branch already holds this release: moving it back would be refused.
     git("push", "--atomic", "--no-follow-tags", REMOTE, *refs, capture=False)
-    if mirror().enabled():
-        mirror().release(tag, notes)
+    if notes:
+        github.release(tag, notes)
     print(f"{tag} enviada para {REMOTE}")
 
 

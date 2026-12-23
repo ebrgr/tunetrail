@@ -87,8 +87,14 @@ above it and writes `- No user-visible changes (#65).` when there was nothing, a
 in the commit the tag points at. That section **is** the release notes, also on the
 GitHub release page. Don't edit the headings by hand.
 
-Several tasks now share `[Unreleased]`: add your line under the group that already
-exists (`### Fixed`, for example) instead of repeating the heading.
+Several tasks share `[Unreleased]`: add your line under the group that already exists
+(`### Fixed`, for example). `make release` joins repeated groups and orders them.
+
+For a set of features (`MINOR=1`), first write a short introduction right below
+`## [Unreleased]`, above the groups, in its own commit: one to three sentences on what
+matters most, then anything the operator must do or know before updating (migration,
+changed default, removed option). It opens the release page. Show the user the text
+from `make release DRY=1` and `make release.push DRY=1` before asking to send it.
 
 **Never invent entries at release time** — they should already be there from
 the work. The one exception is an entry that was *owed* and never written: before

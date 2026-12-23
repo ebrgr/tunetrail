@@ -37,6 +37,14 @@ class ChangelogTests(unittest.TestCase):
         out = issue.roll_changelog(text, "0.0.8", "2026-11-13", "ISSUE-060")
         self.assertEqual(out, "# Changelog\n\n## [Unreleased]\n\n## [0.0.8] - 2026-11-13\n\n### Added\n\n- New thing.\n\n## [0.7] - 2026-01-01\n\n- Old.\n")
 
+    def test_release_joins_equal_groups_and_keeps_the_introduction(self):
+        text = ("# Changelog\n\n## [Unreleased]\n\nFaster pages.\n\n### Fixed\n\n- One (#1).\n\n### Added\n\n- Two (#2).\n\n"
+                "### Fixed\n\n- Three (#3).\n  Wrapped.\n\n## [0.0.7] - 2026-01-01\n\n- Old.\n")
+        out = issue.roll_changelog(text, "0.0.8", "2026-12-23", "#1")
+        self.assertEqual(issue.changelog_section(out, "0.0.8"),
+                         "Faster pages.\n\n### Added\n\n- Two (#2).\n\n### Fixed\n\n- One (#1).\n- Three (#3).\n  Wrapped.")
+        self.assertTrue(out.endswith("\n\n## [0.0.7] - 2026-01-01\n\n- Old.\n"))
+
     def test_empty_unreleased_records_internal_release(self):
         # Empty releases use the same SemVer section format.
         out = issue.roll_changelog("# Changelog\n\n## [Unreleased]\n", "0.0.8", "2026-11-13", "ISSUE-060")

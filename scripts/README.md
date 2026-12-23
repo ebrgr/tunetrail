@@ -118,7 +118,8 @@ faz fast-forward no `main`, sem versão nem tag. `make release` reúne o que foi
 integrado desde a última tag: roda `make check`, incrementa a versão com
 `version.py` (`MINOR=1` abre a próxima linha 0.M), cria a seção da versão no
 `CHANGELOG.md` e a tag. Se algo falhar, os dois desfazem tudo. `make release.push`
-envia a versão e cria a página dela no GitHub. `DRY=1` simula qualquer um dos três.
+envia a versão e cria a página dela no GitHub, com o CHANGELOG, a lista de issues
+e o link das diferenças. `DRY=1` simula qualquer um dos três.
 Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commitado, as worktrees o ligam ao checkout principal (`orca-setup.sh`) e a mensagem do commit de versão é `Release version X`, com a lista das issues no corpo.
 `make issue.test` testa o fluxo em repositórios descartáveis, com um `gh` falso.
 

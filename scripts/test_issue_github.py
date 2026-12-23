@@ -354,9 +354,13 @@ class GitHubTaskTests(unittest.TestCase):
         self.versioned()
         self.git("add", ".")
         self.git("commit", "-qm", "Add version files")
+        self.git("tag", "-a", "v0.0.6", "-m", "sent")
+        self.git("commit", "-q", "--allow-empty", "-m", "More work")
+        self.git("tag", "-a", "v0.0.7", "-m", "never sent")
         bare = self.root.parent / "remote.git"
         subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
         self.git("remote", "set-url", "origin", str(bare))
+        self.git("push", "-q", "origin", "v0.0.6")
         self.cycle("new", "English bug")
         self.cycle("start", "1")
         (self.root / "fix.txt").write_text("fixed\n")
@@ -368,9 +372,14 @@ class GitHubTaskTests(unittest.TestCase):
         self.cycle("release")
         self.assertEqual(self.issues()[0]["comments"][-1]["body"], "Included in version 0.0.8.")
         self.assertNotIn("releases", self.github(), "only the push publishes the page")
+        notes = ("- Visible fix (#1).\n\n## All issues in this version\n\n- English bug (#1)\n\n## Docker image\n\n"
+                 "```sh\ndocker pull ghcr.io/me/repo:0.0.8\n```\n\n"
+                 "**Full Changelog**: https://github.com/me/repo/compare/v0.0.6...v0.0.8\n")
+        self.assertIn(notes, self.cycle("push", "--dry-run").stdout)
+        self.assertNotIn("releases", self.github())
         for _ in range(2):  # sending again finds the page and succeeds
             self.cycle("push")
-        self.assertEqual(self.github()["releases"], [{"tag": "v0.0.8", "notes": "- Visible fix (#1)."}])
+        self.assertEqual(self.github()["releases"], [{"tag": "v0.0.8", "notes": notes}])
 
     def test_closed_as_not_planned_is_cancelled_not_accepted(self):
         self.moved()

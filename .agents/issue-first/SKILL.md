@@ -132,7 +132,9 @@ as tarefas integradas desde a última tag:
 
 ### 9. Enviar
 `make release.push` envia a `main` até a última versão, só a tag dela e cria a página da versão
-no GitHub com as notas do CHANGELOG. O que foi integrado depois da versão continua local.
+no GitHub. A página traz a introdução e as entradas do CHANGELOG por tipo, a lista de todas as
+issues da versão, o comando da imagem Docker e o link com todas as diferenças. `DRY=1` mostra o
+texto completo sem enviar. O que foi integrado depois da versão continua local.
 **Só com autorização do usuário para aquela versão:** a aprovação de um envio anterior não
 vale para o próximo.
 
