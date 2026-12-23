@@ -97,28 +97,57 @@ func TestMergeIdentitiesAndRollback(t *testing.T) {
 	}
 }
 
-// TestArtistMergeAliases keeps destination entries and preserves imported provenance.
+// TestArtistMergeAliases shares imported primary names and keeps other aliases scoped.
 func TestArtistMergeAliases(t *testing.T) {
 	s := mergeFixture(t)
 	ctx := t.Context()
 	importSource := db.ImportedAliasSource(db.WithImportedCatalog(ctx, 1), "User")
 	execSQL(t, s, `UPDATE artist_aliases SET source=? WHERE artist_id=1 AND alias='One';
-		INSERT INTO artist_aliases VALUES(1,'Two','Other source',0),(1,'Alternate One','User',0)`, importSource)
+		INSERT INTO artist_aliases VALUES(1,'Two','Other source',0),(1,'Private spelling',?,0),
+		(2,'One','ProfileImport:2',0)`, importSource, importSource)
 	require.NoError(t, s.MergeArtists(ctx, 1, 2, false))
 
 	aliases, err := s.GetAllArtistAliases(ctx, 2)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []models.Alias{
 		{ID: 2, Alias: "Two", Source: "User", Primary: true},
-		{ID: 2, Alias: "One", Source: importSource},
-		{ID: 2, Alias: "Alternate One", Source: "User"},
+		{ID: 2, Alias: "One", Source: "Canonical"},
+		{ID: 2, Alias: "Private spelling", Source: importSource},
 	}, aliases)
-	artist, err := s.GetArtist(db.WithProfile(ctx, 1), db.GetArtistOpts{Name: "One"})
+	artist, err := s.GetArtist(db.WithProfile(ctx, 2), db.GetArtistOpts{Name: "One"})
 	require.NoError(t, err)
 	require.EqualValues(t, 2, artist.ID)
 	require.Equal(t, "Two", artist.Name)
-	_, err = s.GetArtist(db.WithProfile(ctx, 2), db.GetArtistOpts{Name: "One"})
+	artist, err = s.GetArtist(db.WithProfile(ctx, 1), db.GetArtistOpts{Name: "Private spelling"})
+	require.NoError(t, err)
+	require.EqualValues(t, 2, artist.ID)
+	_, err = s.GetArtist(db.WithProfile(ctx, 2), db.GetArtistOpts{Name: "Private spelling"})
 	require.ErrorIs(t, err, db.ErrNotFound)
+}
+
+// TestArtistMergeKeepsExistingAliasSource protects primary and public destination aliases.
+func TestArtistMergeKeepsExistingAliasSource(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		primary      bool
+	}{
+		{name: "imported primary", source: "ProfileImport:2", primary: true},
+		{name: "public secondary", source: "User"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := mergeFixture(t)
+			ctx := t.Context()
+			execSQL(t, s, `UPDATE artist_aliases SET source='ProfileImport:1' WHERE artist_id=1`)
+			if tc.primary {
+				execSQL(t, s, `UPDATE artist_aliases SET is_primary=0 WHERE artist_id=2`)
+			}
+			execSQL(t, s, `INSERT INTO artist_aliases VALUES(2,'One',?,?)`, tc.source, tc.primary)
+			require.NoError(t, s.MergeArtists(ctx, 1, 2, false))
+			aliases, err := s.GetAllArtistAliases(ctx, 2)
+			require.NoError(t, err)
+			require.Contains(t, aliases, models.Alias{ID: 2, Alias: "One", Source: tc.source, Primary: tc.primary})
+		})
+	}
 }
 
 func TestMergesPreserveUnrelatedAndUnplayedSurvivors(t *testing.T) {

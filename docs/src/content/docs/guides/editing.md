@@ -82,8 +82,10 @@ history. Later track merge and undo operations prune expired entries. The legacy
 Artist and album merges move catalog associations into the destination and cannot
 be undone. The destination artist keeps its primary name and adds the source
 artist's names as secondary aliases. TuneTrail can match new listens sent under
-the old name when it identifies a single artist. Aliases from a profile import
-keep their original scope.
+the old name when it identifies a single artist. If the source artist's primary
+name came from a profile import, the merge makes it available for matching across
+profiles as a secondary alias. Imported aliases that were already secondary on
+the source artist keep their original profile scope.
 
 #### Recording ID of a track without an album
 

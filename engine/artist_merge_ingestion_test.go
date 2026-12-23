@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestArtistMergeListenBrainzIngestion checks that a replay uses the surviving artist.
+// TestArtistMergeListenBrainzIngestion checks that a replay of an imported primary name uses the surviving artist.
 func TestArtistMergeListenBrainzIngestion(t *testing.T) {
 	const sourceMBID = "11111111-2222-4333-8444-555555555555"
 	for _, tc := range []struct {
@@ -26,7 +26,7 @@ func TestArtistMergeListenBrainzIngestion(t *testing.T) {
 			ctx := t.Context()
 			require.NoError(t, app.store.SetIngestReview(ctx, 1, false))
 			require.NoError(t, app.store.Exec(`INSERT INTO artists(id,musicbrainz_id) VALUES(10,?),(11,nullif(?,''));
-				INSERT INTO artist_aliases VALUES(10,'Old Spelling','User',1),(11,'Preferred Spelling','User',1)`,
+				INSERT INTO artist_aliases VALUES(10,'Old Spelling','ProfileImport:1',1),(11,'Preferred Spelling','User',1)`,
 				sourceMBID, tc.destinationMBID))
 			submit := func(stamp int) {
 				t.Helper()

@@ -730,11 +730,18 @@ func mergeArtistsIn(ctx context.Context, tx *sql.Tx, fromId, toId int32, replace
 		return fmt.Errorf("MergeArtists: link exact credits: %w", err)
 	}
 	// Copy aliases after relinking so the update matches the reviewed credit changes.
-	// Keep import provenance and let existing destination aliases take precedence.
+	// The confirmed merge shares imported primary names while keeping secondary aliases scoped.
 	if _, err := tx.ExecContext(ctx, `
+		WITH imported_primary AS (
+			SELECT alias FROM artist_aliases
+			WHERE artist_id = ? AND is_primary = 1 AND source LIKE 'ProfileImport:%'
+		)
 		INSERT INTO artist_aliases (artist_id, alias, source, is_primary)
-		SELECT ?, alias, source, 0 FROM artist_aliases WHERE artist_id = ?
-		ON CONFLICT (artist_id, alias) DO NOTHING`, toId, fromId); err != nil {
+		SELECT ?, alias, CASE WHEN alias IN (SELECT alias FROM imported_primary) THEN 'Canonical' ELSE source END, 0
+		FROM artist_aliases WHERE artist_id = ?
+		ON CONFLICT (artist_id, alias) DO UPDATE SET source = excluded.source
+		WHERE artist_aliases.is_primary = 0 AND artist_aliases.source LIKE 'ProfileImport:%'
+		  AND excluded.alias IN (SELECT alias FROM imported_primary)`, fromId, toId, fromId); err != nil {
 		return fmt.Errorf("MergeArtists: preserve aliases: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM artists WHERE id = ?`, fromId); err != nil {
