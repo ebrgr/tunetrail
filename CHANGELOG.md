@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Looking up feedback for specific recordings is faster on large listening histories (#62).
+
 ## [0.1.13] - 2026-12-22
 
 ### Changed

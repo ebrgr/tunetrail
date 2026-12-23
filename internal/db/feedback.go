@@ -22,6 +22,13 @@ type FeedbackTrack struct {
 	Metadata      map[string]any
 }
 
+// RecordingFeedbackReader also supports selecting the catalog rows for a bulk read.
+type RecordingFeedbackReader interface {
+	FeedbackStore
+	// derive supplies the canonical recording MSID, as in the history endpoint.
+	FeedbackRecordingTracks(ctx context.Context, mbids, msids []string, metadata bool, derive func(map[string]any) (string, error)) ([]FeedbackTrack, error)
+}
+
 type FeedbackStore interface {
 	SetRecordingFeedback(context.Context, RecordingFeedback, bool) error
 	RecordingFeedback(context.Context) ([]RecordingFeedback, error)

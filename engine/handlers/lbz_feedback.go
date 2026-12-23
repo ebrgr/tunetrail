@@ -5,6 +5,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -74,7 +75,7 @@ func LbzFeedbackWriteHandler(store db.FeedbackStore) http.HandlerFunc {
 }
 
 // LbzFeedbackHandler shares the statistics route's read policy and profile isolation.
-func LbzFeedbackHandler(store db.FeedbackStore, forRecordings bool) http.HandlerFunc {
+func LbzFeedbackHandler(store db.RecordingFeedbackReader, forRecordings bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 
@@ -118,7 +119,7 @@ func LbzFeedbackHandler(store db.FeedbackStore, forRecordings bool) http.Handler
 			return
 		}
 		var catalog []db.FeedbackTrack
-		if metadata || forRecordings {
+		if metadata && !forRecordings {
 			catalog, err = feedbackview.FeedbackCatalog(r.Context(), store)
 			if err != nil {
 				listenbrainz.WriteError(w, "Cannot fetch feedback metadata right now.", 503)
@@ -173,13 +174,29 @@ func LbzFeedbackHandler(store db.FeedbackStore, forRecordings bool) http.Handler
 				listenbrainz.WriteError(w, "Provide between 1 and 1000 recording identifiers", 400)
 				return
 			}
-			for kind, ids := range [][]string{request.MBIDs, request.MSIDs} {
-				for _, raw := range ids {
+			// Validate and normalize the entire request before reading any history.
+			for _, ids := range [][]string{request.MBIDs, request.MSIDs} {
+				for i, raw := range ids {
 					id, ok := feedbackUUID(raw)
 					if !ok || id == "" {
 						listenbrainz.WriteError(w, "Invalid recording identifier", 400)
 						return
 					}
+					ids[i] = id
+				}
+			}
+			// Direct preferences already answer MBID requests and stored MSIDs.
+			// History can also supply metadata or resolve an MSID to a saved MBID.
+			hasSavedMBID := slices.ContainsFunc(feedback, func(f db.RecordingFeedback) bool { return f.RecordingMBID != "" })
+			if metadata || len(request.MSIDs) > 0 && hasSavedMBID {
+				catalog, err = store.FeedbackRecordingTracks(r.Context(), request.MBIDs, request.MSIDs, metadata, listenbrainz.DeriveRecordingMSID)
+				if err != nil {
+					listenbrainz.WriteError(w, "Cannot fetch feedback metadata right now.", 503)
+					return
+				}
+			}
+			for kind, ids := range [][]string{request.MBIDs, request.MSIDs} {
+				for _, id := range ids {
 					f := db.RecordingFeedback{}
 					if kind == 0 {
 						f.RecordingMBID = id

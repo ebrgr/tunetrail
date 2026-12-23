@@ -55,3 +55,21 @@ func TestFeedbackMigration310(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, values)
 }
+
+// TestFeedbackMovesGeneration62 verifies that both kinds of feedback writes
+// invalidate the generation shared by aggregate readers.
+func TestFeedbackMovesGeneration62(t *testing.T) {
+	s := mergeFixture(t)
+	ctx := db.WithProfile(t.Context(), 1)
+	before, err := s.dataVersion(ctx)
+	require.NoError(t, err)
+	for _, score := range []int{1, -1, 0} {
+		require.NoError(t, s.SetRecordingFeedback(ctx, db.RecordingFeedback{
+			RecordingMBID: "23456789-abcd-4321-8abc-012345678901", Score: score, Created: 1,
+		}, false))
+		after, err := s.dataVersion(ctx)
+		require.NoError(t, err)
+		require.Greater(t, after, before)
+		before = after
+	}
+}

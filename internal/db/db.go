@@ -137,7 +137,7 @@ type ExportStore interface {
 }
 
 type DB interface {
-	FeedbackStore
+	RecordingFeedbackReader
 	// ListenBrainz history has a separate timestamp pagination contract.
 	ListenBrainzHistoryStore
 	ListenDeletionStore

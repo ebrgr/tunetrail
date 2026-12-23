@@ -83,27 +83,11 @@ func (s *Sqlite) listenBrainzHistory(ctx context.Context, minTS, maxTS *int64, c
 	if catalog {
 		projection = `SELECT DISTINCT 0,o.id,` + listenMetaColumns
 	}
-	rows, err := tx.QueryContext(ctx, projection+`
+	entries, err := readListenMetaRows(ctx, tx, projection+`
  FROM (SELECT * FROM `+source+where+order+` LIMIT ?) l
  JOIN occurrences o ON o.id=l.track_id JOIN recordings rec ON rec.id=o.recording_id
  LEFT JOIN releases r ON r.id=o.release_id`+order, append(args, count)...)
 	if err != nil {
-		return nil, err
-	}
-	var entries []listenMetaRow
-	for rows.Next() {
-		var e listenMetaRow
-		if err = rows.Scan(&e.at, &e.id, &e.title, &e.recording, &e.duration, &e.release, &e.releaseID, &e.number, &e.disc, &e.trackID); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		entries = append(entries, e)
-	}
-	if err = rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	if err = rows.Close(); err != nil {
 		return nil, err
 	}
 	for _, e := range entries {
@@ -127,9 +111,32 @@ func (s *Sqlite) listenBrainzHistory(ctx context.Context, minTS, maxTS *int64, c
 	return page, nil
 }
 
-// listenMetadata assembles the wire track_metadata map of one projected row with its
-// artist credits. Every consumer of the derived recording MSID goes through this
-// builder, so history reads and delete-listen matching always compare equal inputs.
+// readListenMetaRows consumes the ordered projection before the connection reads artist credits.
+func readListenMetaRows(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]listenMetaRow, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	var entries []listenMetaRow
+	for rows.Next() {
+		var e listenMetaRow
+		if err = rows.Scan(&e.at, &e.id, &e.title, &e.recording, &e.duration, &e.release, &e.releaseID, &e.number, &e.disc, &e.trackID); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		entries = append(entries, e)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	if err = rows.Close(); err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+// listenMetadata reads the ordered artist credits for one projected row.
 func (s *Sqlite) listenMetadata(ctx context.Context, tx *sql.Tx, e listenMetaRow) (map[string]any, error) {
 	credits, err := tx.QueryContext(ctx, occurrenceArtistCreditCTE+`SELECT name,(SELECT musicbrainz_id FROM artists WHERE id=named.id) FROM named WHERE name IS NOT NULL ORDER BY is_primary DESC,position,name`, e.id, e.id)
 	if err != nil {
@@ -140,7 +147,7 @@ func (s *Sqlite) listenMetadata(ctx context.Context, tx *sql.Tx, e listenMetaRow
 	for credits.Next() {
 		var name string
 		var id sql.NullString
-		if err = credits.Scan(&name, &id); err != nil {
+		if err := credits.Scan(&name, &id); err != nil {
 			credits.Close()
 			return nil, err
 		}
@@ -152,13 +159,18 @@ func (s *Sqlite) listenMetadata(ctx context.Context, tx *sql.Tx, e listenMetaRow
 			ids = append(ids, id.String)
 		}
 	}
-	if err = credits.Err(); err != nil {
+	if err := credits.Err(); err != nil {
 		credits.Close()
 		return nil, err
 	}
-	if err = credits.Close(); err != nil {
+	if err := credits.Close(); err != nil {
 		return nil, err
 	}
+	return listenTrackMetadata(e, artist, ids), nil
+}
+
+// listenTrackMetadata shares the same wire fields across history, deletion and feedback.
+func listenTrackMetadata(e listenMetaRow, artist string, ids []string) map[string]any {
 	info := map[string]any{}
 	for k, v := range map[string]sql.NullString{"recording_mbid": e.recording, "release_mbid": e.releaseID, "track_mbid": e.trackID} {
 		if v.Valid {
@@ -197,5 +209,5 @@ func (s *Sqlite) listenMetadata(ctx context.Context, tx *sql.Tx, e listenMetaRow
 	if e.release.Valid {
 		meta["release_name"] = e.release.String
 	}
-	return meta, nil
+	return meta
 }

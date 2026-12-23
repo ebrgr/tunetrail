@@ -8,10 +8,14 @@ const occurrenceArtistRelations = `(SELECT artist_id,track_id FROM artist_tracks
 
 // occurrenceArtistCredits groups one occurrence before looking up its catalog names.
 // Point lookups avoid materializing every artist alias for each history row.
-const occurrenceArtistCreditCTE = `WITH credits AS (
- SELECT artist_id,NULL AS name,is_primary,0 AS position FROM artist_tracks WHERE track_id=?
+const occurrenceArtistCreditLegacy = `WITH credits AS (
+ SELECT artist_id,NULL AS name,is_primary,0 AS position FROM artist_tracks WHERE track_id=`
+
+const occurrenceArtistCreditReceived = `
  UNION ALL
- SELECT artist_id,name,position=0,position FROM occurrence_credits WHERE occurrence_id=?
+ SELECT artist_id,name,position=0,position FROM occurrence_credits WHERE occurrence_id=`
+
+const occurrenceArtistCreditGroups = `
 ), grouped AS (
  SELECT artist_id,MIN(name) AS received_name,MAX(is_primary) AS is_primary,MIN(position) AS position
  FROM credits GROUP BY artist_id,CASE WHEN artist_id IS NULL THEN name ELSE '' END
@@ -20,6 +24,8 @@ const occurrenceArtistCreditCTE = `WITH credits AS (
  COALESCE((SELECT alias FROM artist_aliases WHERE artist_id=grouped.artist_id AND is_primary=1 ORDER BY alias LIMIT 1),received_name) AS name,
  is_primary,position FROM grouped
 )`
+
+const occurrenceArtistCreditCTE = occurrenceArtistCreditLegacy + "?" + occurrenceArtistCreditReceived + "?" + occurrenceArtistCreditGroups
 
 // occurrenceArtistCredits is shared by simple credit reads and mutation previews.
 const occurrenceArtistCredits = occurrenceArtistCreditCTE + `
