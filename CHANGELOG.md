@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Artist pages and the album ranking of one artist open in a fraction of a second on large listening histories instead of taking several seconds (#60).
+
 ## [0.1.11] - 2026-12-22
 
 ### Changed

@@ -509,6 +509,11 @@ func (s *Sqlite) AddArtistsToAlbum(ctx context.Context, opts db.AddArtistsToAlbu
 
 // The album count CTEs are shared by the paginated ranking and position
 // comparison (ISSUE-093). The second is limited to releases credited to an artist.
+// It must start from those releases (#60): left to itself the planner walks every
+// listen of the profile and scans the whole credit list for each one. CROSS JOIN
+// fixes the join order, and the unary + keeps the date range from choosing the
+// index, so listens are found by profile and track. The relation holds each
+// artist and release pair once, so no listen is counted twice.
 const (
 	albumCountsCTE = `AlbumCounts AS (
 				SELECT t.release_id, COUNT(*) AS listen_count
@@ -519,10 +524,10 @@ const (
 			)`
 	artistAlbumCountsCTE = `AlbumCounts AS (
 				SELECT t.release_id, COUNT(*) AS listen_count
-				FROM listens l
-				JOIN occurrences t ON l.track_id = t.id
-				JOIN ` + albumArtistRelations + ` ar ON t.release_id = ar.release_id
-				WHERE ar.artist_id = ? AND l.listened_at BETWEEN ? AND ?
+				FROM ` + albumArtistRelations + ` ar
+				CROSS JOIN occurrences t ON t.release_id = ar.release_id
+				CROSS JOIN listens l ON l.track_id = t.id
+				WHERE ar.artist_id = ? AND +l.listened_at BETWEEN ? AND ?
 				GROUP BY t.release_id
 			)`
 )
