@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-23
+
 ### Fixed
 
 - Switching profiles on the Rewind share page opens the share page of the other profile with the same choices instead of an error (#64).
