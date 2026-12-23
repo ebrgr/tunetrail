@@ -30,7 +30,9 @@ help:
 	@echo "make issue.start ISSUE=N   Branch <type>/N-slug and mark it in progress"
 	@echo "make issue.review ISSUE=N MSG=..  Run checks and send for acceptance"
 	@echo "make issue.accept ISSUE=N MSG=..  Record the user's acceptance (Done; closes a GitHub issue)"
-	@echo "make issue.publish ISSUE=N     Publish an accepted task: version, tag (DRY=1, PUSH=1)"
+	@echo "make issue.merge ISSUE=N   Bring an accepted task into main, without a version (DRY=1)"
+	@echo "make release [MINOR=1]     One version with everything merged since the last tag (DRY=1)"
+	@echo "make release.push          Send that version and publish its image (DRY=1; needs authorization)"
 	@echo "make issue.migrate [APPLY=1]   Move idle open tasks to GitHub Issues (dry run by default)"
 
 setup: doctor
@@ -77,7 +79,7 @@ api.build:
 docs.dev:
 	cd docs && $(YARN) dev
 
-# check is the quality gate used locally, in CI and by issue.review/issue.publish.
+# check is the quality gate used locally, in CI and by issue.review, issue.merge and release.
 # The complete Go suite already covers the UI packages, so run their checks once.
 check: api.vet api.test ui.assets.check e2e
 
@@ -131,8 +133,8 @@ build: api.build
 multiuser.check: api.build
 	python3 scripts/validate_multiuser.py --binary ./tunetrail
 
-# The TuneTrail patch version increases once per accepted task, in the commit
-# created by issue.publish; version.bump stays available for manual use.
+# The TuneTrail version increases once per release, in the commit created by
+# `make release`; version.bump stays available for manual use.
 .PHONY: version.check version.bump
 version.check:
 	python3 scripts/version.py
@@ -142,10 +144,10 @@ version.bump:
 
 # Task cycle (see /.agents/issue-first). ISSUE is the GitHub issue number (53 or #53); an older
 # task can also be named by the id it had before (ISSUE-396).
-# issue.publish pushes only with PUSH=1, which requires the user's authorization.
+# Merging and releasing stay local; only release.push sends, and it requires the user's authorization.
 # Once backlog/github.json exists, tasks live on GitHub Issues (ISSUE-277); LOCAL=1 keeps one local.
 TYPE ?= bug
-.PHONY: issue.new issue.start issue.worktree issue.review issue.accept issue.publish issue.migrate issue.test
+.PHONY: issue.new issue.start issue.worktree issue.review issue.accept issue.merge issue.migrate issue.test release release.push
 issue.new:
 	@test -n "$(T)" || (echo 'use: make issue.new T="Título" [TYPE=bug] [L=ui] [M=m-6] [D="..."] [LOCAL=1]' && exit 1)
 	python3 scripts/issue.py new "$(T)" --type $(TYPE) --labels "$(L)" --milestone "$(M)" --description "$(D)" $(if $(LOCAL),--local)
@@ -171,9 +173,17 @@ issue.accept:
 issue.migrate:
 	python3 scripts/github_migrate.py $(if $(APPLY),--apply) $(if $(DIR),--dir "$(DIR)")
 
-issue.publish:
-	@test -n "$(ISSUE)" || (echo 'use: make issue.publish ISSUE=60 [DRY=1] [PUSH=1]' && exit 1)
-	python3 scripts/issue.py publish $(ISSUE) $(if $(DRY),--dry-run) $(if $(PUSH),--push)
+issue.merge:
+	@test -n "$(ISSUE)" || (echo 'use: make issue.merge ISSUE=60 [DRY=1]' && exit 1)
+	python3 scripts/issue.py merge $(ISSUE) $(if $(DRY),--dry-run)
+
+# MINOR=1 opens the next 0.M line for a set of features; the default is a patch version.
+release:
+	python3 scripts/issue.py release $(if $(MINOR),--minor) $(if $(DRY),--dry-run)
+
+# Publishes a public Docker image, also as latest, and the GitHub release page.
+release.push:
+	python3 scripts/issue.py push $(if $(DRY),--dry-run)
 
 issue.test:
 	python3 -m unittest scripts/test_version.py scripts/test_issue.py scripts/test_issue_github.py

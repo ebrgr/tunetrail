@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Drive the Backlog.md issue cycle: create, start, send for review, accept and publish.
+"""Drive the Backlog.md issue cycle: create, start, send for review, accept, merge and release.
 
 A task is either local (Backlog.md) or on GitHub Issues (ISSUE-277): once it is on GitHub
 its local copy is archived and scripts/issue_github.py reads and writes the issue instead.
 A task on GitHub is named by its issue number: "#53" in commits, "fix/53-slug" as branch.
 
-Publishing an accepted task (status Done with an "Aceite" comment) rebases its
-branch onto main, runs the checks, bumps the patch version, rolls the CHANGELOG,
-fast-forwards main and tags the release. Nothing is pushed without --push.
+Merging an accepted task (status Done with an "Aceite" comment) rebases its branch onto
+main, runs the checks and fast-forwards main, with no version. A release turns everything
+merged since the last tag into one version: checks, bump, CHANGELOG section and tag (#84).
+Only the push command sends anything.
 """
 import argparse
 from datetime import date
@@ -55,7 +56,7 @@ def run(*cmd, capture=True, check=True, cwd=None):
     # External commands run from the repository root unless told otherwise (an Orca
     # worktree, ISSUE-129); failures stop the flow.
     # Output is only shown or compared; undecodable bytes (e.g. a merge summary with
-    # binary evidence names) must not abort a publish halfway (seen in ISSUE-107).
+    # binary evidence names) must not abort a merge halfway (seen in ISSUE-107).
     result = subprocess.run(cmd, cwd=cwd or ROOT, capture_output=capture, text=True, errors="replace")
     if check and result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip() if capture else ""
@@ -392,7 +393,7 @@ def release_worktree(branch):
     if not path:
         return
     if git("status", "--porcelain", cwd=path):
-        raise Fail(f"a worktree {path} tem mudanças não commitadas; commite ou descarte antes de publicar")
+        raise Fail(f"a worktree {path} tem mudanças não commitadas; commite ou descarte antes de removê-la")
     try:
         run(orca_bin(), "worktree", "rm", "--worktree", f"path:{path}", "--json")
     except Fail:
@@ -420,7 +421,7 @@ def cmd_review(args):
     print(f"  Verificação: {args.message}")
     if task.get("github"):
         print("  No GitHub a issue segue aberta: fechá-la é decisão do usuário.")
-    print(f"  Para publicar: registrar o aceite (Done) e rodar make issue.publish ISSUE={issue_arg(ref)}")
+    print(f"  Depois do aceite (Done): make issue.merge ISSUE={issue_arg(ref)}")
 
 
 def cmd_accept(args):
@@ -453,89 +454,199 @@ def roll_changelog(text, version, today, ref):
     return f"{head}## [Unreleased]\n\n## [{version}] - {today}\n{body}{tail}"
 
 
-def next_version():
-    # Keep publish tags and changelog sections on the same SemVer patch sequence.
+def next_version(minor=False):
+    # Keep release tags and changelog sections on the same SemVer sequence as scripts/version.py.
     current = VERSION_FILE.read_text().strip()
-    match = re.fullmatch(r"(0\.(?:0|[1-9]\d*))\.(0|[1-9]\d*)", current)
+    match = re.fullmatch(r"0\.(0|[1-9]\d*)\.(0|[1-9]\d*)", current)
     if not match:
         raise Fail(f"versão inválida: {current}")
-    return current, f"{match[1]}.{int(match[2]) + 1}"
+    line, patch = int(match[1]), int(match[2])
+    return current, f"0.{line + 1}.0" if minor else f"0.{line}.{patch + 1}"
 
 
-def cmd_publish(args):
+def changelog_section(text, version):
+    # The body of one released section; it doubles as the notes of the GitHub release page.
+    match = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
+    return match[1].strip() if match else ""
+
+
+def require_accepted(ref, task):
+    if task["status"] != "Done":
+        raise Fail(f"{ref} está '{task['status']}'; só integra ou lança tarefa Done (aceita pelo usuário)")
+    if not task["accepted"]:
+        raise Fail(f"{ref} está Done sem comentário 'Aceite: ...' do usuário")
+
+
+def undo_merge(branch, old, where, start):
+    # Put the task branch and the main checkout back where they were before a failed integration.
+    git("rebase", "--abort", check=False, cwd=where)
+    if git("rev-parse", "--abbrev-ref", "HEAD", cwd=where) == branch:
+        git("reset", "--hard", old, cwd=where)
+    else:
+        git("branch", "-f", branch, old)
+    if git("rev-parse", "--abbrev-ref", "HEAD") != start:
+        git("checkout", start)
+
+
+def cmd_merge(args):
+    """Bring an accepted task into main, without a version or a tag (#84)."""
     ref = resolve(args.iss)
     branch = find_branch(ref)
     task = read_task(ref)
     # Validate everything before touching the repository.
-    if task["status"] != "Done":
-        raise Fail(f"{ref} está '{task['status']}'; só publica tarefa Done (aceita pelo usuário)")
-    if not task["accepted"]:
-        raise Fail(f"{ref} está Done sem comentário 'Aceite: ...' do usuário")
+    require_accepted(ref, task)
     require_clean()
     if not branch:
         raise Fail(f"{ref}: nenhuma branch local '*/{branch_key(ref)}-*'")
+    if worktree_of(MAIN):
+        raise Fail(f"rode no checkout que está com a {MAIN}: {worktree_of(MAIN)}")
     commits = git("log", "--format=%h %s", f"{MAIN}..{branch}").splitlines()
     if not commits:
         raise Fail(f"{branch} não tem commits além de {MAIN}")
     bad = [c for c in commits if not c.split(" ", 1)[1].startswith(tuple(f"{name}: " for name in prefixes(ref)))]
     if bad:
         raise Fail(f"commits sem o prefixo '{ref}: ':\n  " + "\n  ".join(bad))
-    current, version = next_version()
-    tag = f"v{version}"
-    if git("tag", "--list", tag):
-        raise Fail(f"a tag {tag} já existe")
+    path = worktree_of(branch)
+    if path and git("status", "--porcelain", cwd=path):
+        raise Fail(f"a worktree {path} tem mudanças não commitadas; commite ou descarte antes de integrar")
 
     print(f"{ref} — {plain_title(task['title'])}")
     print(f"  branch {branch}: {len(commits)} commit(s) sobre {MAIN}")
     for c in commits:
         print(f"    {c}")
-    print(f"  {CHECK_CMD} · versão {current} → {version} · CHANGELOG [{version}] · tag {tag}")
-    print(f"  merge --ff-only em {MAIN}" + (f" · push para {REMOTE}" if args.push else " · sem push"))
-    if args.push:
-        # A pushed v* tag triggers the Docker workflow, which publishes a public image.
-        print(f"  ATENÇÃO: o push da tag {tag} dispara .github/workflows/docker.yml e publica a imagem no GHCR (inclusive como latest)")
-    if worktree_of(branch):
-        print(f"  a worktree {worktree_of(branch)} será removida antes da publicação")
+    print(f"  {CHECK_CMD} · merge --ff-only em {MAIN} · sem versão, sem tag, sem push")
+    if path:
+        print(f"  a worktree {path} será removida depois da integração")
     if args.dry_run:
         print("DRY: nada foi alterado")
         return
 
-    release_worktree(branch)
-    git("checkout", branch)
+    # Rebase and check where the branch lives, so a failure leaves its worktree in place.
+    where = path or ROOT
+    start = git("rev-parse", "--abbrev-ref", "HEAD")
+    start = git("rev-parse", "HEAD") if start == "HEAD" else start
+    old = git("rev-parse", branch)
     try:
-        git("rebase", MAIN)
+        if not path:
+            git("checkout", branch)
+        git("rebase", MAIN, cwd=where)
+        print(f"$ {CHECK_CMD}")
+        run(*shlex.split(CHECK_CMD), capture=False, cwd=where)
+        if git("status", "--porcelain", "--untracked-files=no", cwd=where):
+            raise Fail(f"{CHECK_CMD} alterou arquivos versionados")
+        git("checkout", MAIN)
+        git("merge", "--ff-only", branch)
+    except BaseException as exc:  # Ctrl-C during the checks must be undone too.
+        undo_merge(branch, old, where, start)
+        if isinstance(exc, Fail):
+            raise Fail(f"{ref} não foi integrada e tudo voltou ao estado anterior\n{exc}")
+        raise
+    print(f"{ref} integrada: {MAIN} em {git('rev-parse', '--short', 'HEAD')}; sai na próxima versão")
+    try:
+        release_worktree(branch)
+        git("branch", "-d", branch)
     except Fail as exc:
-        # Leave the branch as it was so the conflict can be resolved by hand.
-        git("rebase", "--abort", check=False)
-        raise Fail(f"rebase de {branch} sobre {MAIN} falhou e foi desfeito; resolva manualmente\n{exc}")
-    print(f"$ {CHECK_CMD}")
-    run(*shlex.split(CHECK_CMD), capture=False)
+        print(f"AVISO: a integração está feita, mas a limpeza da branch {branch} falhou: {exc}")
 
-    run(sys.executable, "scripts/version.py", "--bump")
-    CHANGELOG.write_text(roll_changelog(CHANGELOG.read_text(), version, date.today().isoformat(), ref))
-    if not task.get("github"):
-        backlog("task", "edit", ref, "--comment",
-                f"Publicação: versão {version} (tag `{tag}`), branch `{branch}` integrada ao `{MAIN}` por fast-forward.",
-                "--comment-author", author())
-    git("add", "-u")
-    # Commit messages are English (ISSUE-276).
-    git("commit", "-m", f"{ref}: Publish version {version}\n\n{plain_title(task['title'])}")
-    run(sys.executable, "scripts/version.py", "--check-parent")
 
-    git("checkout", MAIN)
-    git("merge", "--ff-only", branch)
-    # Without --cleanup=whitespace git drops a tag message line that starts with "#".
-    git("tag", "-a", tag, "--cleanup=whitespace", "-m", f"{ref} — {plain_title(task['title'])}")
-    git("branch", "-d", branch)
-    print(f"{ref} publicada localmente: {MAIN} em {git('rev-parse', '--short', 'HEAD')}, tag {tag}")
-    if args.push:
-        git("push", REMOTE, MAIN, capture=False)
-        git("push", REMOTE, tag, capture=False)
-        print(f"Enviado para {REMOTE}: {MAIN} e {tag}")
-    else:
-        print(f"Para enviar (com autorização): git push {REMOTE} {MAIN} {tag}")
-    if task.get("github"):
-        mirror().comment(ref, f"Included in version {version}.")
+def last_tag():
+    return git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", MAIN, check=False)
+
+
+def unreleased():
+    # Tasks named by the commits since the last tag, in order, and the commits that name none.
+    tag = last_tag()
+    refs, loose = [], []
+    for subject in git("log", "--reverse", "--format=%s", f"{tag}..{MAIN}" if tag else MAIN).splitlines():
+        match = re.match(rf"(#\d+|{PREFIX.upper()}-\d+): ", subject)
+        if not match:
+            loose.append(subject)
+        elif (ref := resolve(match[1])) not in refs:
+            refs.append(ref)
+    return refs, loose
+
+
+def cmd_release(args):
+    """Turn everything integrated since the last tag into one version; nothing is pushed (#84)."""
+    require_clean()
+    if git("rev-parse", "--abbrev-ref", "HEAD") != MAIN:
+        raise Fail(f"rode no checkout que está com a {MAIN}")
+    refs, loose = unreleased()
+    if not refs:
+        raise Fail(f"nenhuma tarefa integrada desde {last_tag() or 'o início'}")
+    tasks = {ref: read_task(ref) for ref in refs}
+    for ref, task in tasks.items():
+        require_accepted(ref, task)
+    current, version = next_version(args.minor)
+    tag = f"v{version}"
+    if git("tag", "--list", tag):
+        raise Fail(f"a tag {tag} já existe")
+    changelog = roll_changelog(CHANGELOG.read_text(), version, date.today().isoformat(), ", ".join(refs))
+
+    titles = [f"{ref}: {plain_title(task['title'])}" for ref, task in tasks.items()]
+    print(f"Versão {current} → {version} · tag {tag} · {len(refs)} tarefa(s)")
+    for title in titles:
+        print(f"  {title}")
+    if loose:
+        print(f"  e {len(loose)} commit(s) sem tarefa")
+    print(f"\nCHANGELOG [{version}]\n{changelog_section(changelog, version)}\n")
+    if args.dry_run:
+        print("DRY: nada foi alterado")
+        return
+
+    start = git("rev-parse", "HEAD")
+    try:
+        print(f"$ {CHECK_CMD}")
+        run(*shlex.split(CHECK_CMD), capture=False)
+        require_clean()
+        run(sys.executable, "scripts/version.py", "--bump", "minor" if args.minor else "patch")
+        CHANGELOG.write_text(changelog)
+        git("add", "-u")
+        # Commit messages are English (ISSUE-276).
+        git("commit", "-m", f"Release version {version}\n\n" + "\n".join(titles))
+        run(sys.executable, "scripts/version.py", "--check-parent")
+        # Without --cleanup=whitespace git drops a tag message line that starts with "#".
+        git("tag", "-a", tag, "--cleanup=whitespace", "-m", f"TuneTrail {version}\n\n" + "\n".join(titles))
+    except BaseException as exc:  # Ctrl-C during the checks must be undone too.
+        git("reset", "--hard", start)
+        if isinstance(exc, Fail):
+            raise Fail(f"a versão {version} não foi criada e tudo voltou ao estado anterior\n{exc}")
+        raise
+    print(f"Versão {version} criada localmente: {MAIN} em {git('rev-parse', '--short', 'HEAD')}, tag {tag}")
+    for ref, task in tasks.items():
+        try:
+            if task.get("github"):
+                mirror().comment(ref, f"Included in version {version}.")
+            else:
+                backlog("task", "edit", ref, "--comment", f"Publicação: versão {version} (tag `{tag}`).",
+                        "--comment-author", author())
+        except (Fail, issue_github.GitHubError) as exc:
+            # The version exists by now: a missing comment is reported, never a reason to undo it.
+            print(f"AVISO: {ref} ficou sem o comentário da versão: {exc}")
+    print("Para enviar (com autorização do usuário): make release.push")
+
+
+def cmd_push(args):
+    """Send the last release: main up to its tag, the tag and the GitHub release page (#84)."""
+    tag = last_tag()
+    if not tag:
+        raise Fail("nenhuma versão criada")
+    notes = changelog_section(git("show", f"{tag}:CHANGELOG.md"), tag[1:])
+    print(f"Envio de {tag} para {REMOTE}: {MAIN} até a versão, a tag e a página de versão no GitHub")
+    # A pushed v* tag triggers the Docker workflow, which publishes a public image.
+    print(f"  ATENÇÃO: a tag {tag} dispara .github/workflows/docker.yml e publica a imagem no GHCR (inclusive como latest)")
+    if args.dry_run:
+        print("DRY: nada foi enviado")
+        return
+    # Work integrated after the release stays local; only the newest tag is sent.
+    refs = [f"{tag}^{{commit}}:refs/heads/{MAIN}", f"refs/tags/{tag}"]
+    remote_main = git("rev-parse", "--verify", "-q", f"refs/remotes/{REMOTE}/{MAIN}", check=False)
+    if remote_main and git("merge-base", tag, remote_main, check=False) == git("rev-parse", f"{tag}^{{commit}}"):
+        refs = refs[1:]  # The remote branch already holds this release: moving it back would be refused.
+    git("push", "--atomic", "--no-follow-tags", REMOTE, *refs, capture=False)
+    if mirror().enabled():
+        mirror().release(tag, notes)
+    print(f"{tag} enviada para {REMOTE}")
 
 
 def main():
@@ -564,11 +675,17 @@ def main():
     p.add_argument("iss")
     p.add_argument("-m", "--message", required=True, help="o que o usuário aprovou")
     p.set_defaults(func=cmd_accept)
-    p = sub.add_parser("publish", help="publicar tarefa Done com nova versão")
+    p = sub.add_parser("merge", help="integrar tarefa Done na main, sem versão")
     p.add_argument("iss")
     p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--push", action="store_true", help="enviar main e tag (requer autorização do usuário)")
-    p.set_defaults(func=cmd_publish)
+    p.set_defaults(func=cmd_merge)
+    p = sub.add_parser("release", help="criar uma versão com o que foi integrado desde a última tag")
+    p.add_argument("--minor", action="store_true", help="0.M.N → 0.M+1.0 (conjunto de novidades)")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_release)
+    p = sub.add_parser("push", help="enviar a última versão (requer autorização do usuário)")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_push)
     args = parser.parse_args()
     try:
         args.func(args)

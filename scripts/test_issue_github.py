@@ -8,6 +8,8 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE))
+import version  # noqa: E402
 
 # In-memory GitHub kept in a JSON file; FAKE_GH_OFFLINE makes every call fail.
 FAKE_GH = r'''#!/usr/bin/env python3
@@ -51,6 +53,10 @@ else:
         issue()["state"] = "OPEN"
     elif a[:2] == ["issue", "comment"]:
         issue()["comments"].append({"body": sys.stdin.read()})
+    elif a[:2] == ["release", "create"]:
+        if any(r["tag"] == a[2] for r in s.setdefault("releases", [])):
+            sys.exit("a release with the same tag name already exists: " + a[2])
+        s["releases"].append({"tag": a[2], "notes": sys.stdin.read()})
     elif a[:2] == ["label", "list"]:
         out = json.dumps([{"name": v} for v in s["labels"]])
     elif a[:2] == ["label", "create"]:
@@ -175,9 +181,15 @@ class GitHubTaskTests(unittest.TestCase):
         (self.root / "backlog/github.json").write_text(json.dumps({"repo": "me/repo", "issues": {}}))
 
     def versioned(self):
-        # The publish plan reads the current version; nothing is bumped in a dry run.
+        # The files a release reads and rewrites, as scripts/version.py declares them.
         (self.root / "internal/version").mkdir(parents=True)
         (self.root / "internal/version/VERSION").write_text("0.0.7\n")
+        (self.root / "scripts/version.py").write_text((HERE / "version.py").read_text())
+        for name, places in version.PLACES.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("".join(place.replace("@", "0.0.7").rstrip("\n") + "\n" for place in places))
+        (self.root / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n\n- Visible fix (#1).\n")
 
     def local_files(self):
         return sorted(p.name for p in (self.root / "backlog/tasks").glob("*.md"))
@@ -288,9 +300,9 @@ class GitHubTaskTests(unittest.TestCase):
         self.git("add", "fix.txt")
         self.git("commit", "-qm", "Fix without the prefix")
         self.cycle("accept", "1", "-m", "approved")
-        self.assertIn("commits sem o prefixo '#1: '", self.script("issue.py", "publish", "1", "--dry-run").stderr)
+        self.assertIn("commits sem o prefixo '#1: '", self.script("issue.py", "merge", "1", "--dry-run").stderr)
         self.git("commit", "-q", "--amend", "-m", "#1: Fix the bug")
-        plan = self.script("issue.py", "publish", "1", "--dry-run")
+        plan = self.script("issue.py", "merge", "1", "--dry-run")
         self.assertIn("#1 — English bug", plan.stdout, plan.stderr)
         self.assertIn("#1: Fix the bug", plan.stdout)
 
@@ -306,7 +318,7 @@ class GitHubTaskTests(unittest.TestCase):
         self.cycle("start", "ISSUE-001")
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "fix/issue-001-english-title")
         self.cycle("accept", "1", "-m", "approved")
-        self.assertIn("ISSUE-001: Fix the bug", self.script("issue.py", "publish", "1", "--dry-run").stdout)
+        self.assertIn("ISSUE-001: Fix the bug", self.script("issue.py", "merge", "1", "--dry-run").stdout)
 
     def test_local_flag_keeps_a_task_private_and_works_offline(self):
         self.activate()
@@ -325,24 +337,47 @@ class GitHubTaskTests(unittest.TestCase):
 
     # --- the cycle on a GitHub task ----------------------------------------------
 
-    def test_accept_closes_the_issue_and_publish_checks_it(self):
+    def test_accept_closes_the_issue_and_merge_checks_it(self):
         self.moved()
-        refused = self.script("issue.py", "publish", "1", "--dry-run")
-        self.assertIn("só publica tarefa Done", refused.stderr)
+        refused = self.script("issue.py", "merge", "1", "--dry-run")
+        self.assertIn("só integra ou lança tarefa Done", refused.stderr)
         self.cycle("accept", "1", "-m", "approved")
         issue = self.issues()[0]
         self.assertEqual((issue["state"], issue["stateReason"]), ("CLOSED", "COMPLETED"))
         self.assertEqual(issue["comments"][-1]["body"], "Accepted: approved")
         self.assertEqual(self.labels(), {"bug", "ingest", "closed"})
-        # Accepted now: publishing gets past the status checks and stops at the missing branch.
-        self.assertIn("nenhuma branch", self.script("issue.py", "publish", "1", "--dry-run").stderr)
+        # Accepted now: merging gets past the status checks and stops at the missing branch.
+        self.assertIn("nenhuma branch", self.script("issue.py", "merge", "1", "--dry-run").stderr)
+
+    def test_issue_hears_of_the_version_on_release_and_push_creates_the_page(self):
+        self.activate()
+        self.versioned()
+        self.git("add", ".")
+        self.git("commit", "-qm", "Add version files")
+        bare = self.root.parent / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+        self.git("remote", "set-url", "origin", str(bare))
+        self.cycle("new", "English bug")
+        self.cycle("start", "1")
+        (self.root / "fix.txt").write_text("fixed\n")
+        self.git("add", "fix.txt")
+        self.git("commit", "-qm", "#1: Fix the bug")
+        self.cycle("accept", "1", "-m", "approved")
+        self.cycle("merge", "1")
+        self.assertEqual(self.issues()[0]["comments"][-1]["body"], "Accepted: approved")
+        self.cycle("release")
+        self.assertEqual(self.issues()[0]["comments"][-1]["body"], "Included in version 0.0.8.")
+        self.assertNotIn("releases", self.github(), "only the push publishes the page")
+        for _ in range(2):  # sending again finds the page and succeeds
+            self.cycle("push")
+        self.assertEqual(self.github()["releases"], [{"tag": "v0.0.8", "notes": "- Visible fix (#1)."}])
 
     def test_closed_as_not_planned_is_cancelled_not_accepted(self):
         self.moved()
         state = self.github()
         state["issues"][0].update(state="CLOSED", stateReason="NOT_PLANNED")
         self.state.write_text(json.dumps(state))
-        self.assertIn("Cancelada", self.script("issue.py", "publish", "1", "--dry-run").stderr)
+        self.assertIn("Cancelada", self.script("issue.py", "merge", "1", "--dry-run").stderr)
         self.assertIn("foi cancelada", self.script("issue.py", "accept", "1", "-m", "x").stderr)
         self.assertIn("reabra-a", self.script("issue.py", "start", "1").stderr)
 

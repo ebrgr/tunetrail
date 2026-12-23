@@ -235,3 +235,11 @@ class Mirror:
         self.comment(ref, f"Accepted: {message}")
         gh("issue", "close", self.number(ref), "-R", self.read()["repo"], "--reason", "completed")
         self.set_state(ref, CLOSED_LABEL)
+
+    def release(self, tag, notes):
+        """Create the release page of a pushed tag; running it again changes nothing."""
+        try:
+            gh("release", "create", tag, "-R", self.read()["repo"], "--verify-tag", "--title", tag, "--notes-file", "-", body=notes)
+        except GitHubError as exc:
+            if "already exists" not in str(exc):
+                raise

@@ -179,6 +179,12 @@ class VersionTests(unittest.TestCase):
         self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.1.1\n")
         self.commit()
         self.assertEqual(self.run_version("--check-parent").returncode, 0)
+        # The minor bump opens the next line (#84).
+        result = self.run_version("--bump", "minor")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.2.0\n")
+        self.commit()
+        self.assertEqual(self.run_version("--check-parent").returncode, 0)
         self.files("0.0.300")
         self.commit()
         self.assertNotEqual(self.run_version("--check-not-lower").returncode, 0)

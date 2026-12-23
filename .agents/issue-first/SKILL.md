@@ -1,6 +1,6 @@
 ---
 name: issue-first
-description: Porta de entrada de qualquer mudança no TuneTrail. Consulte no INÍCIO do trabalho. Mudança funcional — correção de bug, funcionalidade, mudança de comportamento/UX, refatoração que não se prova neutra — exige uma issue no GitHub (#N) ANTES do código, uma branch com o número da tarefa, aceite do usuário (status Done) e publicação com `make issue.publish`, que incrementa a versão. Só mudanças que não alteram o comportamento em runtime (formatação, lint, comentários, testes, docs) dispensam a tarefa. Na dúvida, trate como funcional.
+description: Porta de entrada de qualquer mudança no TuneTrail. Consulte no INÍCIO do trabalho. Mudança funcional — correção de bug, funcionalidade, mudança de comportamento/UX, refatoração que não se prova neutra — exige uma issue no GitHub (#N) ANTES do código, uma branch com o número da tarefa, aceite do usuário (status Done) e integração na main com `make issue.merge`; a versão sai depois, com `make release`. Só mudanças que não alteram o comportamento em runtime (formatação, lint, comentários, testes, docs) dispensam a tarefa. Na dúvida, trate como funcional.
 ---
 
 # Issue-first: registre antes de corrigir
@@ -20,7 +20,7 @@ mecânicas. Use-os; eles recusam atalhos que quebram o ciclo.
 Uma pergunta decide: *isto pode alterar o que o TuneTrail faz em runtime, ou
 causar regressão?*
 
-**Funcional — trilha completa (tarefa → branch → aceite → publicação):**
+**Funcional — trilha completa (tarefa → branch → aceite → integração):**
 - Correções de bug (qualquer comportamento que um usuário poderia encontrar).
 - Funcionalidades novas.
 - Mudanças perceptíveis: um padrão, um fluxo, um texto, uma opção de configuração,
@@ -34,12 +34,12 @@ causar regressão?*
 - Testes que não mudam o código principal.
 
 Na trilha funcional as peças andam juntas: **sem tarefa ⇒ sem branch; tarefa ⇒
-branch + publicação.** Nunca meio-termo. Se não souber em qual trilha está, pergunte
+branch + integração.** Nunca meio-termo. Se não souber em qual trilha está, pergunte
 ao usuário.
 
 ## Ciclo da tarefa
 
-`Aberta → Planejada → Em andamento → (Aguardando aceite) → Done → publicada`
+`Aberta → Planejada → Em andamento → (Aguardando aceite) → Done → integrada → lançada`
 
 Aguardando aceite é opcional: o usuário pode aceitar direto de Em andamento.
 
@@ -49,7 +49,9 @@ Aguardando aceite é opcional: o usuário pode aceitar direto de Em andamento.
 | Iniciar | `make issue.start ISSUE=60` | Cria/abre a branch `<tipo>/60-<slug>` a partir do `main`, marca Em andamento e comenta |
 | Enviar para aceite (opcional) | `make issue.review ISSUE=60 MSG="Verificação: ..."` | Roda `make check`; se verde, marca Aguardando aceite com o comentário. **Avise o usuário** |
 | Aceite | *usuário* | Só o usuário aprova. Depois registre: `make issue.accept ISSUE=60 MSG="approved by the user on DD/MM/YYYY"` (no GitHub comenta e fecha a issue como *completed*; em tarefa local marca Done com o comentário `Aceite:`). No GitHub há aberta ou fechada, com label `open`, `in progress` ou `closed`, e fechar é decisão do usuário |
-| Publicar | `make issue.publish ISSUE=60` (`DRY=1` para simular, `PUSH=1` para enviar) | Ver abaixo |
+| Integrar | `make issue.merge ISSUE=60` (`DRY=1` para simular) | Leva à `main`, sem versão; ver abaixo |
+| Lançar | `make release` (`MINOR=1` para 0.M+1.0, `DRY=1` para simular) | Uma versão com tudo o que foi integrado |
+| Enviar | `make release.push` | `main`, tag, imagem pública e página no GitHub; exige autorização |
 
 `ISSUE` é o número da issue no GitHub: `60` ou `#60`. Uma issue aberta antes da mudança também aceita o código antigo (`ISSUE-396`).
 
@@ -74,7 +76,7 @@ critérios de aceite com `--ac`.
 **Todo commit da branch começa com `#N: `** no título, por exemplo
 `#60: Fix the history pagination`. Use `git commit -m`: no editor do git uma linha
 que começa com `#` é comentário (`make issue.start` troca esse caractere para `;`
-neste repositório). A publicação recusa a branch se algum
+neste repositório). A integração recusa a branch se algum
 commit não tiver o prefixo — corrija com `git commit --amend` (último commit) ou
 `git rebase -i main` (feito pelo usuário; agentes não usam modo interativo).
 
@@ -94,52 +96,49 @@ Aguardando aceite, ele deve avisar o usuário na própria resposta**, com:
 
 - o ID e o título da tarefa (`#61 — ...`);
 - o que foi verificado (o mesmo conteúdo do comentário);
-- o que falta para publicar: o aceite do usuário.
+- o que falta para integrar: o aceite do usuário.
 
 Uma tarefa não pode ficar em Aguardando aceite sem que o usuário saiba.
 
 ### 6. Aceite
 **Done só com aceite explícito do usuário**, registrado em comentário que contenha
-uma linha iniciada por `Aceite`. A publicação verifica os dois. Chegar a Aguardando
+uma linha iniciada por `Aceite`. A integração verifica os dois. Chegar a Aguardando
 aceite não é aceite; testes verdes não são aceite.
 
-### 7. Publicar
-`make issue.publish ISSUE=N` exige árvore limpa, tarefa Done com comentário de
-aceite e exatamente uma branch `*/N-*`. Então:
+### 7. Integrar
+`make issue.merge ISSUE=N` exige árvore limpa, tarefa Done com comentário de aceite e
+exatamente uma branch `*/N-*`, e roda no checkout que está com a `main`. Ele faz rebase da
+branch sobre a `main` local, roda `make check`, faz `merge --ff-only` e apaga a worktree e a
+branch local. Não cria versão nem tag: a linha do CHANGELOG fica em `[Unreleased]`.
 
-1. faz rebase da branch sobre o `main` local;
+Se o rebase der conflito ou o check falhar, tudo volta ao estado anterior. Resolva na branch
+da tarefa e repita.
+
+### 8. Lançar uma versão
+**Quem decide quando lançar é o usuário.** `make release` exige a `main` limpa e reúne todas
+as tarefas integradas desde a última tag:
+
+1. recusa se alguma delas não estiver aceita (reaberta, por exemplo);
 2. roda `make check`;
-3. incrementa a versão (`scripts/version.py --bump`, 0.7 → 0.8);
-4. transforma `## [Unreleased]` do `CHANGELOG.md` em `## [0.8] - AAAA-MM-DD` e abre
-   um `[Unreleased]` vazio;
-5. comenta na tarefa a versão publicada;
-6. cria o commit `#N: Publish version 0.8` e valida com `version.py --check-parent`;
-7. faz `merge --ff-only` no `main`, cria a tag anotada `v0.8` e apaga a branch local.
+3. incrementa a versão e transforma `[Unreleased]` na seção da versão;
+4. cria o commit `Release version X`, com a lista das issues, e a tag anotada local;
+5. comenta a versão em cada issue.
 
-**Push só com `PUSH=1`**, e `PUSH=1` só pode ser digitado/autorizado pelo usuário
-naquela publicação. Um agente nunca adiciona `PUSH=1` por conta própria; aprovação
-de uma publicação anterior não vale para a próxima. Sem `PUSH=1`, tudo fica local.
+- `make release`: correções, 0.2.0 → 0.2.1. `MINOR=1`: conjunto de novidades, 0.1.19 → 0.2.0.
+  Pergunte ao usuário qual, se ele não disser.
+- Use `DRY=1` primeiro: mostra as tarefas e as notas sem alterar nada.
+- Correção urgente ou de segurança: integre e lance na hora, com os mesmos dois comandos. A
+  versão leva junto o que já estava integrado; avise o usuário do que mais vai sair.
 
-**O que `PUSH=1` dispara:** envia `main` e a tag `v0.x` ao `origin`. O push da tag
-aciona `.github/workflows/docker.yml`, que roda os testes e, se passarem, constrói e
-publica a imagem no GHCR com a tag da versão **e como `latest`**. Ou seja, cada
-`PUSH=1` é uma versão pública da imagem. Ao pedir ou confirmar `PUSH=1`, diga isso
-ao usuário. Sem `PUSH=1`, a tag fica só local e nenhuma imagem é publicada.
+### 9. Enviar
+`make release.push` envia a `main` até a última versão, só a tag dela e cria a página da versão
+no GitHub com as notas do CHANGELOG. O que foi integrado depois da versão continua local.
+**Só com autorização do usuário para aquela versão:** a aprovação de um envio anterior não
+vale para o próximo.
 
-Use `DRY=1` primeiro: ele valida e mostra o plano sem alterar nada.
-
-**Quando publicar versão** (regra do ROADMAP doc-032, §Versionamento):
-
-- A tarefa **muda o produto** — comportamento, interface, dados, API ou forma de
-  instalar (`bug`, `feature`, `enhancement`, `chore` que altere imagem ou
-  implantação): `make issue.publish`, uma versão por tarefa, na ordem do aceite.
-- A tarefa **não muda o produto** — estudo, documentação, testes, ferramentas, CI,
-  registros do backlog: depois do aceite, registre o comentário de publicação e faça
-  merge fast-forward no `main` sem versão nem tag (`git checkout main && git merge
-  --ff-only <branch> && git branch -d <branch>`). Entradas no CHANGELOG, se houver,
-  esperam a próxima versão publicada.
-
-Em caso de dúvida sobre o tipo, pergunte ao usuário antes de publicar.
+**O que ele dispara:** a tag aciona `.github/workflows/docker.yml`, que roda os testes e, se
+passarem, publica a imagem no GHCR com a tag da versão **e como `latest`**. Diga isso ao
+usuário ao pedir a autorização.
 
 ## Bug em trabalho não publicado: reabra a tarefa
 
@@ -154,7 +153,7 @@ no `CHANGELOG.md`.
 - `#60: ...` no título — o commit pertence à tarefa (obrigatório na branch).
 - Para citar outra tarefa no corpo, use `Ref #55` ou `Part of #33`.
 - O fechamento não depende de palavra-chave no commit: quem fecha é o aceite
-  (Done) e quem publica é `make issue.publish`.
+  (Done), quem leva à `main` é `make issue.merge` e quem cria a versão é `make release`.
 
 ## O que uma boa tarefa contém
 
@@ -185,5 +184,5 @@ desatualizados. Ideias ainda sem tarefa vão como lista simples, sem caixas.
 
 Mensagens de commit se perdem; tarefas são pesquisáveis, ligáveis e guardam
 achados, causa raiz e motivação — o registro que você vai querer quando uma
-regressão aparecer meses depois. A versão por tarefa faz cada publicação apontar
-para exatamente uma tarefa aceita.
+regressão aparecer meses depois. Cada versão lista as tarefas
+aceitas que contém, no commit, na tag e no CHANGELOG.

@@ -7,7 +7,7 @@ description: Keep CHANGELOG.md current. When a change is user-visible — a new 
 
 `CHANGELOG.md` is the user-facing record of what changed between versions — what a
 user reads when deciding whether and what to upgrade. Keep it current *as you
-work*, not retroactively at publication time.
+work*, not retroactively at release time.
 
 The file follows [Keep a Changelog](https://keepachangelog.com/): a
 `## [Unreleased]` section on top, then one `## [X.Y] - YYYY-MM-DD` section per
@@ -49,7 +49,7 @@ since it (see the `issue-first` skill). When it is both — new code repeating a
 old limitation on a new path — **the entry covers only the published half**,
 which is usually narrower than the task title.
 
-Decide it when you write the entry, not at publication time: you know then.
+Decide it when you write the entry, not at release time: you know then.
 
 ## How to write it
 
@@ -79,28 +79,24 @@ Decide it when you write the entry, not at publication time: you know then.
 - Group entries under `### Added`, `### Changed`, `### Fixed`, `### Removed` or
   `### Security`. A single stray entry doesn't need a group.
 
-## On publication
+## On release
 
-When work is published as version `X.Y`:
+A merged task keeps its entry under `## [Unreleased]`. `make release` later turns
+everything there into `## [X.Y.Z] - YYYY-MM-DD`, leaves a fresh `[Unreleased]`
+above it and writes `- No user-visible changes (#65).` when there was nothing, all
+in the commit the tag points at. That section **is** the release notes, also on the
+GitHub release page. Don't edit the headings by hand.
 
-1. Rename the current `## [Unreleased]` content into `## [X.Y] - YYYY-MM-DD`
-   (the publication date).
-2. Leave a fresh, empty `## [Unreleased]` above it.
-3. If `[Unreleased]` was empty, the section still gets a line saying so
-   (`- No user-visible changes (#65).`), so every version has a section.
+Several tasks now share `[Unreleased]`: add your line under the group that already
+exists (`### Fixed`, for example) instead of repeating the heading.
 
-Do it in the same commit the version tag points at, so the tagged commit's
-`## [X.Y]` section **is** the release notes. If the project has a publish command
-(for example `make issue.publish`), it does these steps — don't edit the headings
-by hand on top of it.
-
-**Never invent entries at publication time** — they should already be there from
+**Never invent entries at release time** — they should already be there from
 the work. The one exception is an entry that was *owed* and never written: before
-publishing, skim `git log <last-tag>..HEAD` for user-visible changes with no entry.
+releasing, skim `git log <last-tag>..HEAD` for user-visible changes with no entry.
 Adding a missing one then is a repair, not a retrofit, and goes in the task's
-branch as a normal commit.
+branch, or in its own commit on `main`, before `make release`.
 
-Read the section before publishing, as the user will: a wall of prose is the
+Read the section in `make release DRY=1`, as the user will: a wall of prose is the
 moment to tighten it, because after the tag the notes are part of history.
 
 ## Language

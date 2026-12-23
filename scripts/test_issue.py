@@ -62,7 +62,7 @@ class FrontMatterTests(unittest.TestCase):
         self.assertEqual(issue.front_field(front, "status"), "")
 
 
-class PublishTests(unittest.TestCase):
+class ReleaseTests(unittest.TestCase):
     prefix = "issue"
 
     def setUp(self):
@@ -114,38 +114,149 @@ class PublishTests(unittest.TestCase):
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
 
-    def publish(self, *args):
-        return subprocess.run([sys.executable, "scripts/issue.py", "publish", "1", *args],
-                              cwd=self.root, env=self.env, capture_output=True, text=True)
+    def script(self, *args, **env):
+        return subprocess.run([sys.executable, "scripts/issue.py", *args],
+                              cwd=self.root, env={**self.env, **env}, capture_output=True, text=True)
 
-    def test_publish_bumps_tags_and_fast_forwards(self):
-        # A disposable publication uses the patch version in tags, comments and changelog.
-        result = self.publish()
+    def ok(self, *args, **env):
+        result = self.script(*args, **env)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        return result
+
+    def merge(self, *args, **env):
+        return self.script("merge", "1", *args, **env)
+
+    def state(self):
+        # Everything a refused or failed command must leave untouched.
+        return (self.git("for-each-ref"), self.git("rev-parse", "--abbrev-ref", "HEAD"), self.git("status", "--porcelain"))
+
+    def second_task(self):
+        # Another accepted task on its own branch, started from the same main.
+        path = self.root / f"backlog/tasks/{self.prefix}-002 - 002-—-Outra.md"
+        path.write_text(next((self.root / "backlog/tasks").iterdir()).read_text().replace("001", "002").replace("Teste", "Outra"))
+        self.git("checkout", "-q", "-b", f"feat/{self.prefix}-002-outra", "main")
+        (self.root / "second.txt").write_text("y\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", f"{self.prefix.upper()}-002: Adiciona outra")
+        self.git("checkout", "-q", "main")
+
+    def test_merge_keeps_version_and_creates_no_tag(self):
+        result = self.merge()
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "main")
-        self.assertEqual(self.git("log", "-1", "--format=%s"), f"{self.ref}: Publish version 0.0.8")
-        self.assertEqual(self.git("describe", "--tags"), "v0.0.8")
-        self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.0.8\n")
-        self.assertIn("## [0.0.8] - ", (self.root / "CHANGELOG.md").read_text())
-        self.assertIn("Publicação: versão 0.0.8", next((self.root / "backlog/tasks").iterdir()).read_text())
+        self.assertEqual(self.git("log", "-1", "--format=%s"), f"{self.ref}: Corrige teste")
+        self.assertEqual(self.git("tag"), "")
+        self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.0.7\n")
+        self.assertIn("## [Unreleased]\n\n- Visible fix", (self.root / "CHANGELOG.md").read_text())
+        self.assertNotIn("Publicação", next((self.root / "backlog/tasks").iterdir()).read_text())
         self.assertEqual(self.git("branch", "--list", f"fix/{self.prefix}-001-teste"), "")
+
+    def test_merge_dry_run_changes_nothing(self):
+        before = self.state()
+        self.ok("merge", "1", "--dry-run")
+        self.assertEqual(self.state(), before)
+
+    def test_failed_check_undoes_the_merge(self):
+        # The rebase already rewrote the branch when the check fails.
+        self.git("checkout", "-q", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "Main moved on")
+        before = self.state()
+        result = self.merge(CHECK_CMD="false")
+        self.assertIn("voltou ao estado anterior", result.stderr)
+        self.assertEqual(self.state(), before)
+
+    def test_check_that_edits_tracked_files_undoes_the_merge(self):
+        before = self.state()
+        result = self.merge(CHECK_CMD=f"{sys.executable} -c \"open('feature.txt','a').write('z')\"")
+        self.assertIn("alterou arquivos versionados", result.stderr)
+        self.assertEqual(self.state(), before)
+
+    def test_rebase_conflict_is_undone_and_reported(self):
+        self.git("checkout", "-q", "main")
+        (self.root / "feature.txt").write_text("other\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "Conflict")
+        before = self.state()
+        result = self.merge()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("rebase", result.stderr)
+        self.assertEqual(self.state(), before)
+
+    def test_release_groups_every_merged_task(self):
+        self.second_task()
+        self.ok("merge", "1")
+        self.ok("merge", "2")
+        self.assertIn("make release.push", self.ok("release").stdout)
+        self.assertEqual(self.git("describe", "--tags"), "v0.0.8")
+        self.assertEqual(self.git("log", "-1", "--format=%B"),
+                         f"Release version 0.0.8\n\n{self.ref}: Teste\n{self.prefix.upper()}-002: Outra")
+        self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.0.8\n")
+        self.assertIn("## [Unreleased]\n\n## [0.0.8] - ", (self.root / "CHANGELOG.md").read_text())
+        for path in (self.root / "backlog/tasks").iterdir():
+            self.assertIn("Publicação: versão 0.0.8", path.read_text())
         self.assertEqual(self.git("status", "--porcelain"), "")
+        # The next release starts after this tag.
+        self.assertIn("nenhuma tarefa integrada desde v0.0.8", self.script("release").stderr)
 
-    def test_dry_run_changes_nothing(self):
-        # The dry run announces a SemVer patch increment without mutation.
-        head = self.git("rev-parse", "HEAD")
-        result = self.publish("--dry-run")
-        self.assertEqual(result.returncode, 0, result.stderr)
+    def test_minor_release_opens_the_next_line(self):
+        self.ok("merge", "1")
+        self.ok("release", "--minor")
+        self.assertEqual(self.git("describe", "--tags"), "v0.1.0")
+        self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.1.0\n")
+
+    def test_release_dry_run_changes_nothing(self):
+        self.ok("merge", "1")
+        before = self.state()
+        result = self.ok("release", "--dry-run")
         self.assertIn("0.0.7 → 0.0.8", result.stdout)
-        self.assertEqual(self.git("rev-parse", "HEAD"), head)
-        self.assertEqual(self.git("tag"), "")
+        self.assertIn("- Visible fix (ISSUE-001).", result.stdout)
+        self.assertEqual(self.state(), before)
 
-    def test_dry_run_push_warns_about_image_publication(self):
-        # Dry runs never push; they only announce what PUSH=1 would trigger.
-        result = self.publish("--dry-run", "--push")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("publica a imagem no GHCR", result.stdout)
-        self.assertEqual(self.git("tag"), "")
+    def test_failed_release_is_undone(self):
+        self.ok("merge", "1")
+        before = self.state()
+        self.assertIn("voltou ao estado anterior", self.script("release", CHECK_CMD="false").stderr)
+        self.assertEqual(self.state(), before)
+        # A place out of sync stops version.py after the check.
+        (self.root / "README.md").write_text("stale\n")
+        self.git("commit", "-qam", "Break a version place")
+        before = self.state()
+        self.assertIn("out of sync", self.script("release").stderr)
+        self.assertEqual(self.state(), before)
+
+    def test_release_refuses_reopened_task_dirty_tree_other_branch_and_existing_tag(self):
+        self.assertIn("rode no checkout", self.script("release").stderr)
+        self.ok("merge", "1")
+        self.task("Em andamento", "Aceite: aprovada.")
+        self.assertIn("só integra ou lança tarefa Done", self.script("release").stderr)
+        self.task("Done", "Aceite: aprovada.")
+        (self.root / "README.md").write_text("changed\n")
+        self.assertIn("README.md", self.script("release").stderr)
+        self.git("checkout", "README.md")
+        self.git("tag", "v0.0.8", "main~1")
+        self.assertIn("a tag v0.0.8 já existe", self.script("release").stderr)
+
+    def test_push_sends_only_the_release(self):
+        remote = tempfile.TemporaryDirectory()
+        self.addCleanup(remote.cleanup)
+        subprocess.run(["git", "init", "-q", "--bare", remote.name], check=True)
+        self.git("remote", "add", "origin", remote.name)
+        heads = lambda: self.git("ls-remote", "origin")
+        self.ok("merge", "1")
+        self.git("tag", "-a", "v0.0.7", "main~1", "-m", "older, never sent")
+        self.ok("release")
+        released = self.git("rev-parse", "HEAD")
+        self.git("commit", "-q", "--allow-empty", "-m", "Not released yet")
+        self.assertIn("publica a imagem no GHCR", self.ok("push", "--dry-run").stdout)
+        self.assertEqual(heads(), "")
+        self.ok("push")
+        self.assertIn(f"{released}\trefs/heads/main", heads())
+        self.assertIn("refs/tags/v0.0.8", heads())
+        self.assertNotIn("v0.0.7", heads())
+        # Repeating it is harmless, also once the remote branch is ahead of the release.
+        self.git("push", "-q", "origin", "main")
+        self.ok("push")
+        self.assertIn(self.git("rev-parse", "main") + "\trefs/heads/main", heads())
 
     def fake_orca(self):
         # Minimal stand-in for the Orca CLI: worktree create/rm through plain git (ISSUE-129).
@@ -168,19 +279,24 @@ print("{}")
         self.addCleanup(fake.unlink)
         self.env["ORCA_BIN"] = str(fake)
 
-    def test_publish_removes_clean_worktree_of_the_branch(self):
+    def test_merge_removes_clean_worktree_of_the_branch(self):
         self.fake_orca()
         branch = f"fix/{self.prefix}-001-teste"
         self.git("checkout", "-q", "main")
-        wt = str(self.root) + "-wt-publish"
+        wt = str(self.root) + "-wt-merge"
         self.git("worktree", "add", "-q", wt, branch)
         self.addCleanup(lambda: subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=self.root, capture_output=True))
-        result = self.publish()
+        # A failed check keeps the worktree, on the branch as it was.
+        before = self.state()
+        self.assertNotEqual(self.merge(CHECK_CMD="false").returncode, 0)
+        self.assertEqual(self.state(), before)
+        self.assertTrue(Path(wt).exists())
+        result = self.merge()
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertFalse(Path(wt).exists())
-        self.assertEqual(self.git("describe", "--tags"), "v0.0.8")
+        self.assertEqual(self.git("log", "-1", "--format=%s"), f"{self.ref}: Corrige teste")
 
-    def test_publish_refuses_dirty_worktree(self):
+    def test_merge_refuses_dirty_worktree(self):
         self.fake_orca()
         branch = f"fix/{self.prefix}-001-teste"
         self.git("checkout", "-q", "main")
@@ -188,7 +304,7 @@ print("{}")
         self.git("worktree", "add", "-q", wt, branch)
         self.addCleanup(lambda: subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=self.root, capture_output=True))
         (Path(wt) / "feature.txt").write_text("unsaved\n")
-        result = self.publish()
+        result = self.merge()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("mudanças não commitadas", result.stderr)
         self.assertEqual(self.git("tag"), "")
@@ -210,14 +326,14 @@ print("{}")
 
     def assertRejected(self, needle):
         head = self.git("rev-parse", "HEAD")
-        result = self.publish()
+        result = self.merge()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(needle, result.stderr)
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
 
     def test_rejects_task_not_done(self):
         self.task("Aguardando aceite", "Verificação: ok.")
-        self.assertRejected("só publica tarefa Done")
+        self.assertRejected("só integra ou lança tarefa Done")
 
     def test_rejects_done_without_acceptance(self):
         self.task("Done", "Verificação: ok.")
@@ -233,13 +349,8 @@ print("{}")
         (self.root / "README.md").write_text("changed\n")
         self.assertRejected("README.md")
 
-    def test_rejects_existing_tag(self):
-        # Protect an existing SemVer tag from replacement.
-        self.git("tag", "v0.0.8", "main")
-        self.assertRejected("a tag v0.0.8 já existe")
 
-
-class OtherPrefixPublishTests(PublishTests):
+class OtherPrefixReleaseTests(ReleaseTests):
     # Same journeys with a different Backlog.md task_prefix, proving it is read from config.
     prefix = "task"
 

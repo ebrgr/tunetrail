@@ -29,8 +29,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      # The version rises once per published task (ISSUE-060), so ordinary commits
-      # may keep it; publish commits are checked strictly by make issue.publish.
+      # The version rises once per release (#84), so ordinary commits
+      # may keep it; release commits are checked strictly by make release.
       - name: Check synchronized and non-decreasing version
         run: python3 scripts/version.py --check-not-lower
       - name: Validate language catalogs and localization

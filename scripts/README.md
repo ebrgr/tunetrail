@@ -2,7 +2,7 @@
 
 ## Suíte e2e
 
-`make e2e` constrói o binário e roda `scripts/e2e.py`, que executa as jornadas de ponta a ponta contra o binário real, cada uma com servidores em `127.0.0.1`, dados fictícios em diretório descartável e serviços externos desligados. Nenhuma lê `.env` nem o banco operacional. A suíte faz parte de `make check`, portanto do CI e de `make issue.review`/`issue.publish`.
+`make e2e` constrói o binário e roda `scripts/e2e.py`, que executa as jornadas de ponta a ponta contra o binário real, cada uma com servidores em `127.0.0.1`, dados fictícios em diretório descartável e serviços externos desligados. Nenhuma lê `.env` nem o banco operacional. A suíte faz parte de `make check`, portanto do CI e de `make issue.review`, `issue.merge` e `release`.
 
 ```sh
 make e2e                                               # todas as jornadas, duas simultâneas
@@ -112,11 +112,14 @@ Nomes antigos dos scripts mantidos (ISSUE-063):
 ## Ciclo das tarefas
 
 `issue.py` automatiza o ciclo do Backlog.md descrito na skill `issue-first`:
-`make issue.new`, `issue.start`, `issue.review` e `issue.publish`. A publicação
-só aceita tarefa Done com comentário de aceite, roda `make check`, incrementa a
-versão com `version.py`, cria a seção da versão no `CHANGELOG.md`, faz
-fast-forward no `main` e cria a tag; `DRY=1` simula e `PUSH=1` envia.
-Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commitado, as worktrees o ligam ao checkout principal (`orca-setup.sh`) e a mensagem do commit de publicação é `#N: Publish version X` (`N` é o número da issue no GitHub).
+`make issue.new`, `issue.start`, `issue.review`, `issue.accept` e `issue.merge`.
+A integração só aceita tarefa Done com comentário de aceite, roda `make check` e
+faz fast-forward no `main`, sem versão nem tag. `make release` reúne o que foi
+integrado desde a última tag: roda `make check`, incrementa a versão com
+`version.py` (`MINOR=1` abre a próxima linha 0.M), cria a seção da versão no
+`CHANGELOG.md` e a tag. Se algo falhar, os dois desfazem tudo. `make release.push`
+envia a versão e cria a página dela no GitHub. `DRY=1` simula qualquer um dos três.
+Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commitado, as worktrees o ligam ao checkout principal (`orca-setup.sh`) e a mensagem do commit de versão é `Release version X`, com a lista das issues no corpo.
 `make issue.test` testa o fluxo em repositórios descartáveis, com um `gh` falso.
 
 ### Tarefas no GitHub Issues (ISSUE-277)

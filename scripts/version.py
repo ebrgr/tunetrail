@@ -56,17 +56,19 @@ def synchronized(contents, current, replacement):
 def main():
     # Compare (line, patch) pairs, including the historical 0.N parents.
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bump", action="store_true", help="Increment the patch version and synchronize current files")
-    parser.add_argument("--check-parent", action="store_true", help="Require a higher version than the parent commit (publish commits)")
-    # CI checks ordinary commits: since ISSUE-060 the version rises once per published task, not per commit.
+    parser.add_argument("--bump", nargs="?", const="patch", choices=["patch", "minor"],
+                        help="Start the next patch (default) or minor version and synchronize current files")
+    parser.add_argument("--check-parent", action="store_true", help="Require a higher version than the parent commit (release commits)")
+    # CI checks ordinary commits: since ISSUE-060 the version rises once per release, not per commit.
     parser.add_argument("--check-not-lower", action="store_true", help="Allow the parent's version but reject a lower one (CI)")
     args = parser.parse_args()
     current = SOURCE.read_text().strip()
     match = re.fullmatch(PATTERN, current)
     if not match:
         raise SystemExit("Invalid TuneTrail 0.M.N version: " + current)
-    next_version = f"0.{match[1]}.{int(match[2]) + 1}"
     number = (int(match[1]), int(match[2]))
+    # A minor bump opens the next release line and restarts its patch count (#84).
+    next_version = f"0.{number[0] + 1}.0" if args.bump == "minor" else f"0.{number[0]}.{number[1] + 1}"
     contents = {name: (ROOT / name).read_text() for name in PLACES}
     bumped = synchronized(contents, current, next_version)
     if args.check_parent or args.check_not_lower:

@@ -127,7 +127,9 @@ make issue.new T="Title" TYPE=bug L=ui M=m-6   # create a task
 make issue.start ISSUE=N                       # branch <type>/issue-NNN-slug, mark it in progress
 make issue.worktree ISSUE=N AGENT=claude       # the same in its own Orca worktree, with an agent
 make issue.review ISSUE=N MSG="..."            # run the checks and send it for acceptance
-make issue.publish ISSUE=N                     # after acceptance: version, CHANGELOG, tag, fast-forward main
+make issue.merge ISSUE=N                       # after acceptance: checks and fast-forward main, no version
+make release                                   # one version with everything merged since the last tag
+make release.push                              # send it: main, tag, image and GitHub release page
 ```
 
-`make issue.publish` bumps `internal/version/VERSION`, closes the `[Unreleased]` section of `CHANGELOG.md` and creates the tag locally. It pushes only when `PUSH=1` is given, and `DRY=1` previews it. Nothing is pushed without the maintainer's authorization.
+`make issue.merge` leaves the CHANGELOG entry under `[Unreleased]`. `make release` bumps `internal/version/VERSION` (a patch, or the next minor with `MINOR=1`), closes the `[Unreleased]` section of `CHANGELOG.md` and creates the tag locally. Both undo everything when a check fails. `DRY=1` previews any of the three commands. Only `make release.push` sends anything, and it needs the maintainer's authorization.
