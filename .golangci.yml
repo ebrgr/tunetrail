@@ -21,7 +21,8 @@ linters:
   settings:
     gosec:
       excludes:
-        # Unhandled errors: errcheck reports every one of them, and more (compared line by line in #91).
+        # Unhandled errors: errcheck finds every one of them (compared line by line in #91). The ones it
+        # does not report match its exclusions below or a //nolint:errcheck, each with its reason.
         - G104
     staticcheck:
       # Only the correctness rules; the style ones (S, ST, QF) stay off.
