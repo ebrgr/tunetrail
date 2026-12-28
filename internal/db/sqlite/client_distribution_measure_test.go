@@ -38,5 +38,9 @@ func planOf(t *testing.T, s *Sqlite, query string, args ...any) string {
 		}
 		lines = append(lines, detail)
 	}
+	// An interrupted read would return a partial plan.
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return strings.Join(lines, " · ")
 }

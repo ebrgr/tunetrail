@@ -185,7 +185,7 @@ func (c *packageContent) verify(ctx context.Context) (history *os.File, err erro
 	defer func() {
 		if err != nil {
 			temporary.Close()
-			os.Remove(temporary.Name())
+			os.Remove(temporary.Name()) //nolint:errcheck // best-effort cleanup of the partial file; the first error is returned
 		}
 	}()
 	reader, err := c.members[export.PackageHistoryFile].Open()

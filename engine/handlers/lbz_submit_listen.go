@@ -338,7 +338,7 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 func writeListenOK(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte("{\"status\": \"ok\"}"))
+	w.Write([]byte("{\"status\": \"ok\"}")) //nolint:errcheck // the client is gone; nothing left to answer
 }
 
 // nowPlayingRelaySlots bounds best-effort work without delaying the player.

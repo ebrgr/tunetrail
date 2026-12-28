@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 // backupBeforeProfiles takes a consistent SQLite snapshot, including committed WAL
 // pages. Unlike copying koito.db, VACUUM INTO also works with an active WAL.
 // A backup failure prevents migration. Fresh or already-migrated DBs are skipped.
+// A database without a version 3 row is not migrated yet, so ErrNoRows is not a failure.
 func backupBeforeProfiles(ctx context.Context, conn *sql.DB, databasePath string) (string, error) {
 	var existing bool
 	if err := conn.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users')`).Scan(&existing); err != nil {
@@ -21,7 +23,7 @@ func backupBeforeProfiles(ctx context.Context, conn *sql.DB, databasePath string
 	}
 	var applied bool
 	err := conn.QueryRowContext(ctx, `SELECT is_applied FROM goose_db_version WHERE version_id = 3 ORDER BY id DESC LIMIT 1`).Scan(&applied)
-	if err != nil && err != sql.ErrNoRows {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", err
 	}
 	if applied {
@@ -33,11 +35,11 @@ func backupBeforeProfiles(ctx context.Context, conn *sql.DB, databasePath string
 	}
 	filename := f.Name()
 	if err := f.Close(); err != nil {
-		os.Remove(filename)
+		os.Remove(filename) //nolint:errcheck // best-effort cleanup of the partial file; the first error is returned
 		return "", err
 	}
 	if _, err := conn.ExecContext(ctx, `VACUUM INTO ?`, filename); err != nil {
-		os.Remove(filename)
+		os.Remove(filename) //nolint:errcheck // best-effort cleanup of the partial file; the first error is returned
 		return "", fmt.Errorf("snapshot: %w", err)
 	}
 	return filename, nil
@@ -54,7 +56,7 @@ func backupBeforeUpgrade(ctx context.Context, conn *sql.DB, databasePath string,
 		return "", err
 	}
 	if _, err := conn.ExecContext(ctx, `VACUUM INTO ?`, filename); err != nil {
-		os.Remove(filename)
+		os.Remove(filename) //nolint:errcheck // best-effort cleanup of the partial file; the first error is returned
 		return "", fmt.Errorf("pre-upgrade snapshot: %w", err)
 	}
 	return filename, nil

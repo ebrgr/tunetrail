@@ -14,11 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type stubProvider struct{ instance string }
-
-func (s stubProvider) Lookup(context.Context, Request) Result { return Result{Status: Absent} }
-func (s stubProvider) Instance() string                       { return s.instance }
-
 // TestRegistryOrdersByPriorityThenID keeps the default order deterministic.
 func TestRegistryOrdersByPriorityThenID(t *testing.T) {
 	r := NewRegistry()

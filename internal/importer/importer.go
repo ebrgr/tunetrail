@@ -21,7 +21,11 @@ import (
 // ErrInvalidFile marks input rejected before or during parsing.
 var ErrInvalidFile = errors.New("invalid import file")
 
-func invalidFile(err error) error { return fmt.Errorf("%w: %v", ErrInvalidFile, err) }
+// invalidFile marks err as a refused file. The cause stays opaque: a truncated file ends in io.EOF,
+// which the readers of this package take for a normal end.
+func invalidFile(err error) error {
+	return fmt.Errorf("%w: %v", ErrInvalidFile, err) //nolint:errorlint // the cause must not match io.EOF, see above
+}
 
 // HTTP uploads are staged outside the boot import directory and explicitly archived on success.
 type uploadSourceKey struct{}

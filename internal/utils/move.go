@@ -39,7 +39,7 @@ func MoveFile(src, dst string) error {
 	tmpName := tmp.Name()
 	cleanup := func(err error) error {
 		tmp.Close()
-		os.Remove(tmpName)
+		os.Remove(tmpName) //nolint:errcheck // best-effort cleanup of the partial file; the first error is returned
 		return err
 	}
 	if _, err := io.Copy(tmp, in); err != nil {
@@ -52,11 +52,11 @@ func MoveFile(src, dst string) error {
 		return cleanup(err)
 	}
 	if err := tmp.Close(); err != nil {
-		os.Remove(tmpName)
+		os.Remove(tmpName) //nolint:errcheck // best-effort cleanup of the partial file; the first error is returned
 		return err
 	}
 	if err := os.Rename(tmpName, dst); err != nil {
-		os.Remove(tmpName)
+		os.Remove(tmpName) //nolint:errcheck // best-effort cleanup of the partial file; the first error is returned
 		return err
 	}
 	return os.Remove(src)

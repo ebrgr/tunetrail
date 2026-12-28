@@ -93,9 +93,10 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.Params = cloneQuery(r.URL.Query())
 	p.CurrentURL = r.URL.RequestURI()
 	var visited *models.ListeningProfile
-	// Do not speculate on any account-specific document, including ordinary users.
+	// Do not speculate on any account-specific document, including ordinary users: only a request
+	// without a session cookie (ErrNoCookie) may be prefetched.
 	_, sessionErr := r.Cookie(adminweb.SessionCookie)
-	p.Prefetch = sessionErr == http.ErrNoCookie
+	p.Prefetch = errors.Is(sessionErr, http.ErrNoCookie)
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	if r.URL.Path != "/" {
 		profile, err := h.store.GetListeningProfile(r.Context(), parts[0])
@@ -133,7 +134,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// An anonymous tab can outlive a login in another tab. Never speculate with account cookies.
-	if sessionErr != http.ErrNoCookie && strings.Contains(r.Header.Get("Sec-Purpose"), "prefetch") {
+	if !errors.Is(sessionErr, http.ErrNoCookie) && strings.Contains(r.Header.Get("Sec-Purpose"), "prefetch") {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

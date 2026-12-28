@@ -207,7 +207,7 @@ func TestBootstrapRejectsIncompleteSchema(t *testing.T) {
 func TestBootstrapRelativeDirectory(t *testing.T) {
 	dir, err := os.MkdirTemp(".", "bootstrap-relative-*")
 	require.NoError(t, err)
-	defer os.RemoveAll(dir)
+	defer os.RemoveAll(dir) //nolint:errcheck // cleanup of the test folder
 	path, err := bootstrap(dir, true)
 	require.NoError(t, err)
 	require.True(t, filepath.IsAbs(path))

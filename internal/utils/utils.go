@@ -307,7 +307,7 @@ func WriteError(w http.ResponseWriter, message string, code int) {
 func WriteJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(data)
+	json.NewEncoder(w).Encode(data) //nolint:errcheck // the status is already sent and the client may be gone
 }
 
 // EventSender returns a function that writes and flushes one Server-Sent Events

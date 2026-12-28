@@ -25,22 +25,6 @@ func tableColumns(t *testing.T, s *Sqlite, table string) []string {
 	return columns
 }
 
-// schemaNames lists user tables, indexes or triggers.
-func schemaNames(t *testing.T, s *Sqlite, kind string) []string {
-	t.Helper()
-	rows, err := s.db.Query(`SELECT name FROM sqlite_schema WHERE type=? AND tbl_name<>'sqlite_sequence' ORDER BY name`, kind)
-	require.NoError(t, err)
-	defer rows.Close()
-	var names []string
-	for rows.Next() {
-		var name string
-		require.NoError(t, rows.Scan(&name))
-		names = append(names, name)
-	}
-	require.NoError(t, rows.Err())
-	return names
-}
-
 // TestBootstrapV2KeepsListensPerProfile covers the whole jump from a Koito v2 database.
 func TestBootstrapV2KeepsListensPerProfile(t *testing.T) {
 	store, _, source := migrationDB(t, 2)

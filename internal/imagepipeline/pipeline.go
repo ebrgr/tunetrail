@@ -122,9 +122,10 @@ func WithDecoded(ctx context.Context, input io.Reader, use func(image.Image) err
 	if err := validateDimensions(width, height); err != nil {
 		return err
 	}
+	// The decoder error stays in the chain; callers match ErrInvalidImage.
 	img, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
 	if err != nil {
-		return fmt.Errorf("%w: decode: %v", ErrInvalidImage, err)
+		return fmt.Errorf("%w: decode: %w", ErrInvalidImage, err)
 	}
 	bounds := img.Bounds()
 	if err := validateDimensions(bounds.Dx(), bounds.Dy()); err != nil {
@@ -144,11 +145,12 @@ func WithDecoded(ctx context.Context, input io.Reader, use func(image.Image) err
 }
 
 // inspect applies the allowlist before decoder selection and rejects animation.
+// Decoder errors stay in the chain with ErrInvalidImage.
 func inspect(data []byte) (int, int, error) {
 	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
 		f, err := codec.Features(data)
 		if err != nil {
-			return 0, 0, fmt.Errorf("%w: inspect WebP: %v", ErrInvalidImage, err)
+			return 0, 0, fmt.Errorf("%w: inspect WebP: %w", ErrInvalidImage, err)
 		}
 		if f.HasAnimation {
 			return 0, 0, ErrAnimation
@@ -169,7 +171,7 @@ func inspect(data []byte) (int, int, error) {
 		return 0, 0, ErrFormat
 	}
 	if err != nil {
-		return 0, 0, fmt.Errorf("%w: inspect: %v", ErrInvalidImage, err)
+		return 0, 0, fmt.Errorf("%w: inspect: %w", ErrInvalidImage, err)
 	}
 	return config.Width, config.Height, nil
 }

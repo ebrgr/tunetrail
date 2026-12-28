@@ -18,9 +18,9 @@ type diagnosticConnInterfaces interface {
 	driver.Conn
 	driver.ConnBeginTx
 	driver.ConnPrepareContext
-	driver.Execer
+	driver.Execer //nolint:staticcheck // SA1019: modernc still implements it, and the wrapper hides no capability
 	driver.ExecerContext
-	driver.Queryer
+	driver.Queryer //nolint:staticcheck // SA1019: same as Execer
 	driver.QueryerContext
 	driver.Pinger
 	driver.SessionResetter

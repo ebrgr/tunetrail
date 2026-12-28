@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -176,7 +177,8 @@ func TestConcurrentAccountMutations(t *testing.T) {
 	}
 	wg.Wait()
 	one, two := <-errs, <-errs
-	require.True(t, (one == nil && two == db.ErrLastAdmin) || (two == nil && one == db.ErrLastAdmin), fmt.Sprint(one, two))
+	// Exactly one deletion succeeds; the other is refused for being the last administrator.
+	require.True(t, (one == nil && errors.Is(two, db.ErrLastAdmin)) || (two == nil && errors.Is(one, db.ErrLastAdmin)), fmt.Sprint(one, two))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM users WHERE role='admin'`))
 	require.NoError(t, checkDatabase(a))
 }

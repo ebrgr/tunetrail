@@ -30,7 +30,7 @@ func openStream084(t *testing.T, url string) *stream084 {
 	t.Cleanup(cancel)
 	request, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	require.NoError(t, err)
-	response, err := http.DefaultClient.Do(request)
+	response, err := http.DefaultClient.Do(request) //nolint:bodyclose // the reader goroutine of readStream084 closes it
 	require.NoError(t, err)
 	require.Equal(t, 200, response.StatusCode)
 	require.Equal(t, "text/event-stream", response.Header.Get("Content-Type"))

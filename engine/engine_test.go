@@ -99,7 +99,7 @@ func TestMain(m *testing.M) {
 		log.Fatalf("Could not load cfg: %s", err)
 	}
 
-	go engine.Run(getenv, os.Stdout, "vTest")
+	go engine.Run(getenv, os.Stdout, "vTest") //nolint:errcheck // it runs until the process ends; the health check below reports a failed start
 
 	// Wait until the web server is reachable
 	for i := range 20 {

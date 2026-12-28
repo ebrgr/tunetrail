@@ -351,7 +351,7 @@ func TestHistoricalBoundaryDeleteDuringLookup(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			done := make(chan error, 1)
 			go func() { _, err := s.ResolveNextHistoricalEnrichmentChain(ctx, registry); done <- err; close(done) }()
-			defer func() { cancel(); <-done }()
+			defer func() { cancel(); <-done }() //nolint:errcheck // only waits for the goroutine to end
 			select {
 			case <-started:
 			case <-time.After(time.Second):

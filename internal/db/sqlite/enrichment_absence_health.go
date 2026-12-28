@@ -260,13 +260,9 @@ func absenceLabels(attending []attendingSource) map[db.EnrichmentAbsenceKind]str
 	return labels
 }
 
-// absencePage reads one page of entities. The page window is split across the kinds with their
-// counts, so each branch query stays on the profile-first index and keeps a stable order.
-func (s *Sqlite) absencePage(ctx context.Context, profile int32, page int, attending []attendingSource, labels map[db.EnrichmentAbsenceKind]string, counts map[db.EnrichmentAbsenceKind]int64) ([]db.EnrichmentAbsenceItem, error) {
-	// Compatibility wrapper shares the main category implementation.
-	return s.absenceCategoryPage(ctx, profile, page, attending, labels, counts, 0)
-}
-
+// absenceCategoryPage reads one page of entities, optionally of one category. The page window is split
+// across the kinds with their counts, so each branch query stays on the profile-first index and keeps
+// a stable order.
 func (s *Sqlite) absenceCategoryPage(ctx context.Context, profile int32, page int, attending []attendingSource, labels map[db.EnrichmentAbsenceKind]string, counts map[db.EnrichmentAbsenceKind]int64, category int) ([]db.EnrichmentAbsenceItem, error) {
 	start := int64(page-1) * absencePageSize
 	var items []db.EnrichmentAbsenceItem
@@ -344,19 +340,6 @@ func (s *Sqlite) absenceCategoryPage(ctx context.Context, profile int32, page in
 	}
 
 	return items, nil
-}
-
-// absenceKindCounts runs the three per-kind counts against the current registry of sources.
-func (s *Sqlite) absenceKindCounts(ctx context.Context, profile int32, attending []attendingSource, labels map[db.EnrichmentAbsenceKind]string) (map[db.EnrichmentAbsenceKind]int64, error) {
-	counts := map[db.EnrichmentAbsenceKind]int64{}
-	for _, kind := range absenceKindOrder {
-		var count int64
-		if err := s.db.QueryRowContext(ctx, absenceKindCountSQL(kind), profile, labels[kind]).Scan(&count); err != nil {
-			return nil, err
-		}
-		counts[kind] = count
-	}
-	return counts, nil
 }
 
 // absenceMarksFor returns which page entities carry a partial=0 mark of each source at the current

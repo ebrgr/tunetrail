@@ -102,7 +102,8 @@ func parseLogFilter(raw string) (logFilter, bool, error) {
 			return f, false, db.ErrInvalidInput
 		}
 		value := values[0]
-		valid := true
+		// Every case below decides valid; an unknown key is refused.
+		var valid bool
 		switch key {
 		case "level":
 			f.Level, valid = value, value == "" || slices.Contains(logLevelOptions, value)

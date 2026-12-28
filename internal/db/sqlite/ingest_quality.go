@@ -11,9 +11,6 @@ import (
 // Quality indicator limits (ISSUE-097). The thresholds are deliberately conservative: the
 // report lists facts and never raises an alarm on plausible listening behaviour.
 const (
-	// qualityFutureMargin keeps a submitted time one day ahead of its receipt time from being
-	// flagged: timezones and small clock drift are not suspicious.
-	qualityFutureMargin = 24 * time.Hour
 	// qualityStaleAfter only counts a source as quiet after a week without submissions:
 	// one quiet day is normal, not a fault.
 	qualityStaleAfter = 7 * 24 * time.Hour
@@ -28,6 +25,8 @@ const (
 )
 
 // qualitySecondsPerDay is one day in whole seconds, shared by the future margin and the gap size.
+// The margin keeps a submitted time up to one day ahead of its receipt time from being flagged:
+// timezones and small clock drift are not suspicious.
 const qualitySecondsPerDay = int64((24 * time.Hour) / time.Second)
 
 // Query projections for the quality report (ISSUE-097). Counts share one pass over the receipts

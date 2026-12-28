@@ -560,7 +560,7 @@ func TestSettingsReadDoesNotCreateLock(t *testing.T) {
 	if err := os.Chmod(dir, 0555); err != nil {
 		t.Fatal(err)
 	}
-	defer os.Chmod(dir, 0700)
+	defer os.Chmod(dir, 0700) //nolint:errcheck // cleanup so the temporary folder can be removed
 	if _, err := s.Read(context.Background()); err != nil {
 		t.Fatal(err)
 	}

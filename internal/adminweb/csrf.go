@@ -39,7 +39,7 @@ func NewCSRF() (*CSRF, error) {
 func (c *CSRF) seal(purpose, binding string, expires int64) string {
 	prefix := "v1." + strconv.FormatInt(expires, 10)
 	mac := hmac.New(sha256.New, c.key[:])
-	fmt.Fprintf(mac, "%d:%s%d:%s%s", len(purpose), purpose, len(binding), binding, prefix)
+	fmt.Fprintf(mac, "%d:%s%d:%s%s", len(purpose), purpose, len(binding), binding, prefix) //nolint:errcheck // a hash write never fails
 	return prefix + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 

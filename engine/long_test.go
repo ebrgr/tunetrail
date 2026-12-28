@@ -184,71 +184,6 @@ func waitFixtureResolution(t *testing.T) {
 	}, 15*time.Second, 20*time.Millisecond)
 }
 
-func doSubmitListensForMergeConflict(t *testing.T) {
-	login(t)
-	getApiKey(t, session)
-	tt := time.Now().Add(-2 * time.Hour).Unix() // yesterday
-	bodies := []string{fmt.Sprintf(`{
-		"listen_type": "single",
-		"payload": [
-			{
-				"listened_at": %d,
-				"track_metadata": {
-					"additional_info": {
-						"artist_mbids": [
-							"efc787f0-046f-4a60-beff-77b398c8cdf4"
-						],
-						"artist_names": [
-							"さユり"
-						],
-						"duration_ms": 275960,
-						"recording_mbid": "21524d55-b1f8-45d1-b172-976cba447199",
-						"release_group_mbid": "3281e0d9-fa44-4337-a8ce-6f264beeae16",
-						"release_mbid": "eb790e90-0065-4852-b47d-bbeede4aa9fc",
-						"submission_client": "navidrome",
-						"submission_client_version": "0.56.1 (fa2cf362)"
-					},
-					"artist_name": "さユり",
-					"release_name": "酸欠少女",
-					"track_name": "花の塔"
-				}
-			}
-		]
-	}`, tt),
-		fmt.Sprintf(`{
-		"listen_type": "single",
-		"payload": [
-			{
-				"listened_at": %d,
-				"track_metadata": {
-					"additional_info": {
-						"artist_mbids": [
-							"efc787f0-046f-4a60-beff-77b398c8cdf4"
-						],
-						"artist_names": [
-							"Sayuri"
-						],
-						"duration_ms": 241560,
-						"recording_mbid": "21524d55-b1f8-45d1-b172-976cba447199",
-						"release_group_mbid": "3281e0d9-fa44-4337-a8ce-6f264beeae16",
-						"release_mbid": "eb790e90-0065-4852-b47d-bbeede4aa9fc",
-						"submission_client": "navidrome",
-						"submission_client_version": "0.56.1 (fa2cf362)"
-					},
-					"artist_name": "Sayuri",
-					"release_name": "Sanketsu Girl",
-					"track_name": "Tower of Flower"
-				}
-			}
-		]
-	}`, tt)}
-	for _, body := range bodies {
-		submitFixtureListen(t, body)
-	}
-
-	waitFixtureResolution(t)
-}
-
 // TestGetters follows ingestion through browser catalog pages and ListenBrainz rankings.
 func TestGetters(t *testing.T) {
 	truncateTestData(t)
@@ -269,6 +204,8 @@ func TestGetters(t *testing.T) {
 	var listens db.PaginatedResponse[models.Listen]
 	err = json.NewDecoder(resp.Body).Decode(&listens)
 	require.NoError(t, err)
+	// Every response is closed so its connection can be reused.
+	require.NoError(t, resp.Body.Close())
 	require.Len(t, listens.Items, 3)
 	assert.EqualValues(t, 2, listens.Items[0].Track.ID)
 	assert.Equal(t, "Where Our Blue Is", listens.Items[0].Track.Title)
@@ -302,6 +239,8 @@ func TestValidateToken(t *testing.T) {
 	var actual handlers.LbzValidateResponse
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&actual))
 	t.Log(actual)
+	// Every response is closed so its connection can be reused.
+	require.NoError(t, resp.Body.Close())
 	var expected handlers.LbzValidateResponse
 	expected.Code = 200
 	expected.Message = "Token valid."
@@ -315,12 +254,14 @@ func TestValidateToken(t *testing.T) {
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	assert.Equal(t, 200, resp.StatusCode)
+	require.NoError(t, resp.Body.Close())
 
 	req, err = http.NewRequest("GET", host()+"/apis/listenbrainz/1/validate-token", nil)
 	require.NoError(t, err)
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	assert.Equal(t, 400, resp.StatusCode)
+	require.NoError(t, resp.Body.Close())
 }
 
 func TestStats(t *testing.T) {
@@ -329,6 +270,8 @@ func TestStats(t *testing.T) {
 	resp, err := http.DefaultClient.Get(host() + "/apis/tunetrail/v1/stats")
 	t.Log(resp)
 	require.NoError(t, err)
+	// Every response is closed so its connection can be reused.
+	require.NoError(t, resp.Body.Close())
 
 	t.Run("Submit Listens", doSubmitListens)
 
@@ -338,6 +281,7 @@ func TestStats(t *testing.T) {
 	var actual handlers.StatsResponse
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&actual))
 	assert.EqualValues(t, 3, actual.ListenCount)
+	require.NoError(t, resp.Body.Close())
 	assert.EqualValues(t, 3, actual.TrackCount)
 	assert.EqualValues(t, 3, actual.AlbumCount)
 	assert.EqualValues(t, 3, actual.ArtistCount)
@@ -374,6 +318,8 @@ func TestNowPlaying(t *testing.T) {
 		}
 	}
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
+	// Every response is closed so its connection can be reused.
+	require.NoError(t, resp.Body.Close())
 	require.Zero(t, result.Payload.Count)
 
 	body := `{
@@ -411,12 +357,14 @@ func TestNowPlaying(t *testing.T) {
 	respBytes, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	assert.Equal(t, `{"status": "ok"}`, string(respBytes))
+	require.NoError(t, resp.Body.Close())
 
 	// yes playing
 	resp, err = http.DefaultClient.Get(host() + "/apis/listenbrainz/1/user/default/playing-now")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
+	require.NoError(t, resp.Body.Close())
 	require.Equal(t, 1, result.Payload.Count)
 	require.Equal(t, "花の塔", result.Payload.Listens[0].TrackMetadata.TrackName)
 }

@@ -77,7 +77,7 @@ func legacyDigest(path string) (string, error) {
 				present = false
 			}
 		}
-		fmt.Fprintf(h, "%s:%t:", filepath.Base(name), present)
+		fmt.Fprintf(h, "%s:%t:", filepath.Base(name), present) //nolint:errcheck // a hash write never fails
 		if present {
 			f, err := os.Open(name)
 			if err != nil {
@@ -109,7 +109,7 @@ func tempDatabase(dir, pattern string) (string, error) {
 	}
 	name := f.Name()
 	if err := f.Close(); err != nil {
-		os.Remove(name)
+		os.Remove(name) //nolint:errcheck // best-effort cleanup of the partial file; the first error is returned
 		return "", err
 	}
 	return name, nil
@@ -197,7 +197,7 @@ func migrateDatabase(db *sql.DB) error {
 func checkIntegrity(db *sql.DB) error {
 	var result string
 	if err := db.QueryRow(`PRAGMA integrity_check`).Scan(&result); err != nil || result != "ok" {
-		return fmt.Errorf("SQLite integrity check failed: %s %v", result, err)
+		return fmt.Errorf("SQLite integrity check failed: %s %v", result, err) //nolint:errorlint // err is nil when the check itself reports damage, and %w cannot format nil
 	}
 	rows, err := db.Query(`PRAGMA foreign_key_check`)
 	if err != nil {
@@ -281,7 +281,7 @@ func bootstrap(dir string, allowCreate bool) (string, error) {
 	if err := syscall.Flock(fd, syscall.LOCK_EX); err != nil {
 		return "", err
 	}
-	defer syscall.Flock(fd, syscall.LOCK_UN)
+	defer syscall.Flock(fd, syscall.LOCK_UN) //nolint:errcheck // closing the file also releases the lock
 	if err := bootstrapPhase("locked"); err != nil {
 		return "", err
 	}
@@ -431,7 +431,7 @@ func bootstrap(dir string, allowCreate bool) (string, error) {
 		}
 		if _, err = src.Exec(`VACUUM INTO ?`, backup); err != nil {
 			src.Close()
-			os.Remove(backup)
+			os.Remove(backup) //nolint:errcheck // best-effort cleanup of the partial file; the first error is returned
 			return "", err
 		}
 		if err = src.Close(); err != nil {

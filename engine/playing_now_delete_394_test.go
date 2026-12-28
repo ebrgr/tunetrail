@@ -92,7 +92,8 @@ func TestPlayingNowDeleteStreamsAndIsolation394(t *testing.T) {
 	play394(t, a, "first-key", "First 394", "Player A")
 	play394(t, a, "second-key", "Second 394", "Player A")
 
-	display, _ := open392(t, server.URL+displayEvents392+"?user=default", "")
+	// The accepted display stream follows the state of the first profile.
+	display, _, _ := open392(t, server.URL+displayEvents392+"?user=default", "")
 	require.Equal(t, "First 394", next392(t, display)["trackName"])
 	browser := openStream084(t, server.URL+"/default/events")
 	require.NotEqual(t, "none", browser.token(t))

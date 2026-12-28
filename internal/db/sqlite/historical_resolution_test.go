@@ -7,9 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// receiptTime is the text form of listened_at before schema 29, which older fixtures still write.
-const receiptTime = "2006-01-02T15:04:05.000000000Z"
-
 // relayReceipt seeds a resolver input without calling a historical writer.
 func relayReceipt(t *testing.T, s *Sqlite, profile int32, id string, instant time.Time) {
 	t.Helper()

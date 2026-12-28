@@ -80,8 +80,8 @@ force_tz="America/Sao_Paulo"
 	stopped := false
 	defer func() {
 		if !stopped {
-			server.Process.Kill()
-			server.Wait()
+			server.Process.Kill() //nolint:errcheck // cleanup after a failure; the process may be gone
+			server.Wait()         //nolint:errcheck // a killed process always reports an error
 		}
 	}()
 	client := &http.Client{Timeout: time.Second}

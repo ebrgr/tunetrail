@@ -64,7 +64,7 @@ func TestAvatarPublicationAndCollectorSafety(t *testing.T) {
 	pruned := make(chan error, 1)
 	go func() { pruned <- catalog.PruneOrphanedImages(ctx, a.store) }()
 	select {
-	case <-pruned:
+	case <-pruned: //nolint:errcheck // any result this early is the failure
 		t.Fatal("collector ran while avatar was being published")
 	case <-time.After(50 * time.Millisecond):
 	}

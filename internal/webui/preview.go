@@ -274,6 +274,6 @@ func bindAssets(mux *http.ServeMux) {
 		}
 		pairs := [][2]string{{"#2b5364", "#ecb283"}, {"#652c4e", "#e49b76"}, {"#263c52", "#80c6bd"}, {"#46436c", "#d5b2ca"}, {"#486252", "#b9cb85"}}
 		w.Header().Set("Content-Type", "image/svg+xml")
-		fmt.Fprintf(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 350"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient></defs><path fill="url(#g)" d="M0 0h350v350H0z"/><circle cx="250" cy="100" r="100" fill="#fff" opacity=".16"/><path d="M0 240Q90 90 200 240T400 210V350H0Z" fill="#102635" opacity=".4"/><path d="M0 280Q150 130 350 280" fill="none" stroke="#fff" stroke-width="2" opacity=".35"/></svg>`, pairs[n][0], pairs[n][1])
+		fmt.Fprintf(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 350"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient></defs><path fill="url(#g)" d="M0 0h350v350H0z"/><circle cx="250" cy="100" r="100" fill="#fff" opacity=".16"/><path d="M0 240Q90 90 200 240T400 210V350H0Z" fill="#102635" opacity=".4"/><path d="M0 280Q150 130 350 280" fill="none" stroke="#fff" stroke-width="2" opacity=".35"/></svg>`, pairs[n][0], pairs[n][1]) //nolint:errcheck // the client is gone; nothing left to answer
 	})
 }

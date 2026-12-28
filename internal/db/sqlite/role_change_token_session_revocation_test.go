@@ -65,7 +65,8 @@ func TestRoleChangeRevokesTokensAndSessions(t *testing.T) {
 	// A same-role change deletes nothing: token and sessions stay alive.
 	targetSession, err = admin.Login(ctx, s, "target", "target-password", false)
 	require.NoError(t, err)
-	token = issue227(t, s, rootSession, target)
+	// Only the count of tokens matters here, so the new one is not kept.
+	issue227(t, s, rootSession, target)
 	require.NoError(t, admin.ChangeProfileAccountRole(ctx, s, rootSession.ID, target.ID, models.UserRoleUser))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM account_tokens`))
 	require.NoError(t, authenticate227(t, s, targetSession.ID))

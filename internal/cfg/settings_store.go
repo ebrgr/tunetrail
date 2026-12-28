@@ -128,9 +128,10 @@ func (s *SettingsStore) makeSnapshot(raw []byte, present bool, r *envReader) (Se
 		state.SavedOrigins[k] = OriginDefault
 	}
 	if present {
+		// The cause stays in the chain, here and in the checks below; callers match ErrInvalidSettings.
 		parsed, err := decodeTOML(raw)
 		if err != nil {
-			return SettingsSnapshot{}, fmt.Errorf("%w: %v", ErrInvalidSettings, err)
+			return SettingsSnapshot{}, fmt.Errorf("%w: %w", ErrInvalidSettings, err)
 		}
 		for k, v := range documentValues(parsed) {
 			state.Saved[k] = v
@@ -139,7 +140,7 @@ func (s *SettingsStore) makeSnapshot(raw []byte, present bool, r *envReader) (Se
 		}
 	}
 	if err := validateManaged(state.Saved); err != nil {
-		return SettingsSnapshot{}, fmt.Errorf("%w: %v", ErrInvalidSettings, err)
+		return SettingsSnapshot{}, fmt.Errorf("%w: %w", ErrInvalidSettings, err)
 	}
 	state.Effective = copySettings(state.Saved)
 	for k := range managedDefaults {
@@ -156,11 +157,11 @@ func (s *SettingsStore) makeSnapshot(raw []byte, present bool, r *envReader) (Se
 	}
 	sort.Strings(state.Overridden)
 	if err := validateEnrichment(state.Effective); err != nil {
-		return SettingsSnapshot{}, fmt.Errorf("%w: effective configuration: %v", ErrInvalidSettings, err)
+		return SettingsSnapshot{}, fmt.Errorf("%w: effective configuration: %w", ErrInvalidSettings, err)
 	}
 	if present {
 		if err := validateManaged(state.Effective); err != nil {
-			return SettingsSnapshot{}, fmt.Errorf("%w: effective configuration: %v", ErrInvalidSettings, err)
+			return SettingsSnapshot{}, fmt.Errorf("%w: effective configuration: %w", ErrInvalidSettings, err)
 		}
 	} else {
 		// The legacy parser intentionally keeps its old fallback behavior until a TOML file is created.
@@ -278,7 +279,8 @@ func lockSettings(ctx context.Context, path string) (*os.File, error) {
 		if err == nil {
 			return f, nil
 		}
-		if err != syscall.EWOULDBLOCK && err != syscall.EAGAIN {
+		// Only a lock held by someone else is worth waiting for.
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
 			f.Close()
 			return nil, err
 		}
@@ -314,7 +316,8 @@ func lockSettingsSharedIfExists(ctx context.Context, path string) (*os.File, err
 		if err == nil {
 			return f, nil
 		}
-		if err != syscall.EWOULDBLOCK && err != syscall.EAGAIN {
+		// Only a lock held by someone else is worth waiting for.
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
 			f.Close()
 			return nil, err
 		}
@@ -393,16 +396,17 @@ func (s *SettingsStore) Save(ctx context.Context, expectedRevision string, updat
 	if err != nil {
 		return SettingsSnapshot{}, err
 	}
+	// The cause of a refused document stays in the error chain with ErrInvalidSettings.
 	parsed, err := decodeTOML(candidate)
 	if err != nil {
-		return SettingsSnapshot{}, fmt.Errorf("%w: %v", ErrInvalidSettings, err)
+		return SettingsSnapshot{}, fmt.Errorf("%w: %w", ErrInvalidSettings, err)
 	}
 	// Reparse and compare every field so unsupported layouts never lose semantic data.
 	expected := map[string]string{}
 	if present {
 		original, e := decodeTOML(raw)
 		if e != nil {
-			return SettingsSnapshot{}, fmt.Errorf("%w: %v", ErrInvalidSettings, e)
+			return SettingsSnapshot{}, fmt.Errorf("%w: %w", ErrInvalidSettings, e)
 		}
 		expected = documentValues(original)
 	}

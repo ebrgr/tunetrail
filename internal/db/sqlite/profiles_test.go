@@ -317,7 +317,7 @@ func queryDigest(t *testing.T, conn *sql.DB, query string) [32]byte {
 			pointers[i] = &values[i]
 		}
 		require.NoError(t, rows.Scan(pointers...))
-		fmt.Fprintf(hash, "%#v\n", values)
+		fmt.Fprintf(hash, "%#v\n", values) //nolint:errcheck // a hash write never fails
 	}
 	require.NoError(t, rows.Err())
 	var result [32]byte

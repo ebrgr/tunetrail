@@ -38,7 +38,7 @@ func relayState(t *testing.T, s *Sqlite, query string, profile int) string {
 	if until, ok := values[3].(int64); ok && until > time.Now().Unix()-60 {
 		values[3] = "soon"
 	}
-	return fmt.Sprintf("gen=%v config=%v open=%v until=%v pause=%v backoff=%v lease=%v/%v work=%v claim=%v draft=%v url=%v token=%v", values...)
+	return fmt.Sprintf("gen=%v config=%v open=%v until=%v pause=%v backoff=%v lease=%v/%v work=%v claim=%v draft=%v url=%v token=%v", values...) //nolint:staticcheck // SA5009: false positive, values has the 13 elements made above
 }
 
 // dirtyRelayState gives every state column a distinct value, so a change or a missing reset shows.

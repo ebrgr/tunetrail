@@ -78,6 +78,8 @@ func legacyDigests(t *testing.T, db *sql.DB) map[string]tableDigest {
 		require.NoError(t, rows.Scan(&name))
 		tables = append(tables, name)
 	}
+	// An interrupted read would compare incomplete digests.
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 	out := map[string]tableDigest{}
 	for _, table := range tables {
@@ -89,6 +91,7 @@ func legacyDigests(t *testing.T, db *sql.DB) map[string]tableDigest {
 			require.NoError(t, cols.Scan(&c))
 			columns = append(columns, c)
 		}
+		require.NoError(t, cols.Err())
 		require.NoError(t, cols.Close())
 		out[table] = digestTable(t, db, table, columns)
 	}
@@ -112,6 +115,8 @@ func digestTable(t *testing.T, db *sql.DB, table string, columns []string) table
 		require.NoError(t, rows.Scan(&v))
 		values = append(values, v)
 	}
+	// An interrupted read would hash only part of the table.
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 	sort.Strings(values)
 	sum := sha256.Sum256([]byte(strings.Join(values, "\n")))

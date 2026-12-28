@@ -56,7 +56,7 @@ func WithProfile(ctx context.Context, root string, profile int32, fn func(string
 		case <-timer.C:
 		}
 	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) // Closing the file also releases this process's lock.
+	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) //nolint:errcheck // closing the file also releases this process's lock
 	if err := ctx.Err(); err != nil {
 		return err
 	}

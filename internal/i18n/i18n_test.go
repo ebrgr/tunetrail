@@ -56,7 +56,10 @@ func TestCatalogValidation(t *testing.T) {
 	}
 	delete(m, "profiles.title")
 	data, _ := json.Marshal(m)
-	os.WriteFile(filepath.Join(dir, "pt-BR.json"), data, 0600)
+	// A failed write would test the previous catalog again.
+	if err := os.WriteFile(filepath.Join(dir, "pt-BR.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
 	c, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -68,11 +71,15 @@ func TestCatalogValidation(t *testing.T) {
 	}
 	m["profiles.intro"] = "Olá {{.Name}}"
 	data, _ = json.Marshal(m)
-	os.WriteFile(filepath.Join(dir, "pt-BR.json"), data, 0600)
+	if err := os.WriteFile(filepath.Join(dir, "pt-BR.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = Load(dir); err == nil {
 		t.Fatal("mismatched placeholder accepted")
 	}
-	os.WriteFile(filepath.Join(dir, "pt-BR.json"), []byte("{"), 0600)
+	if err := os.WriteFile(filepath.Join(dir, "pt-BR.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = Load(dir); err == nil {
 		t.Fatal("invalid catalog accepted")
 	}

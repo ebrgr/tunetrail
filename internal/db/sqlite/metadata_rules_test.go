@@ -635,6 +635,8 @@ func databaseState(t *testing.T, s *Sqlite) map[string][32]byte {
 		require.NoError(t, err)
 		columns, err := rows.Columns()
 		require.NoError(t, err)
+		// Only the column names are read here; no row is visited.
+		require.NoError(t, rows.Err())
 		require.NoError(t, rows.Close())
 		order := ""
 		for i := range columns {

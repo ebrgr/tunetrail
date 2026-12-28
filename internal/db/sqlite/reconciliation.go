@@ -27,7 +27,7 @@ func (s *Sqlite) PreviewReconciliation(ctx context.Context, profile int32, items
 	if _, err = conn.ExecContext(ctx, "BEGIN"); err != nil {
 		return nil, err
 	}
-	defer conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK") // A read preview never commits writes.
+	defer conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK") //nolint:errcheck // a read preview never commits writes
 	used := map[string]bool{}
 	decisions := make([]string, len(items))
 	for n, item := range items {

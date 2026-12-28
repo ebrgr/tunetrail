@@ -222,7 +222,8 @@ func (c *LastFMClient) GetAlbumImage(ctx context.Context, mbid *uuid.UUID, artis
 	})
 
 	if err != nil {
-		return "", fmt.Errorf("GetAlbumImage: %v", err)
+		// Wrapped for the log; callers only try the next image source.
+		return "", fmt.Errorf("GetAlbumImage: %w", err)
 	}
 
 	if resp.Error != 0 {
@@ -280,7 +281,8 @@ func (c *LastFMClient) GetArtistImage(ctx context.Context, mbid *uuid.UUID, arti
 	})
 
 	if err != nil {
-		return "", fmt.Errorf("GetArtistImage: %v", err)
+		// Wrapped for the log; callers only try the next image source.
+		return "", fmt.Errorf("GetArtistImage: %w", err)
 	}
 
 	if resp.Error != 0 {

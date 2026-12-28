@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/ebrgr/tunetrail/internal/admin"
@@ -27,8 +26,3 @@ func TestArtworkRemoteLimit036(t *testing.T) {
 	_, err = admin.ReplaceArtwork(ctx, a.store, user, "artist", 10, "http://localhost/test", nil, admin.ArtworkClient{Transport: transport})
 	require.ErrorIs(t, err, imagepipeline.ErrTooLarge)
 }
-
-type watchedBody036 struct{ read atomic.Bool }
-
-// Read records whether multipart parsing began before admission.
-func (r *watchedBody036) Read([]byte) (int, error) { r.read.Store(true); return 0, io.EOF }

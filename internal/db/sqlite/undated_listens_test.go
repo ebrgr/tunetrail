@@ -16,7 +16,7 @@ import (
 func TestUndatedListens282(t *testing.T) {
 	for _, offset := range []int{-12 * 3600, 0, 5*3600 + 1800, 14 * 3600} {
 		t.Run(fmt.Sprint(offset), func(t *testing.T) {
-			s, now := historicalFixture(t)
+			s, _ := historicalFixture(t)
 			ctx := db.WithProfile(context.Background(), 1)
 			zone := time.FixedZone("fixture", offset)
 			cut := db.DatedListenStart
@@ -24,7 +24,8 @@ func TestUndatedListens282(t *testing.T) {
     INSERT INTO listens(profile_id,track_id,listened_at,duration_played) VALUES
     (1,1,?,60),(1,1,?,60),(1,1,?,60),(1,1,?,60),(1,1,?,60),(2,1,?,60)`,
 				int64(-1), cut-1, cut, cut+1, cut+86400, cut-1)
-			now = time.Unix(cut+2*86400, 0)
+			// The clock is two days after the cut, not the one of the fixture.
+			now := time.Unix(cut+2*86400, 0)
 			first, err := s.GetFirstListenUnix(ctx)
 			require.NoError(t, err)
 			require.Equal(t, cut, first)

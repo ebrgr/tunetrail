@@ -162,5 +162,5 @@ func serveDefaultImage(w http.ResponseWriter, size imagecache.ImageSize) {
 	w.Header().Set("Content-Type", "image/svg+xml")
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.WriteHeader(http.StatusOK)
-	w.Write(defaultSVG(size))
+	w.Write(defaultSVG(size)) //nolint:errcheck // the client is gone; nothing left to answer
 }

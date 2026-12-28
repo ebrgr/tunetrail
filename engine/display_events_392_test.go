@@ -34,8 +34,9 @@ func server392(t *testing.T) (*profileTestApp, *httptest.Server, context.CancelF
 	return a, server, stop
 }
 
-// open392 opens a display stream with an optional API key.
-func open392(t *testing.T, url, key string) (*stream084, *http.Response) {
+// open392 opens a display stream with an optional API key. It returns the status and headers instead
+// of the response, whose body belongs to the stream reader (or is closed here when refused).
+func open392(t *testing.T, url, key string) (*stream084, int, http.Header) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -48,12 +49,12 @@ func open392(t *testing.T, url, key string) (*stream084, *http.Response) {
 	require.NoError(t, err)
 	if response.StatusCode != http.StatusOK {
 		require.NoError(t, response.Body.Close())
-		return nil, response
+		return nil, response.StatusCode, response.Header
 	}
 	require.Equal(t, "text/event-stream", response.Header.Get("Content-Type"))
 	require.Equal(t, "private, no-store", response.Header.Get("Cache-Control"))
 	require.Equal(t, "no", response.Header.Get("X-Accel-Buffering"))
-	return readStream084(response, cancel), response
+	return readStream084(response, cancel), response.StatusCode, response.Header
 }
 
 // next392 decodes the next track event.
@@ -67,7 +68,8 @@ func next392(t *testing.T, s *stream084) map[string]any {
 // TestDisplayEventsStateAndExpiry392 covers the first event, a pushed track and its end.
 func TestDisplayEventsStateAndExpiry392(t *testing.T) {
 	a, server, _ := server392(t)
-	stream, _ := open392(t, server.URL+displayEvents392+"?user=default", "")
+	// An accepted stream needs neither the status nor the headers.
+	stream, _, _ := open392(t, server.URL+displayEvents392+"?user=default", "")
 	require.Equal(t, map[string]any{"token": "none", "playing": false}, next392(t, stream))
 
 	w := a.request("POST", "/apis/listenbrainz/1/submit-listens", playingBody189("Song 392", 0, 2), "first-key", false)
@@ -84,7 +86,8 @@ func TestDisplayEventsStateAndExpiry392(t *testing.T) {
 func TestDisplayEventsAccess392(t *testing.T) {
 	a, server, _ := server392(t)
 	url := server.URL + displayEvents392 + "?user=default"
-	anonymous, _ := open392(t, url, "")
+	// Accepted streams are read; refused ones only have a status.
+	anonymous, _, _ := open392(t, url, "")
 	next392(t, anonymous)
 
 	// Turning the profile private closes its keyless stream.
@@ -98,13 +101,13 @@ func TestDisplayEventsAccess392(t *testing.T) {
 
 	for _, path := range []string{url, server.URL + displayEvents392 + "?user=missing"} {
 		for _, key := range []string{"", "second-key", "invalid"} {
-			_, refused := open392(t, path, key)
-			require.Equal(t, 404, refused.StatusCode, "%s %q", path, key)
+			_, status, _ := open392(t, path, key)
+			require.Equal(t, 404, status, "%s %q", path, key)
 		}
 	}
 
-	revoked, _ := open392(t, url, "phone-key")
-	kept, _ := open392(t, url, "first-key")
+	revoked, _, _ := open392(t, url, "phone-key")
+	kept, _, _ := open392(t, url, "first-key")
 	next392(t, revoked)
 	next392(t, kept)
 	key, err := a.store.GetProfileByAPIKey(t.Context(), "phone-key")
@@ -121,12 +124,13 @@ func TestDisplayEventsLimitsAndShutdown392(t *testing.T) {
 	url := server.URL + displayEvents392 + "?user=default"
 	held := make([]*stream084, listening.MaxDeviceStreamsPerClient)
 	for i := range held {
-		held[i], _ = open392(t, url, "")
+		held[i], _, _ = open392(t, url, "")
 		next392(t, held[i])
 	}
-	_, refused := open392(t, url, "")
-	require.Equal(t, 503, refused.StatusCode)
-	require.Equal(t, "60", refused.Header.Get("Retry-After"))
+	// One stream over the limit is refused with a retry delay.
+	_, status, header := open392(t, url, "")
+	require.Equal(t, 503, status)
+	require.Equal(t, "60", header.Get("Retry-After"))
 
 	// The same address still has its whole browser budget.
 	browser := openStream084(t, server.URL+"/default/events")

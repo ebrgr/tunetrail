@@ -156,7 +156,7 @@ func Run(
 		return err
 	}
 	f.Close()
-	os.Remove(f.Name())
+	os.Remove(f.Name()) //nolint:errcheck // an empty leftover file is harmless; the directory is writable
 	l.Info().Msgf("Engine: Using config directory: %s", cfg.ConfigDir())
 	// Refuse to start when another server holds the same data directory (ISSUE-111).
 	if instanceLock, err = acquireInstanceLock(cfg.ConfigDir()); err != nil {
@@ -268,7 +268,7 @@ func Run(
 	// ISSUE-319: chi deprecates RealIP because clients can forge these headers; upgrading
 	// chi does not change that. Only the per-client live stream cap trusts the address
 	// (the login limit uses one global bucket), and the total stream cap still applies.
-	mux.Use(chimiddleware.RealIP)
+	mux.Use(chimiddleware.RealIP) //nolint:staticcheck // SA1019: known limit, explained above (ISSUE-319)
 	// Shutdown does not cancel active requests, so live streams get their own signal (ISSUE-084).
 	streamCtx, stopStreams := context.WithCancel(ctx)
 	defer stopStreams()

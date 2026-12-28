@@ -47,7 +47,7 @@ func openMemory(dsn string) (*sql.DB, error) {
 	}
 	// Callers may drive goose directly afterwards, so its globals are set even when copying.
 	goose.SetBaseFS(migrations_sqlite.Files)
-	goose.SetDialect("sqlite3")
+	goose.SetDialect("sqlite3") //nolint:errcheck // it fails only for an unknown dialect name
 	return db, nil
 }
 

@@ -122,7 +122,7 @@ func (h *Pages) loadMedia(ctx context.Context, p *LivePage, kind string, id int3
 			}
 			a, err := h.store.GetAlbum(albumContext, db.GetAlbumOpts{ID: t.AlbumID})
 			if err != nil {
-				return fmt.Errorf("album for track %d unavailable: %v", id, err)
+				return fmt.Errorf("album for track %d unavailable: %v", id, err) //nolint:errorlint // with %w a missing album would answer 404 for a track that exists
 			}
 			m.Album = &Link{a.Title, mediaURL(slug, "album", a.ID)}
 		}

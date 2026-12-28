@@ -10,7 +10,7 @@ import (
 
 // instanceLock is held for the whole server lifetime; keeping the *os.File
 // referenced prevents the garbage collector from closing it (ISSUE-111).
-var instanceLock *os.File
+var instanceLock *os.File //nolint:unused // written once and never read: the reference itself keeps the lock
 
 // errInstanceRunning means another server already uses the data directory.
 var errInstanceRunning = errors.New("another TuneTrail server is already using this data directory")
