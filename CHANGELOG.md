@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- Featured artists with "and" inside the name, such as Timbaland, Brandy or Ariana Grande, are no longer split into wrong artists (#70).
 - Album merge reviews explain when listens received through the ListenBrainz API prevent a merge, and offer the other direction when it works (#73).
 - Startup tasks that fail, such as the search for missing covers, now leave an error in the server log instead of ending silently (#86).
 - A negative track length in an imported file, or an invalid one in a MusicBrainz answer, is now treated as unknown instead of being saved as a wrong value (#91).

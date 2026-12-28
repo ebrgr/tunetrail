@@ -243,11 +243,14 @@ var (
 	// Inline feat (not in brackets)
 	inlineFeatPattern = regexp.MustCompile(`(?i)[fF]eat\. ([^()\[\]]+)$`)
 
-	// Delimiters only used inside feat. sections
-	featSplitDelimiters = regexp.MustCompile(`(?i)\s*(?:,|&|and|·)\s*`)
+	// Delimiters only used inside feat. sections. "and" counts only as a separate word, so
+	// "Timbaland" stays whole, and a mark followed by "and" is a single separator, as in
+	// "A, B, and C" (#70). \p{Z} adds the Unicode spaces that \s leaves out.
+	featSplitDelimiters = regexp.MustCompile(`(?i)[\s\p{Z}]*[,&·](?:[\s\p{Z}]*and[\s\p{Z}]+|[\s\p{Z}]*)|[\s\p{Z}]+and[\s\p{Z}]+`)
 )
 
-// ParseArtists extracts all contributing artist names from the artist and title strings
+// ParseArtists extracts all contributing artist names from the artist and title strings.
+// Featured names are split by featSplitDelimiters, which keeps "and" inside a name (#70).
 func ParseArtists(artist string, title string, addlSeparators []*regexp.Regexp) []string {
 	seen := make(map[string]struct{})
 	var out []string

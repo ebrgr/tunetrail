@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"regexp"
@@ -377,5 +378,56 @@ func TestArtistStringParse(t *testing.T) {
 	for in, out := range cases {
 		artists := catalog.ParseArtists(in.Name, in.Title, []*regexp.Regexp{regexp.MustCompile(`\s*//\s*`), regexp.MustCompile(`\s+·\s+`)})
 		assert.ElementsMatch(t, out, artists)
+	}
+}
+
+// TestArtistStringParseFeaturedAnd keeps "and" inside a name from splitting it, and still
+// accepts it as a separate word between featured artists (#70).
+func TestArtistStringParseFeaturedAnd(t *testing.T) {
+	cases := []struct {
+		credit string
+		want   []string
+	}{
+		// "and" as part of a name
+		{"Ariana Grande", []string{"Ariana Grande"}},
+		{"Brandy", []string{"Brandy"}},
+		{"Timbaland", []string{"Timbaland"}},
+		{"Andy Grammer", []string{"Andy Grammer"}},
+		{"Alexander", []string{"Alexander"}},
+		{"Bertrand", []string{"Bertrand"}},
+		{"Sandro Cavazza", []string{"Sandro Cavazza"}},
+		{"Kelly Rowland", []string{"Kelly Rowland"}},
+		{"Pearl Andersson", []string{"Pearl Andersson"}},
+		{"TIMBALAND", []string{"TIMBALAND"}},
+		{"And One", []string{"And One"}},
+		// "and" as a separator
+		{"A, B and C", []string{"A", "B", "C"}},
+		{"A, B, and C", []string{"A", "B", "C"}},
+		{"Kid Cudi and Alexander", []string{"Kid Cudi", "Alexander"}},
+		{"Brandy, Timbaland, and Andy Grammer", []string{"Brandy", "Timbaland", "Andy Grammer"}},
+		{"Brandy, Andy Grammer", []string{"Brandy", "Andy Grammer"}},
+		{"A, B, AND C", []string{"A", "B", "C"}},
+		{"Brandy AND Timbaland", []string{"Brandy", "Timbaland"}},
+		{"A  ,  B  ,   and   C", []string{"A", "B", "C"}},
+		{"Brandy   and \t Timbaland", []string{"Brandy", "Timbaland"}},
+		{"Brandy\u00a0and\u00a0Timbaland", []string{"Brandy", "Timbaland"}},
+		// the other delimiters need no whitespace
+		{"Brandy&Timbaland,Alexander·Bertrand", []string{"Brandy", "Timbaland", "Alexander", "Bertrand"}},
+	}
+
+	for _, format := range []string{"%s (feat. %s)", "%s [feat. %s]", "%s feat. %s"} {
+		for _, tc := range cases {
+			want := append([]string{"Host"}, tc.want...)
+
+			inArtist := fmt.Sprintf(format, "Host", tc.credit)
+			t.Run("artist/"+inArtist, func(t *testing.T) {
+				assert.ElementsMatch(t, want, catalog.ParseArtists(inArtist, "Song", nil))
+			})
+
+			inTitle := fmt.Sprintf(format, "Song", tc.credit)
+			t.Run("title/"+inTitle, func(t *testing.T) {
+				assert.ElementsMatch(t, want, catalog.ParseArtists("Host", inTitle, nil))
+			})
+		}
 	}
 }
