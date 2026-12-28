@@ -1,0 +1,57 @@
+# Linters of make lint, run by make check and CI. The pinned version is in scripts/golangci-lint.sh,
+# which also chooses the folders, so only files known to Git (or new and not ignored) are analysed.
+version: "2"
+
+run:
+  # Several worktrees may be checked at the same time.
+  allow-parallel-runners: true
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - errcheck
+    - errorlint
+    - govet
+    - ineffassign
+    - rowserrcheck
+    - staticcheck
+    - unused
+  settings:
+    staticcheck:
+      # Only the correctness rules; the style ones (S, ST, QF) stay off.
+      checks: ["SA*"]
+  exclusions:
+    rules:
+      # A failed Close of something read, or on a path that already returns an error, changes nothing.
+      # Written files are synced, or closed with a check, before they are used (reviewed in #86).
+      - linters: [errcheck]
+        text: 'Error return value of `([\w.]+\.)?Close` is not checked'
+      # A deferred Rollback has no effect after the commit; before it, the first error is returned.
+      - linters: [errcheck]
+        text: 'Error return value of `([\w.]+\.)?Rollback` is not checked'
+        source: '^\s*defer '
+      # Deferred removal of a temporary file: the result was already published or returned.
+      - linters: [errcheck]
+        text: 'Error return value of `os\.Remove` is not checked'
+        source: '^\s*defer '
+      # Fake servers in tests write canned answers; a lost one fails the assertion of the client.
+      - linters: [errcheck]
+        path: '_test\.go$'
+        text: 'Error return value of `(fmt\.Fprintf?|io\.WriteString|w\.Write)` is not checked'
+        source: '(Fprintf?|WriteString)\(w, |w\.Write\('
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    gofmt:
+      # Plain gofmt: only the layout changes, never the code (no -s rewrites).
+      simplify: false
+
+issues:
+  # Show every warning: no limit per linter, per text or per line.
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

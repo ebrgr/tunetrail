@@ -10,7 +10,7 @@ export TUNETRAIL_LANGS_DIR ?= $(CURDIR)/langs
 YARN ?= corepack yarn
 DLV_VERSION ?= v1.27.2
 
-.PHONY: help setup doctor api.deps api.dev api.debug api.vet api.test api.race api.build debugger.deps docs.dev check e2e multiuser.check test build
+.PHONY: help setup doctor api.deps api.dev api.debug api.vet lint format api.test api.race api.build debugger.deps docs.dev check e2e multiuser.check test build
 
 help:
 	@echo "make setup           Install project dependencies and create .env"
@@ -18,6 +18,8 @@ help:
 	@echo "make api.dev         Run Go API on 127.0.0.1:4110"
 	@echo "make api.debug       Run API under Delve in the terminal"
 	@echo "make check           Run Go and interface checks"
+	@echo "make lint            Run golangci-lint (installs the pinned version in .bin/)"
+	@echo "make format          Format the Go code with gofmt and goimports"
 	@echo "make api.race        Run Go race tests (requires a C compiler)"
 	@echo "make build           Build the Go application"
 	@echo "make e2e             Run end-to-end journeys on disposable data (part of make check)"
@@ -56,6 +58,13 @@ api.debug:
 
 api.vet:
 	CGO_ENABLED=0 go vet ./...
+
+# The script pins the golangci-lint version and its checksums; the linters are in .golangci.yml.
+lint:
+	CGO_ENABLED=0 ./scripts/golangci-lint.sh lint
+
+format:
+	./scripts/golangci-lint.sh format
 
 # External assets read through os.Root are not reliably observed by the Go test result cache.
 # The per-package limit leaves room for 2-vCPU CI runners: internal/db/sqlite and engine
