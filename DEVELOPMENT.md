@@ -8,22 +8,97 @@ Install `make` and the Go version named in `go.mod`. The application and its ima
 
 ```sh
 make setup       # Go modules, local Delve and a .env if none exists yet
-make doctor      # check local prerequisites
 make api.dev     # API and interface at http://127.0.0.1:4110
-make check       # Go without CGO, vet, interface tests and the e2e suite (make e2e)
-make e2e         # only the end-to-end journeys, on disposable fictional data
-make api.race    # optional: race detector, needs a C compiler
-make build       # ./tunetrail binary with templates and assets embedded
-make multiuser.check  # only the multiuser journey (also part of make e2e)
-make demo        # disposable server with fictional data on port 14180
-make demo.stop   # stop the demo and delete its temporary data
+make check       # the full quality gate, before sending a change
 ```
+
+Every target is listed in [Make commands](#make-commands).
 
 The root page lets you pick a profile, `/<slug>` opens it and `/admin` opens administration. The Makefile and the VS Code configuration load `.env`; plain `go run` does not. Local data lives in `.local/tunetrail` (set by `TUNETRAIL_CONFIG_DIR`), so do not use it for destructive tests. Import and configuration guides are in `docs/src/content/docs/guides`.
 
 React has been removed. `KOITO_WEB_UI` may be unset or set to `go`; the old value `react` stops startup with an explicit message. Going back to an older version needs its own plan for database compatibility and for data written after the backup.
 
 When the server starts on a database with an older schema, it logs one warning, `DATABASE UPGRADE`, with the versions involved and the path of the backup it saved before migrating (ISSUE-362). Running `make api.dev` against your own data directory migrates that database, so keep a copy first if you may need to go back.
+
+## Make commands
+
+`make help` prints the most used targets. This is the complete list.
+
+### Environment
+
+| Command | What it does |
+| --- | --- |
+| `make`, `make help` | List the main targets |
+| `make setup` | Check the tools, create `.env` if missing, download the Go modules and install Delve |
+| `make doctor` | Print the Go and Node versions |
+| `make api.deps` | Download the Go modules |
+| `make debugger.deps` | Install Delve in `.bin/` |
+
+### Running
+
+| Command | What it does |
+| --- | --- |
+| `make api.dev` | Run the API and the interface at `127.0.0.1:4110` with the settings in `.env` |
+| `make api.debug` | The same, under Delve in the terminal |
+| `make demo` | Start a disposable server with fictional data on port 14180 (`DEMO_PORT` changes it) |
+| `make demo.stop` | Stop the demo and delete its temporary data |
+| `make ui.preview` | Run the visual preview of the pages, without a database |
+| `make docs.dev` | Run the documentation site locally |
+
+### Building
+
+| Command | What it does |
+| --- | --- |
+| `make build`, `make api.build` | Build the `./tunetrail` binary |
+| `make package OUT=/path/new-archive.tar.gz` | Create a local distribution with the binary, assets, catalogs and licenses |
+
+### Testing
+
+| Command | What it does |
+| --- | --- |
+| `make check` | The quality gate used locally, in CI and by the task targets: `api.vet`, `api.test`, `ui.assets.check` and `e2e` |
+| `make api.vet` | Run `go vet` |
+| `make test`, `make api.test` | Run all Go tests |
+| `make api.race` | Run the Go tests with the race detector (needs a C compiler); `RACE_FLAGS=` also instruments the SQLite engine |
+| `make e2e` | Run the end-to-end journeys on disposable data; `E2E_JOBS` sets how many run at once (default 2) |
+| `make multiuser.check` | Run only the multiuser journey |
+| `make web.cache.check` | Check the cache and the history in real Chrome and Firefox (not part of `make check`) |
+| `make issue.test` | Test the version and issue workflow scripts |
+
+### Interface checks
+
+| Command | What it does |
+| --- | --- |
+| `make ui.check` | `ui.assets.check` plus vet and tests of the interface packages |
+| `make ui.assets.check` | Check the JavaScript, the template and CSS style and the UI reference |
+| `make ui.reference.check` | Compare the current pages with `testdata/ui-reference/` |
+| `make ui.reference OUT=/absolute/new-directory` | Export a new reference |
+| `make ui.compare BASE=... NEW=...` | Compare two reference folders |
+| `make ui.reference.test` | Test the comparator itself |
+
+### Tasks
+
+`ISSUE` is the GitHub issue number.
+
+| Command | What it does |
+| --- | --- |
+| `make issue.new T="Title" TYPE=bug L=ui M="milestone" D="..."` | Open a public issue, in English; only `T` is required |
+| `make issue.start ISSUE=N` | Create or open the branch `<type>/N-slug` and label the issue `in progress` |
+| `make issue.worktree ISSUE=N AGENT=claude` | The same in its own Orca worktree; `AGENT` (`claude` or `codex`) is optional |
+| `make issue.review ISSUE=N MSG="..."` | Run `make check` and comment the verification on the issue |
+| `make issue.accept ISSUE=N MSG="..."` | Record the maintainer's acceptance and close the issue |
+| `make issue.merge ISSUE=N` | Run `make check`, bring the accepted task into the local `main` and delete its branch and worktree |
+
+### Versions
+
+| Command | What it does |
+| --- | --- |
+| `make release` | Run `make check` and create one local version and tag with everything merged since the last tag; `MINOR=1` opens the next minor line |
+| `make release.push` | Publish that version: `main` up to it, its tag (which publishes the Docker image) and the GitHub release page |
+| `make version.check` | Check that the version is the same in every file |
+| `make version.bump` | Raise the version by hand; `make release` normally does it |
+
+`issue.merge`, `release` and `release.push` accept `DRY=1`, which shows what they would do without changing anything.
 
 ## Debugging
 
@@ -120,17 +195,6 @@ The `Dockerfile` builds the binary in a Go stage and copies it into a pinned Alp
 
 ## Task workflow
 
-Tasks live on [GitHub Issues](https://github.com/ebrgr/tunetrail/issues) and are named by their issue number. These targets wrap the cycle (details in `scripts/README.md`):
+Tasks live on [GitHub Issues](https://github.com/ebrgr/tunetrail/issues) and are named by their issue number. The targets are in [Tasks](#tasks) and [Versions](#versions), and `scripts/README.md` has the details. The order is `issue.new`, `issue.start` (or `issue.worktree`), `issue.review`, `issue.accept`, `issue.merge` and, when the maintainer decides, `release` and `release.push`.
 
-```sh
-make issue.new T="Title" TYPE=bug L=ui         # open an issue
-make issue.start ISSUE=N                       # branch <type>/N-slug, mark it in progress
-make issue.worktree ISSUE=N AGENT=claude       # the same in its own Orca worktree, with an agent
-make issue.review ISSUE=N MSG="..."            # run the checks and send it for acceptance
-make issue.accept ISSUE=N MSG="..."            # record the acceptance and close the issue
-make issue.merge ISSUE=N                       # after acceptance: checks and fast-forward main, no version
-make release                                   # one version with everything merged since the last tag
-make release.push                              # send it: main, tag, image and GitHub release page
-```
-
-`make issue.merge` leaves the CHANGELOG entry under `[Unreleased]`. `make release` bumps `internal/version/VERSION` (a patch, or the next minor with `MINOR=1`), closes the `[Unreleased]` section of `CHANGELOG.md` and creates the tag locally. Both undo everything when a check fails. `DRY=1` previews any of the three commands. Only `make release.push` sends anything, and it needs the maintainer's authorization.
+`make issue.merge` leaves the CHANGELOG entry under `[Unreleased]`. `make release` bumps `internal/version/VERSION` (a patch, or the next minor with `MINOR=1`), closes the `[Unreleased]` section of `CHANGELOG.md` and creates the tag locally. Both undo everything when a check fails. Only `make release.push` sends a version, and it needs the maintainer's authorization. The `issue.*` targets, except `issue.merge` and `issue.test`, write to the public issue, and `make release` comments the version on each issue it includes.
