@@ -192,8 +192,7 @@ func editSettingsDocument(raw []byte, updates map[string]string) ([]byte, error)
 				if !simpleName(name) || (tail != "" && !strings.HasPrefix(tail, "#")) {
 					return nil, ErrUnsupportedSettingsFormat
 				}
-				valid := slices.Contains(settingSections, name)
-				if !valid {
+				if !slices.Contains(settingSections, name) {
 					return nil, ErrUnsupportedSettingsFormat
 				}
 				if section != "" {

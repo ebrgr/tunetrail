@@ -241,9 +241,9 @@ func (h *Handler) logs(w http.ResponseWriter, r *http.Request) {
 		profiles[filter.Profile] = true
 	}
 	// Newest first; only the rows shown are formatted.
-	for _, entrie := range slices.Backward(entries) {
+	for _, entry := range slices.Backward(entries) {
 		var fields map[string]any
-		if json.Unmarshal(entrie.Line, &fields) != nil {
+		if json.Unmarshal(entry.Line, &fields) != nil {
 			continue
 		}
 		if slug, ok := fields["profile"].(string); ok && slug != "" {
@@ -254,7 +254,7 @@ func (h *Handler) logs(w http.ResponseWriter, r *http.Request) {
 		}
 		page.Matched++
 		if len(page.Rows) < logsRowLimit {
-			page.Rows = append(page.Rows, newLogRow(entrie, fields, h.now()))
+			page.Rows = append(page.Rows, newLogRow(entry, fields, h.now()))
 		}
 	}
 	page.Shown = len(page.Rows)

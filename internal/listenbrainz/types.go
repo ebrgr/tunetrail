@@ -30,13 +30,14 @@ func (p *LbzSubmitListenPayload) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// LbzTrackMeta always writes additional_info, even when empty; omitzero would change the output (#92).
 type LbzTrackMeta struct {
 	ReleasePresent bool              `json:"-"`
 	ArtistName     string            `json:"artist_name"` // required
 	TrackName      string            `json:"track_name"`  // required
 	ReleaseName    string            `json:"release_name,omitempty"`
 	MBIDMapping    LbzMBIDMapping    `json:"mbid_mapping"`
-	AdditionalInfo LbzAdditionalInfo `json:"additional_info,omitempty"`
+	AdditionalInfo LbzAdditionalInfo `json:"additional_info"`
 }
 type LbzArtist struct {
 	ArtistMBID string `json:"artist_mbid"`

@@ -127,9 +127,9 @@ func Evaluate(stats listening.Stats) Snapshot {
 			if g.ID != id {
 				continue
 			}
-			for _, v := range slices.Backward(g.Levels) {
-				if v.Reached {
-					result.Chips = append(result.Chips, Chip{GroupID: g.ID, Icon: g.Icon, Rule: g.Rule, Level: v})
+			for _, level := range slices.Backward(g.Levels) {
+				if level.Reached {
+					result.Chips = append(result.Chips, Chip{GroupID: g.ID, Icon: g.Icon, Rule: g.Rule, Level: level})
 					break
 				}
 			}

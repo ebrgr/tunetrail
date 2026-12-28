@@ -94,6 +94,3 @@ func TestArtworkPublicationAndTrackAlbumIdentity(t *testing.T) {
 	t.Cleanup(func() { _ = imagecache.DeleteImage(remote) })
 	t.Cleanup(func() { _ = imagecache.DeleteImage(old); _ = imagecache.DeleteImage(replacement) })
 }
-
-//go:fix inline
-func ptr(s string) *string { return new(s) }

@@ -211,8 +211,7 @@ func (s *Snapshot) open(name string) (fs.File, error) {
 	prefix := strings.TrimSuffix(name, "/") + "/"
 	children := map[string]fs.DirEntry{}
 	for key, b := range s.files {
-		if after, ok := strings.CutPrefix(key, prefix); ok {
-			rel := after
+		if rel, ok := strings.CutPrefix(key, prefix); ok {
 			child, _, dir := strings.Cut(rel, "/")
 			children[child] = fs.FileInfoToDirEntry(info{name: child, size: int64(len(b)), dir: dir})
 		}

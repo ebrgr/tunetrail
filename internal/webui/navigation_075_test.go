@@ -33,9 +33,9 @@ func TestSpeculation075PublicDocumentsOnly(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		body := w.Body.String()
-		_, after, ok := strings.Cut(body, `<script type="speculationrules">`)
-		if (ok) != tc.want {
-			t.Fatalf("%s cookie=%q: speculation=%v", tc.path, tc.cookie, ok)
+		_, rest, found := strings.Cut(body, `<script type="speculationrules">`)
+		if found != tc.want {
+			t.Fatalf("%s cookie=%q: speculation=%v", tc.path, tc.cookie, found)
 		}
 		if !tc.want {
 			continue
@@ -43,7 +43,7 @@ func TestSpeculation075PublicDocumentsOnly(t *testing.T) {
 		if w.Header().Get("Cache-Control") != "private, no-cache" || w.Header().Get("Vary") != "Cookie" {
 			t.Fatal("document cache policy changed")
 		}
-		text, _, _ := strings.Cut(after, "</script>")
+		text, _, _ := strings.Cut(rest, "</script>")
 		var rules struct {
 			Prefetch []struct {
 				Source, Eagerness string

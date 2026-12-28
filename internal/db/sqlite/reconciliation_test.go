@@ -73,7 +73,7 @@ func TestReconciliationAdmissionRace087(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
 	for range 2 {
-		wg.Go(func() { ; _, err := s.AdmitOccurrence(ctx, b); errs <- err })
+		wg.Go(func() { _, err := s.AdmitOccurrence(ctx, b); errs <- err })
 	}
 	wg.Wait()
 	close(errs)
