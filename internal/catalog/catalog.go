@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/mbz"
@@ -263,83 +263,7 @@ func resolveListenAssociation(ctx context.Context, store listenCatalogStore, opt
 	return listenAssociation{track: track, artists: artists, albumTitle: rg.Title}, nil
 }
 
-var (
-	// Bracketed feat patterns
-	bracketFeatPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)\([fF]eat\. ([^)]*)\)`),
-		regexp.MustCompile(`(?i)\[[fF]eat\. ([^\]]*)\]`),
-	}
-	// Inline feat (not in brackets)
-	inlineFeatPattern = regexp.MustCompile(`(?i)[fF]eat\. ([^()\[\]]+)$`)
-
-	// Delimiters only used inside feat. sections. "and" counts only as a separate word, so
-	// "Timbaland" stays whole, and a mark followed by "and" is a single separator, as in
-	// "A, B, and C" (#70). \p{Z} adds the Unicode spaces that \s leaves out.
-	featSplitDelimiters = regexp.MustCompile(`(?i)[\s\p{Z}]*[,&·](?:[\s\p{Z}]*and[\s\p{Z}]+|[\s\p{Z}]*)|[\s\p{Z}]+and[\s\p{Z}]+`)
-)
-
-// ParseArtists extracts all contributing artist names from the artist and title strings.
-// Featured names are split by featSplitDelimiters, which keeps "and" inside a name (#70).
-func ParseArtists(artist string, title string, addlSeparators []*regexp.Regexp) []string {
-	seen := make(map[string]struct{})
-	var out []string
-
-	add := func(name string) {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			return
-		}
-		if _, exists := seen[name]; !exists {
-			seen[name] = struct{}{}
-			out = append(out, name)
-		}
-	}
-
-	// Extract bracketed features from artist
-	for _, re := range bracketFeatPatterns {
-		if matches := re.FindStringSubmatch(artist); matches != nil {
-			artist = strings.Replace(artist, matches[0], "", 1)
-			for _, name := range featSplitDelimiters.Split(matches[1], -1) {
-				add(name)
-			}
-		}
-	}
-	// Extract inline feat. from artist
-	if matches := inlineFeatPattern.FindStringSubmatch(artist); matches != nil {
-		artist = strings.Replace(artist, matches[0], "", 1)
-		for _, name := range featSplitDelimiters.Split(matches[1], -1) {
-			add(name)
-		}
-	}
-
-	// Add base artist(s)
-	l1 := len(out)
-	for _, re := range addlSeparators {
-		for _, name := range re.Split(artist, -1) {
-			if name == artist {
-				continue
-			}
-			add(name)
-		}
-	}
-	// Only add the full artist string if no splitters were matched
-	if l1 == len(out) {
-		add(artist)
-	}
-
-	// Extract features from title
-	for _, re := range bracketFeatPatterns {
-		if matches := re.FindStringSubmatch(title); matches != nil {
-			for _, name := range featSplitDelimiters.Split(matches[1], -1) {
-				add(name)
-			}
-		}
-	}
-	if matches := inlineFeatPattern.FindStringSubmatch(title); matches != nil {
-		for _, name := range featSplitDelimiters.Split(matches[1], -1) {
-			add(name)
-		}
-	}
-
-	return out
+// ParseArtists extracts credits without catalog evidence.
+func ParseArtists(artist, title string, separators []*regexp.Regexp) []string {
+	return ingest.ParseArtists(artist, title, separators)
 }

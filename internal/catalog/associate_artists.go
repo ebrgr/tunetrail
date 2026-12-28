@@ -10,6 +10,7 @@ import (
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/images"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/ebrgr/tunetrail/internal/models"
@@ -61,7 +62,17 @@ func AssociateArtists(ctx context.Context, d db.ArtistStore, opts AssociateArtis
 	}
 
 	if len(result) < 1 {
-		allArtists := slices.Concat(opts.ArtistNames, ParseArtists(opts.ArtistName, opts.TrackTitle, cfg.ArtistSeparators()))
+		// Only text fallback consults the catalog before splitting featured credits.
+		names, err := ingest.ParseFeaturedArtists(opts.ArtistName, opts.TrackTitle, cfg.ArtistSeparators(), func(names []string) (map[string]bool, error) {
+			return d.KnownFeaturedArtists(ctx, names)
+		})
+		if err != nil {
+			return nil, fmt.Errorf("associate featured artists: %w", err)
+		}
+		if len(names) == 0 {
+			names = ParseArtists(opts.ArtistName, opts.TrackTitle, cfg.ArtistSeparators())
+		}
+		allArtists := slices.Concat(opts.ArtistNames, names)
 		l.Debug().Msgf("Associating artists by artist name(s) %v and track title '%s'", allArtists, opts.TrackTitle)
 		fallbackMatches, err := matchArtistsByNames(ctx, allArtists, nil, d, opts)
 		if err != nil {

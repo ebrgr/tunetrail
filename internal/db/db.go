@@ -14,6 +14,8 @@ import (
 const SearchLimit = 50
 
 type ArtistStore interface {
+	// KnownFeaturedArtists returns the exact text credits visible to the destination.
+	KnownFeaturedArtists(ctx context.Context, names []string) (map[string]bool, error)
 	GetArtist(ctx context.Context, opts GetArtistOpts) (*models.Artist, error)
 	GetArtistsForAlbum(ctx context.Context, id int32) ([]*models.Artist, error)
 	GetArtistsForTrack(ctx context.Context, id int32) ([]*models.Artist, error)
