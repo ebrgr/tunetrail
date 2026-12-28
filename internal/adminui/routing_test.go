@@ -2,9 +2,10 @@ package adminui
 
 import (
 	"encoding/json"
-	"github.com/stretchr/testify/require"
 	"os"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // TestRouteManifest checks documents and POST actions against the client contract.

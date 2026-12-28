@@ -1,9 +1,10 @@
 package webui
 
 import (
+	"net/http"
+
 	"github.com/ebrgr/tunetrail/internal/version"
 	"github.com/ebrgr/tunetrail/internal/webassets"
-	"net/http"
 )
 
 // Assets serves versioned representations of the immutable generation.

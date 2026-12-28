@@ -1,8 +1,9 @@
 package webui
 
 import (
-	"github.com/ebrgr/tunetrail/internal/db"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // HomePeriodFacts contains facts for the selected listening period.

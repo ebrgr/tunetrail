@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/db"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/db"
 
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/stretchr/testify/require"

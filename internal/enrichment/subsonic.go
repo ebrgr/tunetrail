@@ -7,10 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
-	"github.com/ebrgr/tunetrail/internal/ingest"
-	"golang.org/x/text/unicode/norm"
-	"golang.org/x/time/rate"
 	"io"
 	"math"
 	"net/http"
@@ -21,6 +17,11 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"golang.org/x/text/unicode/norm"
+	"golang.org/x/time/rate"
 
 	"github.com/google/uuid"
 )

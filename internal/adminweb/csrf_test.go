@@ -3,11 +3,6 @@ package adminweb
 import (
 	"bytes"
 	"errors"
-	"github.com/ebrgr/tunetrail/internal/admin"
-	"github.com/ebrgr/tunetrail/internal/db"
-	"github.com/ebrgr/tunetrail/internal/models"
-	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -18,6 +13,12 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 // testIdentity represents the actor an HTTP adapter resolved immediately before parsing.

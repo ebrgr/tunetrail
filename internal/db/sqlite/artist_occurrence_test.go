@@ -2,12 +2,13 @@ package sqlite
 
 import (
 	"context"
+	"testing"
+	"time"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
-	"testing"
-	"time"
 )
 
 // artistOccurrenceFixture has one album listen and one standalone listen by the same artist.

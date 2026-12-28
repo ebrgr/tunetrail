@@ -3,11 +3,12 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"testing"
+	"time"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/enrichment"
 	"github.com/stretchr/testify/require"
-	"testing"
-	"time"
 )
 
 // TestManualReview265 proves profile isolation, atomic validation and manual precedence after enrichment.

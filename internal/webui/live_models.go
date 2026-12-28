@@ -1,16 +1,17 @@
 package webui
 
 import (
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/milestones"
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/ebrgr/tunetrail/internal/webassets"
-	"net/url"
-	"slices"
-	"strings"
-	"time"
 )
 
 type Link struct{ Label, URL string }

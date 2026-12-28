@@ -1,12 +1,13 @@
 package handlers
 
 import (
+	"net/http"
+	"time"
+
 	"github.com/ebrgr/tunetrail/engine/middleware"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/relay"
 	"github.com/ebrgr/tunetrail/internal/utils"
-	"net/http"
-	"time"
 )
 
 // writeRelayDiagnostic gives only a broad class to callers who are not instance administrators.

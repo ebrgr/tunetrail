@@ -3,11 +3,12 @@ package webui
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"slices"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
-	"net/url"
-	"slices"
 )
 
 type MetadataBar struct {

@@ -3,14 +3,15 @@ package webui
 import (
 	"context"
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/db"
-	"github.com/ebrgr/tunetrail/internal/i18n"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 )
 
 // TestFingerprintMeasures262 covers hand-calculated samples, missing credits, clipping and civil days across DST.

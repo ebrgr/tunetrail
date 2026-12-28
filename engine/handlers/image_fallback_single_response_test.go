@@ -7,13 +7,14 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"time"
+
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/imagework"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
-	"time"
 )
 
 type missingImageSource struct{ db.ImageStore }

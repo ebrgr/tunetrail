@@ -1,9 +1,10 @@
 package sqlite
 
 import (
+	"testing"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 // TestDecadeAlbum212 checks play counts, recency within the decade, profile scope and period bounds.

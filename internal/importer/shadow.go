@@ -6,10 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/export"
 	"io"
 	"os"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/export"
 
 	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/ingest"

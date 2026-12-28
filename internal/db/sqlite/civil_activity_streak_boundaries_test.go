@@ -2,11 +2,12 @@ package sqlite
 
 import (
 	"context"
+	"testing"
+	"time"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"github.com/stretchr/testify/require"
-	"testing"
-	"time"
 )
 
 // TestActivityFractionalOffsetAndFinalSecond checks actual civil dates and inclusive month end.

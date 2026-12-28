@@ -1,8 +1,9 @@
 package webui
 
 import (
-	"github.com/ebrgr/tunetrail/internal/db"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 type MediaMetadataValue struct {

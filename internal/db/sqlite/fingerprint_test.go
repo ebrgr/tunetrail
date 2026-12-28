@@ -1,9 +1,10 @@
 package sqlite
 
 import (
+	"testing"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 // TestListeningFingerprint262 proves grouping, credit deduplication, cutoff and profile isolation on SQLite.

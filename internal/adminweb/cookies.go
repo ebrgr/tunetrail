@@ -1,11 +1,12 @@
 package adminweb
 
 import (
+	"net/http"
+
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/httpx"
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/google/uuid"
-	"net/http"
 )
 
 // SecureRequest preserves the existing TLS/proxy deployment contract.

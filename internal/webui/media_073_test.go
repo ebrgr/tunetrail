@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"regexp"
+
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/stretchr/testify/require"
-	"regexp"
 )
 
 // TestMediaSectionLinks073 follows every section link without relying on scripts.

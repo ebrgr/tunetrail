@@ -3,10 +3,11 @@ package listening
 import (
 	"context"
 	"errors"
-	"github.com/ebrgr/tunetrail/internal/db"
-	"github.com/ebrgr/tunetrail/internal/models"
 	"strconv"
 	"strings"
+
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
 )
 
 type SearchResults struct {

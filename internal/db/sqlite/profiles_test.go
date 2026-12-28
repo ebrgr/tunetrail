@@ -7,13 +7,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/export"
-	"github.com/ebrgr/tunetrail/internal/models"
-	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/export"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
 	migrations "github.com/ebrgr/tunetrail/db/migrations_sqlite"
 	"github.com/ebrgr/tunetrail/internal/db"

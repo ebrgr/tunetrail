@@ -1,8 +1,9 @@
 package handlers
 
 import (
-	"github.com/ebrgr/tunetrail/internal/webquery"
 	"net/http"
+
+	"github.com/ebrgr/tunetrail/internal/webquery"
 
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/logger"

@@ -4,10 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"testing"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestCatalogPlanStaleAndScopedMerge(t *testing.T) {

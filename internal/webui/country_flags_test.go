@@ -1,11 +1,12 @@
 package webui
 
 import (
-	"github.com/stretchr/testify/require"
 	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // TestCountryFlagURLs212 allows only recognized local assets and serves the versioned SVG.

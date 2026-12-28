@@ -2,11 +2,12 @@ package importer_test
 
 import (
 	"archive/zip"
-	"github.com/ebrgr/tunetrail/internal/ingest"
-	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/stretchr/testify/require"
 )
 
 // TestListenBrainzFileOrigin087 verifies the actual upload/import adapter keeps synthetic raw origin evidence.

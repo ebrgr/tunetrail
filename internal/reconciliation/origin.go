@@ -1,8 +1,9 @@
 package reconciliation
 
 import (
-	"github.com/ebrgr/tunetrail/internal/ingest"
 	"strings"
+
+	"github.com/ebrgr/tunetrail/internal/ingest"
 )
 
 // Origin normalizes display of older manifests too, leaving their bytes and import digest intact.

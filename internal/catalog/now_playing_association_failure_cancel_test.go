@@ -3,9 +3,10 @@ package catalog_test
 import (
 	"context"
 	"errors"
-	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
 	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/db"

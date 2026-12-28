@@ -1,12 +1,13 @@
 package webui
 
 import (
-	"github.com/ebrgr/tunetrail/internal/adminweb"
-	"github.com/ebrgr/tunetrail/internal/httpx"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/ebrgr/tunetrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/httpx"
 )
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

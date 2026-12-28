@@ -2,12 +2,13 @@ package admin
 
 import (
 	"context"
+	"io"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/export"
 	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/ebrgr/tunetrail/internal/models"
-	"io"
 )
 
 // ExportHistory authorizes before the serializer can write even the first byte.

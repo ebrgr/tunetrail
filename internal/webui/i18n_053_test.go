@@ -2,11 +2,12 @@ package webui
 
 import (
 	"bytes"
-	"github.com/ebrgr/tunetrail/internal/db"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/db"
 
 	"github.com/ebrgr/tunetrail/internal/i18n"
 )

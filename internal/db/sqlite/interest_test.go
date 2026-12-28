@@ -3,10 +3,11 @@ package sqlite
 import (
 	"context"
 	"errors"
-	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
 	"github.com/ebrgr/tunetrail/internal/db"
 )

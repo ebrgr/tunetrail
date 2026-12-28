@@ -1,11 +1,12 @@
 package admin_test
 
 import (
+	"testing"
+	"time"
+
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/stretchr/testify/require"
-	"testing"
-	"time"
 )
 
 func TestLocalListenTimeHandlesDST(t *testing.T) {

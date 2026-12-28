@@ -6,10 +6,11 @@ import (
 	"os"
 	"path/filepath"
 
+	"testing"
+
 	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/mbz"
-	"testing"
 
 	"github.com/stretchr/testify/require"
 )

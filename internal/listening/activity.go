@@ -1,8 +1,9 @@
 package listening
 
 import (
-	"github.com/ebrgr/tunetrail/internal/db"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // FillActivity supplies empty buckets using the same calendar rules as the API.

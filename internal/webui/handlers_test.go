@@ -5,6 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/ebrgr/tunetrail/engine/handlers"
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
@@ -14,13 +22,6 @@ import (
 	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/ebrgr/tunetrail/internal/testfixtures"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"os"
-	"strings"
-	"testing"
-	"time"
 )
 
 func pageStore(t testing.TB) *sqlite.Sqlite {

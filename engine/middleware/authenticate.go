@@ -2,10 +2,11 @@ package middleware
 
 import (
 	"context"
+	"net/http"
+
 	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/models"
-	"net/http"
 )
 
 type MiddlwareContextKey string

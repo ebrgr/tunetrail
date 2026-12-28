@@ -2,12 +2,13 @@ package enrichment
 
 import (
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/ingest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/ingest"
 
 	"github.com/stretchr/testify/require"
 )

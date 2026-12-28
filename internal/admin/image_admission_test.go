@@ -3,9 +3,10 @@ package admin
 import (
 	"context"
 	"errors"
-	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 )
 
 // TestImageAdmissionBoundsAndCancel checks nested leases, four waiting slots and overload.

@@ -3,9 +3,10 @@ package webui
 import (
 	"context"
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/db"
 	"strings"
 	"testing"
+
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // TestMetadataHomeGraphs checks coverage, SVG bars, decade bins and ordering before recent listens.

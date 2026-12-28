@@ -2,13 +2,14 @@ package enrichment
 
 import (
 	"encoding/json"
-	"github.com/ebrgr/tunetrail/internal/ingest"
-	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/stretchr/testify/require"
 )
 
 // TestNavidromePresentation keeps collaboration matches bounded by identity evidence.

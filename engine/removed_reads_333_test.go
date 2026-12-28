@@ -2,8 +2,9 @@ package engine
 
 import (
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/db"
 	"testing"
+
+	"github.com/ebrgr/tunetrail/internal/db"
 
 	"github.com/stretchr/testify/require"
 )

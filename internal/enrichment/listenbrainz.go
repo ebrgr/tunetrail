@@ -3,10 +3,6 @@ package enrichment
 import (
 	"context"
 	"encoding/json"
-	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
-	"github.com/ebrgr/tunetrail/internal/ingest"
-	"github.com/ebrgr/tunetrail/internal/lbtraffic"
-	"github.com/ebrgr/tunetrail/internal/retry"
 	"io"
 	"net/http"
 	"net/url"
@@ -15,6 +11,11 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/lbtraffic"
+	"github.com/ebrgr/tunetrail/internal/retry"
 
 	"github.com/ebrgr/tunetrail/internal/relay"
 	"github.com/google/uuid"

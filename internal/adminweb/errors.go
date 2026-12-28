@@ -3,10 +3,11 @@ package adminweb
 
 import (
 	"errors"
+	"net/http"
+
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/imagepipeline"
-	"net/http"
 )
 
 var ErrCSRF = errors.New("invalid or expired form token")

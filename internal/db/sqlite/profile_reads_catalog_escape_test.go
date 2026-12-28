@@ -2,9 +2,10 @@ package sqlite
 
 import (
 	"context"
-	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/stretchr/testify/require"

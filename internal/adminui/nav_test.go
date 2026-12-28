@@ -1,9 +1,10 @@
 package adminui
 
 import (
-	"github.com/ebrgr/tunetrail/internal/admin"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/ebrgr/tunetrail/internal/admin"
 
 	"github.com/ebrgr/tunetrail/internal/models"
 )

@@ -3,11 +3,12 @@ package enrichment
 import (
 	"context"
 	"encoding/json"
-	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
+
+	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/stretchr/testify/require"

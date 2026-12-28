@@ -2,10 +2,11 @@ package engine
 
 import (
 	"fmt"
-	"github.com/stretchr/testify/require"
 	"net/http/httptest"
 	"net/url"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // deletionFixture143 contains homonyms, case variants, reversed credits and collaborations in two profiles.

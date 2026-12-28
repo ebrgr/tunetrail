@@ -48,6 +48,7 @@ func TestSummaryCalendarDayCounts(t *testing.T) {
 		}
 	}
 }
+
 // TestSummaryInProgressDayCounts pins ISSUE-176: a calendar period that
 // contains the query instant is capped at now, counts today in the denominator
 // and keeps a frozen From bound.
@@ -68,10 +69,10 @@ func TestSummaryInProgressDayCounts(t *testing.T) {
 		fromKey string
 	}{
 		{db.Timeframe{Year: 2026, Month: 11}, "UTC", 5, "2026-11-01"},
-		{db.Timeframe{Month: 11}, "UTC", 5, "2026-11-01"},              // year inferred from now
-		{db.Timeframe{Year: 2026}, "UTC", 309, "2026-01-01"},           // YTD
-		{db.Timeframe{Year: 2026, Week: 45}, "UTC", 4, "2026-11-02"},   // ISO week, today Thursday
-		{db.Timeframe{Week: 45}, "UTC", 4, "2026-11-02"},               // week year inferred from now
+		{db.Timeframe{Month: 11}, "UTC", 5, "2026-11-01"},            // year inferred from now
+		{db.Timeframe{Year: 2026}, "UTC", 309, "2026-01-01"},         // YTD
+		{db.Timeframe{Year: 2026, Week: 45}, "UTC", 4, "2026-11-02"}, // ISO week, today Thursday
+		{db.Timeframe{Week: 45}, "UTC", 4, "2026-11-02"},             // week year inferred from now
 		{db.Timeframe{Year: 2026, Month: 11}, "America/New_York", 5, "2026-11-01"},
 	}
 	for _, tc := range cases {

@@ -5,9 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/admin"
-	"github.com/ebrgr/tunetrail/internal/adminweb"
-	"github.com/ebrgr/tunetrail/internal/card"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -15,6 +12,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/card"
 
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/extras"

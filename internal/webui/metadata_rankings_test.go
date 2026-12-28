@@ -1,9 +1,10 @@
 package webui
 
 import (
-	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"strings"
 	"testing"
+
+	"github.com/ebrgr/tunetrail/internal/adminweb"
 )
 
 // TestMetadataRankingRoutes checks scoped tables, return links and protected documents.

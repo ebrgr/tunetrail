@@ -7,13 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	webp "github.com/SeriousBug/webp-go-pure/std"
 	"image/color"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	webp "github.com/SeriousBug/webp-go-pure/std"
 )
 
 // TestCorpus031 checks that the actual component reproduces the measured candidate

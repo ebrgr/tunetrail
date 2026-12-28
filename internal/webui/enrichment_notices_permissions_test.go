@@ -2,14 +2,15 @@ package webui
 
 import (
 	"context"
-	"github.com/ebrgr/tunetrail/internal/admin"
-	"github.com/ebrgr/tunetrail/internal/db"
-	"github.com/ebrgr/tunetrail/internal/models"
-	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/ebrgr/tunetrail/internal/admin"
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/stretchr/testify/require"
 )
 
 // TestEnrichmentNoticesKeepClockAndRestrictSettingsLink keeps the clock visible and limits the settings link to administrators.

@@ -7,8 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"golang.org/x/time/rate"
 	"time"
+
+	"golang.org/x/time/rate"
 )
 
 // TestShutdownResolvesEnqueueAndPendingRequests avoids panic and blocked waiters.

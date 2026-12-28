@@ -3,8 +3,9 @@ package webui
 import (
 	"context"
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/db"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // HomeRadar exposes personal measures and one aggregate, never individual peer vectors or identities.

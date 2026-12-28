@@ -1,11 +1,12 @@
 package webquery
 
 import (
-	"github.com/ebrgr/tunetrail/internal/cfg"
-	"github.com/ebrgr/tunetrail/internal/db"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 func TestHTMLContracts(t *testing.T) {

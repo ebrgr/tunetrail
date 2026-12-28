@@ -15,9 +15,9 @@ func TestResolveDayCountCalendarPin(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := []struct {
-		tf        Timeframe
-		days      int64
-		from, to  string // UTC instants, "now" means the captured clock
+		tf       Timeframe
+		days     int64
+		from, to string // UTC instants, "now" means the captured clock
 	}{
 		{Timeframe{Year: 2026, Month: 10, Timezone: time.UTC}, 31, "2026-10-01T00:00:00Z", "2026-10-31T23:59:59Z"},
 		{Timeframe{Year: 2026, Month: 11, Timezone: time.UTC}, 5, "2026-11-01T00:00:00Z", "now"},

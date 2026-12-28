@@ -2,9 +2,10 @@ package webui
 
 import (
 	"bytes"
+	"testing"
+
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 // TestOccurrenceCreditLinks renders linked and unlinked credits using the shared public partial.

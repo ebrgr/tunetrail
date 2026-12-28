@@ -2,11 +2,12 @@ package webui
 
 import (
 	"encoding/json"
-	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
 	"github.com/ebrgr/tunetrail/engine/handlers"
 	"github.com/ebrgr/tunetrail/internal/db"

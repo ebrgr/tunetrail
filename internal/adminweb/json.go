@@ -2,9 +2,10 @@ package adminweb
 
 import (
 	"encoding/json"
-	"github.com/ebrgr/tunetrail/internal/db"
 	"io"
 	"net/http"
+
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // DecodeManagementJSON rejects hidden role, status and owner fields and trailing documents.

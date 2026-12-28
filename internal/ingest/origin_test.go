@@ -2,10 +2,11 @@ package ingest
 
 import (
 	"encoding/json"
-	"github.com/ebrgr/tunetrail/internal/listenbrainz"
-	"github.com/stretchr/testify/require"
 	"strings"
 	"testing"
+
+	"github.com/ebrgr/tunetrail/internal/listenbrainz"
+	"github.com/stretchr/testify/require"
 )
 
 // TestOriginEvidence087 preserves declared text but bounds and strips credential-bearing URL components.

@@ -1,9 +1,10 @@
 package adminui
 
 import (
+	"time"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/google/uuid"
-	"time"
 )
 
 const maxSessionSubmissions = 32

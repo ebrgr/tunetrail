@@ -1,12 +1,13 @@
 package handlers
 
 import (
-	"github.com/ebrgr/tunetrail/internal/ingest"
-	"github.com/stretchr/testify/require"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/stretchr/testify/require"
 )
 
 // TestLiveOriginPreservesServiceAndSanitizesURL exercises the API decoder and adapter with a synthetic HTTP request only.

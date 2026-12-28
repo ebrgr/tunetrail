@@ -3,10 +3,11 @@ package imagework
 import (
 	"context"
 	"errors"
-	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 )
 
 // awaitWaiters synchronizes tests without relying on scheduling delays.

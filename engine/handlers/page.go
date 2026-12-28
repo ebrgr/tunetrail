@@ -1,11 +1,12 @@
 package handlers
 
 import (
+	"net/http"
+	"time"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/utils"
 	"github.com/ebrgr/tunetrail/internal/webquery"
-	"net/http"
-	"time"
 )
 
 // Additive metadata lets every UI display the interval actually queried.

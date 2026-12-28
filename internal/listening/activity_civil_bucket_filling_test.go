@@ -1,9 +1,10 @@
 package listening
 
 import (
-	"github.com/ebrgr/tunetrail/internal/db"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 // TestActivityFillsWeeklyAndYearlyRanges verifies bucket count and ISO alignment.

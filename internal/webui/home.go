@@ -2,11 +2,12 @@ package webui
 
 import (
 	"context"
+	"time"
+
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/models"
-	"time"
 )
 
 // loadHome shares one aggregate statement between the clock and listening fingerprint.

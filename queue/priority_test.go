@@ -2,11 +2,12 @@ package queue
 
 import (
 	"context"
-	"github.com/ebrgr/tunetrail/internal/ingest"
-	"github.com/stretchr/testify/require"
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/stretchr/testify/require"
 )
 
 // TestForegroundPreemptsHistoricalSlot queues both classes before the next service slot opens.

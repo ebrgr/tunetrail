@@ -1,11 +1,12 @@
 package handlers
 
 import (
+	"net/http"
+
 	"github.com/ebrgr/tunetrail/internal/listenbrainz"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/utils"
-	"net/http"
 )
 
 type StatsResponse = listening.Stats

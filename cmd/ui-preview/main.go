@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/webui"
 	"log"
 	"net"
 	"net/http"
@@ -14,6 +13,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/webui"
 )
 
 func loopback(addr string) error {

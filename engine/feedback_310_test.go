@@ -5,10 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/export"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/ebrgr/tunetrail/internal/export"
 
 	"github.com/ebrgr/tunetrail/internal/db"
 	feedbackview "github.com/ebrgr/tunetrail/internal/feedback"

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"os"
 
+	"time"
+
 	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/imagepipeline"
@@ -16,7 +18,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
-	"time"
 )
 
 type imageVisibilityKey struct{}

@@ -1,12 +1,13 @@
 package webui
 
 import (
-	"github.com/ebrgr/tunetrail/internal/i18n"
-	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/ebrgr/tunetrail/internal/i18n"
+	"github.com/stretchr/testify/require"
 )
 
 // TestMediaMetadataScopeAndAttribution keeps another profile's metadata private.

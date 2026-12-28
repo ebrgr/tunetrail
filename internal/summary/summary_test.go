@@ -2,9 +2,10 @@ package summary_test
 
 import (
 	"context"
-	"github.com/ebrgr/tunetrail/internal/testfixtures"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"

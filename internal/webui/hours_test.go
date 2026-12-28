@@ -3,12 +3,13 @@ package webui
 import (
 	"context"
 	"fmt"
-	"github.com/ebrgr/tunetrail/internal/db"
-	"github.com/ebrgr/tunetrail/internal/i18n"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/i18n"
 )
 
 // TestListeningClockShowsValues checks the SVG, table and busiest hour on the home page.

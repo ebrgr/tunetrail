@@ -1,8 +1,9 @@
 package db
 
 import (
-	"github.com/stretchr/testify/require"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // TestMetadataReviewList265 covers user input and the legacy multiline representation.
