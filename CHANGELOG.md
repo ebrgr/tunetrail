@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- Listens held by an ambiguous album or track appear automatically once the catalog identifies a single match (#23).
 - Featured artists with "and" inside the name, such as Timbaland, Brandy or Ariana Grande, are no longer split into wrong artists (#70).
 - Searching for an artist or album lists the exact name first, then alternative names and names that start with the text; the search page and the merge screens now show up to 50 of each instead of 8, and `%` and `_` are matched literally (#68).
 - Now Playing finds renamed or merged albums and recognizes any credited artist, while Now Playing and listens prefer a unique primary name when aliases overlap (#88).

@@ -30,8 +30,8 @@ type changeTracker struct {
 	commits, generation atomic.Int64
 	unsettled           atomic.Int64
 	// relay and enrichment wake the background workers (ISSUE-400).
-	relay, enrichment *workSignal
-	history           historySignal
+	relay, enrichment, identityRecheck *workSignal
+	history                            historySignal
 
 	mu                       sync.Mutex
 	seenCommits, seenVersion int64
@@ -56,6 +56,9 @@ func init() {
 		hooks.RegisterPreUpdateHook(func(change sqlite.SQLitePreUpdateData) {
 			related = related || !unrelatedTables[change.TableName]
 			work |= workTables[change.TableName]
+			if work&identityRecheckTopic == 0 && affectsPendingIdentity(change) {
+				work |= identityRecheckTopic
+			}
 			history.observe(change)
 		})
 		hooks.RegisterCommitHook(func() int32 {
@@ -71,6 +74,9 @@ func init() {
 			if work&enrichmentTopic != 0 {
 				tracker.enrichment.raise()
 			}
+			if work&identityRecheckTopic != 0 {
+				tracker.identityRecheck.raise()
+			}
 			tracker.history.publish(history)
 			history = historyWrites{}
 			work = 0
@@ -84,9 +90,10 @@ func init() {
 // trackChanges must run before the data source is opened, so that every connection is observed.
 func trackChanges(dsn string) *changeTracker {
 	value, _ := changeTrackers.LoadOrStore(dsn, &changeTracker{
-		relay:      newWorkSignal(1),
-		enrichment: newWorkSignal(1),
-		history:    historySignal{signal: newWorkSignal(1)},
+		relay:           newWorkSignal(1),
+		enrichment:      newWorkSignal(1),
+		identityRecheck: newWorkSignal(1),
+		history:         historySignal{signal: newWorkSignal(1)},
 	})
 	return value.(*changeTracker)
 }

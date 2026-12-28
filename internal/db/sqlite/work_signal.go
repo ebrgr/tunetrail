@@ -12,13 +12,14 @@ import (
 // of the change tracker now wakes them, so every path that queues work is covered, including the
 // SQL triggers that create enrichment jobs, cascades and future callers.
 
-// workTopic is one kind of background work: relay delivery or metadata enrichment.
+// workTopic identifies which background scan a commit can make ready.
 type workTopic uint8
 
 const (
 	relayTopic workTopic = 1 << iota
 	enrichmentTopic
 	historyTopic
+	identityRecheckTopic
 )
 
 // workTables maps each table that can make background work due to the topic that must look again.
@@ -69,6 +70,8 @@ func (s *Sqlite) settleWork(ctx context.Context, topic workTopic) error {
 		w = s.changes.enrichment
 	} else if topic == historyTopic {
 		w = s.changes.history.signal
+	} else if topic == identityRecheckTopic {
+		w = s.changes.identityRecheck
 	}
 	commits := w.commits.Load()
 	if commits == w.settled.Load() {

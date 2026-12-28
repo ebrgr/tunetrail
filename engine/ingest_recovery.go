@@ -57,3 +57,40 @@ func startIngestRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCal
 	}()
 	return done
 }
+
+type pendingIdentityResolver interface {
+	PendingIdentityWake() <-chan struct{}
+	RecheckPendingIdentity(context.Context, mbz.MusicBrainzCaller) error
+}
+
+// startPendingIdentityRecovery runs one startup pass, then waits for a catalog change.
+// It is separate from new receipts so its MusicBrainz lookups run outside their worker.
+func startPendingIdentityRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller) <-chan struct{} {
+	done := make(chan struct{})
+	resolver, ok := store.(pendingIdentityResolver)
+	if !ok {
+		close(done)
+		return done
+	}
+	ctx = logger.WithWorker(ctx, func(w *logger.Workers) *logger.Worker { return &w.ReceiptRecovery })
+	go func() {
+		defer close(done)
+		wake := resolver.PendingIdentityWake()
+		// The startup pass already includes catalog changes made before this worker started.
+		select {
+		case <-wake:
+		default:
+		}
+		for ctx.Err() == nil {
+			if err := resolver.RecheckPendingIdentity(ctx, mbzc); err != nil && ctx.Err() == nil {
+				logger.FromContext(ctx).Warn().Err(err).Msg("Pending identity recheck failed")
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+			}
+		}
+	}()
+	return done
+}

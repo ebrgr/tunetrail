@@ -280,7 +280,7 @@ func occurrenceOrigin(r claimedReceipt) string {
 }
 
 // finishOccurrence revalidates ownership before making any catalog writes.
-// A received or retryable state already excludes decided receipts (ISSUE-204).
+// A recheck must still have the same ambiguous decision and may only attach to an existing album and track.
 func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof occurrenceProof) error {
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		var precision, admissionReason string
@@ -293,9 +293,10 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		err = tx.QueryRowContext(ctx, `SELECT e.time_precision,coalesce(json_extract(e.reason_codes,'$[0]'),'')
 			FROM ingest_events e JOIN listening_profiles p ON p.id=e.profile_id
 			WHERE e.receipt_id=? AND e.profile_id=?
-			  AND e.state IN ('received','retryable') AND e.resolution_version=?
-			  AND e.work_version=? AND e.lease_owner=? AND e.lease_until>?`,
-			r.id, r.profile, r.version, r.work, r.lease, s.ingestNow().Unix()).Scan(&precision, &admissionReason)
+			  AND e.resolution_version=? AND e.work_version=?
+			  AND ((NOT ? AND e.state IN ('received','retryable') AND e.lease_owner=? AND e.lease_until>?)
+			    OR (? AND `+ambiguousIdentityReceipt+`))`,
+			r.id, r.profile, r.version, r.work, r.recheck, r.lease, s.ingestNow().Unix(), r.recheck).Scan(&precision, &admissionReason)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -304,9 +305,15 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		}
 		origin := occurrenceOrigin(r)
 		if proof.conflict {
+			if r.recheck {
+				return nil
+			}
 			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", "contradictory_musicbrainz_identity", precision, nil, "", proof.evidence)
 		}
 		if origin == "" || strings.TrimSpace(r.snapshot.Title) == "" || len(observedCredits(r.snapshot)) == 0 || r.snapshot.DiscNumber < 0 || r.snapshot.TrackNumber < 0 {
+			if r.recheck {
+				return nil
+			}
 			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", "unresolved_identity", precision, nil, "", proof.evidence)
 		}
 		if admissionReason == "client_batch_conflict" {
@@ -321,12 +328,18 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		if err != nil {
 			return err
 		}
+		if r.recheck && (identity.reason != "" || identity.match.release == 0 || identity.match.id == 0) {
+			// A tie, missing match or conflicting identity keeps the original review intact.
+			return nil
+		}
+		if receivedUsed || (r.recheck && r.received != nil) {
+			if _, err := tx.ExecContext(ctx, `UPDATE ingest_normalizations SET received_used=? WHERE receipt_id=?`, receivedUsed, r.id); err != nil {
+				return err
+			}
+		}
 		if receivedUsed {
 			// Everything after this point, metadata lookups included, reads the received text (ISSUE-193).
 			r.snapshot = *r.received
-			if _, err := tx.ExecContext(ctx, `UPDATE ingest_normalizations SET received_used=1 WHERE receipt_id=?`, r.id); err != nil {
-				return err
-			}
 		}
 		if identity.reason != "" {
 			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", identity.reason, precision, identity.conflicts, "", proof.evidence)
@@ -460,7 +473,7 @@ const (
 )
 
 // writeOccurrenceDecision persists the final state. A receipt that is not accepted also gets its
-// automatic revision in the same transaction.
+// automatic revision in the same transaction. Rechecks hold the writer lock without a lease.
 func writeOccurrenceDecision(ctx context.Context, tx *sql.Conn, r claimedReceipt, match occurrenceMatch, state, reason, precision string, candidates []string, event string, mbEvidence *occurrenceMBEvidence) error {
 	status, decision := "pending", "review"
 	now := time.Now().Unix()
@@ -506,7 +519,7 @@ func writeOccurrenceDecision(ctx context.Context, tx *sql.Conn, r claimedReceipt
 	result, err := tx.ExecContext(ctx, `UPDATE ingest_events SET state=?,identity_status=?,duplicate_decision=?,stored_reason_codes=?,stored_evidence=?,
 		stored_rule_version=?,resolution_version=resolution_version+1,resolved_at=?,event_id=nullif(?,''),occurrence_id=nullif(?,0),recording_id=nullif(?,0),
 		next_attempt_at=NULL,lease_owner=NULL,lease_until=NULL
-		WHERE receipt_id=? AND profile_id=? AND resolution_version=? AND work_version=? AND lease_owner=?`,
+		WHERE receipt_id=? AND profile_id=? AND resolution_version=? AND work_version=? AND lease_owner IS nullif(?,'')`,
 		state, status, decision, storedReasons, storedEvidence, storedRule, now, event, match.id, match.recording, r.id, r.profile, r.version, r.work, r.lease)
 	if err != nil {
 		return err

@@ -219,7 +219,19 @@ var profileIsolationExceptions = []profileIsolationException{
 	{
 		file:   "internal/db/sqlite/ingest_resolve.go",
 		table:  "ingest_events",
-		stmt:   `SELECT receipt_id FROM ingest_events INDEXED BY idx_ingest_resolver_queue WHERE parked_at IS NULL AND state IN ('received','retryable') AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=? ORDER BY received_at,receipt_id LIMIT 1`,
+		stmt:   nextIngestReceipt,
 		reason: "global resolver queue claims the next due receipt across profiles; the claimed row is revalidated under the writer lock with its profile",
+	},
+	{
+		file:   "internal/db/sqlite/ingest_identity_recheck.go",
+		table:  "ingest_events",
+		stmt:   `SELECT coalesce(max(rowid),0) FROM ingest_events`,
+		reason: "site-wide pending identity worker reads only its pagination bound; each decision revalidates the receipt and profile under the writer lock",
+	},
+	{
+		file:   "internal/db/sqlite/ingest_identity_recheck.go",
+		table:  "ingest_events",
+		stmt:   `SELECT EXISTS(` + nextIngestReceipt + `)`,
+		reason: "site-wide existence probe returns only whether fresh ingest work has priority over a pending identity batch",
 	},
 }

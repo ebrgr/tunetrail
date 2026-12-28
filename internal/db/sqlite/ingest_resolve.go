@@ -32,6 +32,8 @@ type claimedReceipt struct {
 	received *ingest.Snapshot
 	// caseFolded marks a receipt joined to existing spellings by the casefold-v1 rule (ISSUE-136).
 	caseFolded bool
+	// recheck fences a decided receipt to an existing release and occurrence.
+	recheck bool
 }
 
 // ResolveNextIngest claims one open receipt independently of the admission flags.
@@ -66,15 +68,21 @@ func (s *Sqlite) resolveNextIngest(ctx context.Context, mbzc mbz.MusicBrainzCall
 }
 
 // resolveIngestClaim uses the attempt context through the decision commit.
-// An unknown receipt time rejects the receipt (ISSUE-204).
+// An unknown receipt time rejects a new receipt (ISSUE-204); a recheck preserves its old decision.
 func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt, snapshot string, instant sql.NullInt64, mbzc mbz.MusicBrainzCaller) error {
 	if !instant.Valid {
+		if receipt.recheck {
+			return nil
+		}
 		return s.rejectIngest(ctx, receipt, "invalid_listened_at")
 	}
 	receipt.unix = instant.Int64
 	// Decode as an object so a JSON null is rejected as well as syntax and type errors.
 	var decoded *ingest.Snapshot
 	if err := json.Unmarshal([]byte(snapshot), &decoded); err != nil || decoded == nil {
+		if receipt.recheck {
+			return nil
+		}
 		return s.rejectIngest(ctx, receipt, "invalid_snapshot")
 	}
 	receipt.snapshot = *decoded
@@ -116,6 +124,11 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 	return s.finishOccurrence(ctx, receipt, proof)
 }
 
+// nextIngestReceipt keeps new and retryable work ahead of pending-identity scans.
+const nextIngestReceipt = `SELECT receipt_id FROM ingest_events INDEXED BY idx_ingest_resolver_queue
+	WHERE parked_at IS NULL AND state IN ('received','retryable') AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=?
+	ORDER BY received_at,receipt_id LIMIT 1`
+
 // claimNextIngest reads a due receipt and atomically reserves its lease.
 // The receipt time is returned only when stored as an integer, so damaged values are
 // rejected by the resolver instead of failing the claim. Due states are open by definition (ISSUE-204).
@@ -125,13 +138,9 @@ func (s *Sqlite) claimNextIngest(ctx context.Context) (claimedReceipt, string, s
 	var receipt claimedReceipt
 	var snapshot string
 	var instant sql.NullInt64
-	// The predicates must keep matching the partial resolver queue index.
-	const nextReceipt = `SELECT receipt_id FROM ingest_events INDEXED BY idx_ingest_resolver_queue
-		WHERE parked_at IS NULL AND state IN ('received','retryable') AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=?
-		ORDER BY received_at,receipt_id LIMIT 1`
 	// Preserve FIFO among due receipts without scanning parked rows or taking an idle writer lock.
 	var next string
-	err := s.db.QueryRowContext(ctx, nextReceipt, now, now).Scan(&next)
+	err := s.db.QueryRowContext(ctx, nextIngestReceipt, now, now).Scan(&next)
 	if errors.Is(err, sql.ErrNoRows) {
 		return claimedReceipt{}, "", sql.NullInt64{}, nil
 	}
