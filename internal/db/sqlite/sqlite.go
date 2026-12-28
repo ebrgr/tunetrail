@@ -43,7 +43,9 @@ type Sqlite struct {
 	historyMu         sync.Mutex
 	historyProfile    int32
 	historyOccurrence int64
-	historyScanAfter  time.Time
+	// historyAlbum is the album being admitted ahead of the scan (#85); historyMu guards it.
+	historyAlbum     historyAlbum
+	historyScanAfter time.Time
 	// enrichmentSourceLabels maps each provider id of this process to the source label it writes;
 	// enrichmentInstances holds the current instance per source label. Both are set when the
 	// enrichment registry is configured, so the health center can compute "sem dado" at read time.

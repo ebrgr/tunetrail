@@ -119,7 +119,8 @@ func (s *Sqlite) HistoricalEnrichmentChanged(ctx context.Context) bool {
 			return historical
 		}
 	}
-	// A newly eligible occurrence may precede the cursor or follow a recent empty scan.
+	// A newly eligible occurrence may precede the cursor or follow a recent empty scan. The album
+	// being admitted is kept: finishing it first loses nothing (#85).
 	s.historyMu.Lock()
 	s.historyProfile, s.historyOccurrence = 0, 0
 	s.historyScanAfter = time.Time{}

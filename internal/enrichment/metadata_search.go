@@ -60,7 +60,8 @@ func (m *MusicBrainz) SearchMetadata(ctx context.Context, req Request, text stri
 // SupportsMetadataSearch keeps Navidrome's song matching scoped to a track.
 func (*Subsonic) SupportsMetadataSearch(entity string) bool { return entity == "recording" }
 
-// SearchMetadata reuses the strict title, artist and album matching of the ingest provider.
+// SearchMetadata reuses the strict title, artist and album matching of the ingest provider. The
+// user asked for this search, so the album is read from the server again (#85).
 func (c *Subsonic) SearchMetadata(ctx context.Context, req Request, text string) Result {
-	return c.lookupQuery(ctx, req.Snapshot, false, nil, text)
+	return c.lookupQuery(ctx, req.Snapshot, false, nil, text, detailScope{profile: req.ProfileID, fresh: true})
 }

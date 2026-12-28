@@ -445,10 +445,10 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 func (m *MusicBrainz) cacheResult(key string, result Result) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.cache) >= 1024 {
+	if len(m.cache) >= lookupCacheSize {
 		clear(m.cache)
 	}
-	m.cache[key] = cachedResult{result: result, until: time.Now().Add(10 * time.Minute)}
+	m.cache[key] = cachedResult{result: result, until: time.Now().Add(lookupCacheTTL)}
 }
 
 // lookupISRCRecordings requests credits and preserves the distinction between 404 and failure. The

@@ -27,9 +27,34 @@ import (
 
 const sourceSubsonic = enrichtypes.SubsonicSource
 
+// Both caches of a provider keep an answer for ten minutes and are emptied when they fill up.
+const (
+	lookupCacheSize = 1024
+	lookupCacheTTL  = 10 * time.Minute
+)
+
 type cachedResult struct {
 	result Result
 	until  time.Time
+}
+
+// detailKey names one album or artist answer. The cache belongs to one server and account, and the
+// profile keeps listeners apart.
+type detailKey struct {
+	profile      int32
+	endpoint, id string
+}
+
+type cachedDetail struct {
+	response subsonicResponse
+	until    time.Time
+}
+
+// detailScope says whose album and artist answers a lookup may reuse.
+type detailScope struct {
+	profile int32
+	// fresh skips the stored answer and replaces it, for a reconsult or a search the user asked for.
+	fresh bool
 }
 
 // Subsonic performs bounded, conservative lookups without exposing credentials.
@@ -44,6 +69,9 @@ type Subsonic struct {
 	mu        sync.Mutex
 	limiter   *rate.Limiter
 	cache     map[string]cachedResult
+	// details holds getAlbum and getArtist answers, so the tracks of an album share them (#85).
+	details map[detailKey]cachedDetail
+	now     func() time.Time // Injectable clock for the cache tests.
 }
 
 // NewSubsonic builds a provider from the same URL and form parameters as images.
@@ -63,6 +91,7 @@ func NewSubsonic(endpoint, params, userAgent string, timeout, interval time.Dura
 	fingerprint := sha256.Sum256([]byte(u.String() + "\x00" + auth.Encode()))
 	return &Subsonic{endpoint: u.String(), params: auth, instance: hex.EncodeToString(fingerprint[:]), userAgent: userAgent,
 		timeout: timeout, interval: interval, limiter: rate.NewLimiter(rate.Every(interval), 1), cache: make(map[string]cachedResult),
+		details: make(map[detailKey]cachedDetail), now: time.Now,
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
@@ -186,6 +215,33 @@ func (c *Subsonic) call(ctx context.Context, endpoint string, args url.Values) (
 		return result, errors.New("invalid Subsonic response")
 	}
 	return result, nil
+}
+
+// detail fetches one album or artist by its server ID and keeps the answer for the other tracks
+// that name it (#85). The answer is reused only by the same profile on this server and account,
+// within the limits of the result cache. A failed request is never kept, and every caller still
+// checks the answer against its own track.
+func (c *Subsonic) detail(ctx context.Context, scope detailScope, endpoint, id string) (subsonicResponse, error) {
+	key := detailKey{scope.profile, endpoint, id}
+	if !scope.fresh {
+		c.mu.Lock()
+		cached, ok := c.details[key]
+		c.mu.Unlock()
+		if ok && c.now().Before(cached.until) {
+			return cached.response, nil
+		}
+	}
+	response, err := c.call(ctx, endpoint, url.Values{"id": {id}})
+	if err != nil {
+		return response, err
+	}
+	c.mu.Lock()
+	if len(c.details) >= lookupCacheSize {
+		clear(c.details)
+	}
+	c.details[key] = cachedDetail{response: response, until: c.now().Add(lookupCacheTTL)}
+	c.mu.Unlock()
+	return response, nil
 }
 
 // normalizedSubsonicMetadata ignores accents, case and repeated whitespace, without dropping punctuation.
@@ -354,10 +410,10 @@ func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 		delete(c.cache, key)
 	}
 	c.mu.Unlock()
-	if !req.BypassCache && ok && time.Now().Before(cached.until) {
+	if !req.BypassCache && ok && c.now().Before(cached.until) {
 		return cached.result
 	}
-	result := c.lookup(ctx, s, missingRecording, missingArtists)
+	result := c.lookupQuery(ctx, s, missingRecording, missingArtists, s.Title, detailScope{profile: req.ProfileID, fresh: req.BypassCache})
 	// An empty set of open identity fields cannot establish an identity miss.
 	result.IdentityAbsent = result.IdentityAbsent && (missingRecording || len(missingArtists) > 0) && ctx.Err() == nil
 	// Only a completed network lookup can establish a durable absence.
@@ -382,22 +438,19 @@ func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 	result.DefinitiveAbsent = !result.Retryable && !result.AmbiguousAnswer && result.Status != Failed && result.Status != Ambiguous && (!trackData || !resolvedRecording || !allArtists)
 	if result.Status != Failed && !result.Retryable && ctx.Err() == nil {
 		c.mu.Lock()
-		if len(c.cache) >= 1024 {
+		if len(c.cache) >= lookupCacheSize {
 			clear(c.cache)
 		}
-		c.cache[key] = cachedResult{result: result, until: time.Now().Add(10 * time.Minute)}
+		c.cache[key] = cachedResult{result: result, until: c.now().Add(lookupCacheTTL)}
 		c.mu.Unlock()
 	}
 	return result
 }
 
-// lookup only asks for artists attached to the uniquely matched song.
-func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool, names []string) Result {
-	return c.lookupQuery(ctx, s, recording, names, s.Title)
-}
-
-// lookupQuery accepts an explicit query while preserving the normal identity checks.
-func (c *Subsonic) lookupQuery(ctx context.Context, s ingest.Snapshot, recording bool, names []string, text string) Result {
+// lookupQuery searches for text and only asks for the artists and the album attached to the
+// uniquely matched song, with the normal identity checks. The album and the artists come through
+// detail, so tracks that share them share the requests (#85).
+func (c *Subsonic) lookupQuery(ctx context.Context, s ingest.Snapshot, recording bool, names []string, text string, scope detailScope) Result {
 	const limit = 100
 	resp, err := c.call(ctx, "search3", url.Values{"query": {text}, "artistCount": {"0"}, "albumCount": {"0"}, "songCount": {strconv.Itoa(limit)}})
 	if err != nil {
@@ -451,7 +504,7 @@ func (c *Subsonic) lookupQuery(ctx context.Context, s ingest.Snapshot, recording
 		}
 		artist := matches[0]
 		if !validUUID(artist.MBID) && artist.ID != "" {
-			response, err := c.call(ctx, "getArtist", url.Values{"id": {artist.ID}})
+			response, err := c.detail(ctx, scope, "getArtist", artist.ID)
 			if err != nil {
 				artistLookupFailed = true
 				continue
@@ -511,7 +564,7 @@ func (c *Subsonic) lookupQuery(ctx context.Context, s ingest.Snapshot, recording
 			add("recording", "bpm", strconv.Itoa(full.BPM))
 		}
 		if full.AlbumID != "" {
-			album, err := c.call(ctx, "getAlbum", url.Values{"id": {full.AlbumID}})
+			album, err := c.detail(ctx, scope, "getAlbum", full.AlbumID)
 			if err != nil {
 				return partial(Failed, true)
 			}

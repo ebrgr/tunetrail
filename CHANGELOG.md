@@ -5,6 +5,7 @@
 ### Changed
 
 - The Favorites page and the feedback calls of ListenBrainz-compatible apps answer faster on large listening histories (#67).
+- After a large import, metadata arrives sooner: the tracks of an album are looked up together, and Navidrome is asked for each album and artist once instead of once per track (#85).
 
 ### Fixed
 

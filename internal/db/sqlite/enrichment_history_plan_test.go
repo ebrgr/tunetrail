@@ -17,6 +17,7 @@ func TestHistoricalScanUsesOccurrenceIndex(t *testing.T) {
 	}{
 		"scan":    {historyScan, []any{0, 0}},
 		"recheck": {historyCovered, []any{1, 1}},
+		"album":   {historyAlbumScan, []any{1, 1, 0}},
 	} {
 		rows, err := s.db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+check.query, check.args...)
 		require.NoError(t, err, name)
