@@ -26,12 +26,30 @@ type mbRelease struct {
 
 type mbTrack struct {
 	Title     string     `json:"title"`
+	Length    *int64     `json:"length"`
 	Credits   []mbCredit `json:"artist-credit"`
 	Recording struct {
 		mbMetadata
-		Title string `json:"title"`
+		Title   string     `json:"title"`
+		Length  *int64     `json:"length"`
+		Credits []mbCredit `json:"artist-credit"`
 	} `json:"recording"`
 }
+
+// recording returns the track as the recording the per-track search would have returned.
+func (t mbTrack) recording() mbRecording {
+	r := mbRecording{ID: t.Recording.ID, Credits: t.Credits, Length: t.Length}
+	if len(r.Credits) == 0 {
+		r.Credits = t.Recording.Credits
+	}
+	if r.Length == nil || *r.Length <= 0 {
+		r.Length = t.Recording.Length
+	}
+	return r
+}
+
+// durationTolerance is the difference the per-track search accepts between two lengths.
+const durationTolerance = 5000
 
 type releaseKey struct {
 	profile int32
@@ -235,6 +253,100 @@ func (r *mbRelease) hasRecording(id string) bool {
 		}
 	}
 	return false
+}
+
+// trackOf returns the recording of the album that the listen names, when exactly one fits (#85).
+// A recording fits when its title is the listened one, it credits every artist of the listen,
+// conflicts with no known artist ID and has a compatible length. A length the listen reported must
+// be within the tolerance, as in the per-track search. The catalog's length can be the time played,
+// so it only rules out a shorter recording; when several recordings share the title, as a studio
+// and a live version on a deluxe edition do, it must single one out. Anything else returns false
+// and the track is looked up on its own. A listen whose recording ID is already known is found by
+// that ID instead, and still has to credit its artists.
+func (r *mbRelease) trackOf(req Request) (mbRecording, bool) {
+	s := req.Snapshot
+	if id := knownRecording(req); id != "" {
+		for _, medium := range r.Media {
+			for _, track := range medium.Tracks {
+				if rec := track.recording(); strings.EqualFold(rec.ID, id) && creditsEvery(rec.Credits, s.ArtistCreditNames()) && rec.artistIDsConsistent(s, req.Prior) {
+					return rec, true
+				}
+			}
+		}
+		return mbRecording{}, false
+	}
+	fits := map[string]mbRecording{}
+	for _, track := range r.tracksTitled(s.Title) {
+		rec := track.recording()
+		known := rec.Length != nil && *rec.Length > 0
+		switch {
+		case !creditsEvery(rec.Credits, s.ArtistCreditNames()), !rec.artistIDsConsistent(s, req.Prior):
+		case s.DurationMS > 0 && (!known || abs64(s.DurationMS-*rec.Length) > durationTolerance):
+		case s.DurationMS <= 0 && req.TrackDurationMS > 0 && known && req.TrackDurationMS-*rec.Length > durationTolerance:
+		default:
+			fits[strings.ToLower(rec.ID)] = rec
+		}
+	}
+	if len(fits) > 1 && s.DurationMS <= 0 && req.TrackDurationMS > 0 {
+		for id, rec := range fits {
+			if rec.Length == nil || abs64(req.TrackDurationMS-*rec.Length) > durationTolerance {
+				delete(fits, id)
+			}
+		}
+	}
+	if len(fits) != 1 {
+		return mbRecording{}, false
+	}
+	for _, rec := range fits {
+		return rec, true
+	}
+	return mbRecording{}, false
+}
+
+// creditsEvery reports whether every name is credited, as the per-track search requires.
+func creditsEvery(credits []mbCredit, names []string) bool {
+	for _, name := range names {
+		if !slices.ContainsFunc(credits, func(credit mbCredit) bool { return equalMetadata(name, credit.Name) }) {
+			return false
+		}
+	}
+	return len(credits) > 0
+}
+
+// lookupAlbumTrack answers for a track from the track list of its album (#85), with the
+// declarations the per-track search would give: the recording when it is missing, and each missing
+// artist that the recording credits exactly once. It reports false when the album does not single
+// the track out or has nothing to add; only then is the track searched on its own.
+func (m *MusicBrainz) lookupAlbumTrack(ctx context.Context, req Request, album string) (Result, bool, error) {
+	release, _, err := m.release(ctx, req.ProfileID, uuid.MustParse(album), req.BypassCache)
+	if errors.Is(err, errMetadataNotFound) {
+		return Result{}, false, nil
+	}
+	if err != nil || release == nil {
+		return Result{}, false, err
+	}
+	rec, ok := release.trackOf(req)
+	if !ok {
+		return Result{}, false, nil
+	}
+	missingRecording, names := openIdentity(req)
+	at := time.Now().UTC()
+	result := Result{Status: Found}
+	if missingRecording {
+		result.Declarations = append(result.Declarations, Declaration{Entity: "recording", Field: "musicbrainz_id", Value: uuid.MustParse(rec.ID).String(), Source: musicBrainzSource, ObservedAt: at})
+	}
+	for _, name := range names {
+		var credits []mbCredit
+		for _, credit := range rec.Credits {
+			if equalMetadata(name, credit.Name) {
+				credits = append(credits, credit)
+			}
+		}
+		if len(credits) == 1 && validUUID(credits[0].Artist.ID) {
+			result.Declarations = append(result.Declarations, Declaration{Entity: "artist", Name: name, Field: "musicbrainz_id", Value: uuid.MustParse(credits[0].Artist.ID).String(), Source: musicBrainzSource, ObservedAt: at})
+		}
+	}
+	return result, len(result.Declarations) > 0, nil
 }
 
 // albumOf returns the album a historical lookup may start from (#85): the one already known, else

@@ -74,6 +74,10 @@ type Request struct {
 	// the tracks of an album share the requests (#85). It is set for historical work only: a new
 	// listen arrives alone, and an album search for it would cost more than it saves.
 	ByAlbum bool `json:"-"`
+	// TrackDurationMS is the length the catalog has for the track, for a listen that reported none
+	// (#85). It can be the time played, which is shorter than the track, so it only rules out a
+	// shorter recording or tells apart recordings with the same title. Zero when unknown.
+	TrackDurationMS int64 `json:"-"`
 	// Prior holds the MusicBrainz IDs that other sources already stored for this listen's
 	// recording and artists (Entity, Name, Field, Value and Source only). A provider reads it to
 	// leave alone the fields that are already resolved: the chain stops per field, not per receipt.

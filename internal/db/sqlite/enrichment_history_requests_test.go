@@ -260,7 +260,7 @@ func (lib *historyLibrary) run(t *testing.T, s *Sqlite) {
 		}
 		lib.steps++
 	}
-	require.Equal(t, len(lib.tracks), scalar(t, s, `SELECT count(*) FROM enrichment_jobs WHERE state IN ('found','absent')`), "every track must finish")
+	require.Equal(t, scalar(t, s, `SELECT count(DISTINCT track_id) FROM listens`), scalar(t, s, `SELECT count(*) FROM enrichment_jobs WHERE state IN ('found','absent')`), "every listened track must finish")
 }
 
 // TestHistoricalEnrichmentRequests prints the requests that a historical pass sends to each
@@ -324,7 +324,57 @@ func TestHistoricalEnrichmentRequestsPerAlbum(t *testing.T) {
 	require.LessOrEqual(t, lib.requests["musicbrainz release lookup"], 8)
 	require.LessOrEqual(t, lib.requests["musicbrainz release search"], 8)
 	require.Less(t, lib.requests["musicbrainz recording lookup"], 20)
+	// Only the tracks of the albums that MusicBrainz could not single out are searched one by one.
+	require.Less(t, lib.requests["musicbrainz recording search"], 20)
 	require.Equal(t, 0, scalar(t, s, `SELECT count(*) FROM releases WHERE musicbrainz_id IS NOT NULL`))
+}
+
+// TestHistoricalAlbumGivesItsTracksTheirRecordings follows one imported album that only MusicBrainz
+// knows (#85): one search and one album answer for all its tracks, the IDs are declared for the
+// profile, a later import of another track starts from the stored album, and a restart with
+// nothing new asks nothing.
+func TestHistoricalAlbumGivesItsTracksTheirRecordings(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	lib := newHistoryLibrary(3, 1)
+	for i := range lib.tracks {
+		lib.tracks[i].inLibrary = false
+	}
+	lib.seed(t, s, 2)
+	albums := scalar(t, s, `SELECT count(*) FROM releases`)
+	lib.run(t, s)
+	require.Equal(t, 1, lib.requests["musicbrainz release search"])
+	require.Equal(t, 1, lib.requests["musicbrainz release lookup"])
+	require.Zero(t, lib.requests["musicbrainz recording search"])
+	require.Zero(t, lib.requests["musicbrainz recording lookup"])
+	declared := `SELECT count(*) FROM metadata_values WHERE profile_id=1 AND kind='mbid' AND source='` + enrichment.MusicBrainzDescriptor.Source + `'`
+	for _, track := range lib.tracks[:2] {
+		require.Equal(t, 1, scalar(t, s, declared+` AND occurrence_id=? AND value=?`, track.id, track.recordingMBID()))
+	}
+	require.Equal(t, 1, scalar(t, s, declared+` AND release_id IS NOT NULL AND value=?`, lib.tracks[0].albumMBID()))
+	require.Equal(t, 0, scalar(t, s, `SELECT count(*) FROM releases WHERE musicbrainz_id IS NOT NULL`))
+	require.Equal(t, 0, scalar(t, s, `SELECT count(*) FROM recordings WHERE musicbrainz_id IS NOT NULL`))
+	require.Equal(t, albums, scalar(t, s, `SELECT count(*) FROM releases`), "no album is created or merged")
+	// The album also answered for the recordings: their data arrived without a request of their own.
+	require.Equal(t, 2, scalar(t, s, `SELECT count(DISTINCT occurrence_id) FROM descriptive_metadata WHERE profile_id=1 AND kind='first_recording_date'`))
+
+	// A later import brings the third track. The providers and the cursors are new, as after a restart.
+	restart := func() {
+		s.historyProfile, s.historyOccurrence, s.historyAlbum, s.historyScanAfter = 0, 0, historyAlbum{}, time.Time{}
+	}
+	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at,origin) VALUES(1,?,1700009000,'lastfm_import')`, lib.tracks[2].id)
+	restart()
+	lib.run(t, s)
+	require.Equal(t, 1, lib.requests["musicbrainz release search"], "the stored album is not searched again")
+	require.Equal(t, 2, lib.requests["musicbrainz release lookup"])
+	require.Zero(t, lib.requests["musicbrainz recording search"])
+	require.Equal(t, 1, scalar(t, s, declared+` AND occurrence_id=? AND value=?`, lib.tracks[2].id, lib.tracks[2].recordingMBID()))
+	require.Equal(t, 1, scalar(t, s, declared+` AND release_id IS NOT NULL`))
+
+	// An interrupted pass that comes back finds every album finished.
+	restart()
+	asked := lib.total
+	lib.run(t, s)
+	require.Equal(t, asked, lib.total)
 }
 
 // historyOrder drains the history with a fixed source and returns the profile and album of each

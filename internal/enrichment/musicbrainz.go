@@ -225,8 +225,9 @@ func (r mbRecording) supportsKnownArtists(s ingest.Snapshot, prior []Declaration
 }
 
 // Lookup returns only missing declarations and caches bounded successful answers. For historical
-// work it first singles out the album of the track (#85): an unambiguous album is declared, so the
-// tracks of the album share one request for their metadata.
+// work it first singles out the album of the track (#85): an unambiguous album is declared, its
+// track list gives the recording of each track it singles out, and the tracks of the album share
+// one request for their metadata. Only a track the album does not answer is searched on its own.
 func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 	if req.Chain == ChainMetadata {
 		return m.lookupMetadata(ctx, req)
@@ -238,11 +239,19 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 	if err != nil {
 		return Result{Status: Failed, Failure: failureCode(err), BusyUntil: m.overloadedUntil(err)}
 	}
-	if !found {
-		return m.lookupTrack(ctx, req)
+	var result Result
+	matched := false
+	if missingRecording, names := openIdentity(req); album != "" && (missingRecording || len(names) > 0) {
+		if result, matched, err = m.lookupAlbumTrack(ctx, req, album); err != nil {
+			return Result{Status: Failed, Failure: failureCode(err), BusyUntil: m.overloadedUntil(err)}
+		}
 	}
-	req.ReleaseMBID = album
-	result := m.lookupTrack(ctx, req)
+	if !matched {
+		result = m.lookupTrack(ctx, req)
+	}
+	if !found {
+		return result
+	}
 	// The cached result shares its slice, so the album declaration goes on a copy.
 	result.Declarations = append(slices.Clone(result.Declarations), Declaration{Entity: "release", Field: "musicbrainz_id", Value: album, Source: musicBrainzSource, ObservedAt: time.Now().UTC()})
 	if result.Status == Absent {
@@ -290,10 +299,7 @@ func (m *MusicBrainz) lookupTrack(ctx context.Context, req Request) Result {
 		Recording bool
 		Names     []string
 		Prior     []Declaration
-		// The album a historical lookup starts from changes its answer (#85).
-		Release string
-		ByAlbum bool
-	}{req.ProfileID, ingest.Snapshot{Title: s.Title, Artist: s.Artist, Release: s.Release, DurationMS: s.DurationMS, Recording: s.Recording, MappedRecording: s.MappedRecording, ArtistNames: s.ArtistNames, ArtistMBIDs: s.ArtistMBIDs, MappedArtistMBIDs: s.MappedArtistMBIDs, ArtistMbidMappings: s.ArtistMbidMappings}, missingRecording, names, req.Prior, req.ReleaseMBID, req.ByAlbum})
+	}{req.ProfileID, ingest.Snapshot{Title: s.Title, Artist: s.Artist, Release: s.Release, DurationMS: s.DurationMS, Recording: s.Recording, MappedRecording: s.MappedRecording, ArtistNames: s.ArtistNames, ArtistMBIDs: s.ArtistMBIDs, MappedArtistMBIDs: s.MappedArtistMBIDs, ArtistMbidMappings: s.ArtistMbidMappings}, missingRecording, names, req.Prior})
 	if err != nil {
 		return Result{Status: Failed}
 	}

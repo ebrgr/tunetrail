@@ -232,6 +232,14 @@ func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enri
 		request.ReleaseMBID = release.String()
 	}
 	request.ByAlbum = chain == enrichtypes.ChainIdentity && ingest.IsHistoricalEnrichment(ctx)
+	if request.ByAlbum {
+		// The occurrence keeps the ID of its catalog track, which has the length in seconds.
+		var seconds int64
+		if err := b.s.db.QueryRowContext(ctx, `SELECT coalesce((SELECT duration FROM tracks WHERE id=?),0)`, c.occurrence).Scan(&seconds); err != nil {
+			return enrichmentTarget{}, err
+		}
+		request.TrackDurationMS = seconds * 1000
+	}
 	if d.ID == enrichtypes.MusicBrainzDescriptor.ID && chain == enrichtypes.ChainMetadata {
 		request.MetadataTargets, err = b.s.metadataTargets(ctx, *c, snapshot, prior, d.Source, instance)
 		if err != nil {
