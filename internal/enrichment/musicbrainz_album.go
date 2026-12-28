@@ -75,11 +75,26 @@ type cachedAlbum struct {
 	until   time.Time
 }
 
+// albumFailureTTL is how long a failed album request is remembered. It is short, because the cause
+// may pass, and long enough for the other tracks of the album not to repeat the request.
+const albumFailureTTL = time.Minute
+
+// albumFailed reports a failure that is about the album request itself: the server answered with
+// an error or with something unreadable, or the connection failed. A refusal for overload is not
+// one, because the server asked for a pause, and neither is a caller that gave up. Such a failure
+// sends the track to the per-track lookup instead of failing it.
+func albumFailed(ctx context.Context, err error) bool {
+	var busy busyError
+	return err != nil && ctx.Err() == nil && !errors.As(err, &busy)
+}
+
 // release fetches an album with its track list and keeps it for the other tracks of the album, per
 // profile and within the limits of the result cache (#85). The second result counts the requests
 // sent. An album that does not exist returns errMetadataNotFound. A nil album without an error
-// means that it cannot be used this way, because it was merged into another ID or is too large;
-// the caller then asks per entity as before. Other failures are not kept.
+// means that it cannot be used this way, because it was merged into another ID, is too large or
+// its request failed; the caller then asks per entity as before. A failed request is remembered
+// for albumFailureTTL only, and never as an absence. An overloaded server and a cancelled caller
+// return their error and nothing is kept.
 func (m *MusicBrainz) release(ctx context.Context, profile int32, id uuid.UUID, fresh bool) (*mbRelease, int, error) {
 	key := releaseKey{profile, id.String()}
 	if !fresh {
@@ -93,7 +108,7 @@ func (m *MusicBrainz) release(ctx context.Context, profile int32, id uuid.UUID, 
 			return cached.release, 0, nil
 		}
 	}
-	release, missing := &mbRelease{}, false
+	release, missing, keep := &mbRelease{}, false, lookupCacheTTL
 	path := "/ws/2/release/" + id.String()
 	answered, err := m.metadataCall(ctx, path, url.Values{"fmt": {"json"}, "inc": {albumInc}}, release)
 	switch {
@@ -101,6 +116,8 @@ func (m *MusicBrainz) release(ctx context.Context, profile int32, id uuid.UUID, 
 		release, missing = nil, true
 	case errors.Is(err, errResponseTooLarge):
 		release = nil
+	case albumFailed(ctx, err):
+		release, keep = nil, albumFailureTTL
 	case err != nil:
 		return nil, 1, err
 	case answered != path || !strings.EqualFold(release.ID, id.String()):
@@ -110,7 +127,7 @@ func (m *MusicBrainz) release(ctx context.Context, profile int32, id uuid.UUID, 
 	if len(m.releases) >= lookupCacheSize {
 		clear(m.releases)
 	}
-	m.releases[key] = cachedRelease{release: release, missing: missing, until: time.Now().Add(lookupCacheTTL)}
+	m.releases[key] = cachedRelease{release: release, missing: missing, until: time.Now().Add(keep)}
 	m.mu.Unlock()
 	if missing {
 		return nil, 1, errMetadataNotFound
@@ -119,9 +136,10 @@ func (m *MusicBrainz) release(ctx context.Context, profile int32, id uuid.UUID, 
 }
 
 // albumMetadata answers a release target, or a recording target of the known album, from the album
-// fetched with its tracks (#85). It reports false when the target needs its own lookup. A failure
-// to fetch the album is the failure of the target, so an overloaded server is not asked twice, and
-// an album that does not exist is the absence of the release target only.
+// fetched with its tracks (#85). It reports false when the target needs its own lookup, which
+// includes an album whose request failed: the plain lookup then decides, so a failure is never
+// recorded as an absence. An overloaded server fails the target and is not asked twice, and an
+// album that does not exist is the absence of the release target only.
 func (m *MusicBrainz) albumMetadata(ctx context.Context, req Request, target MetadataTarget, id uuid.UUID, fresh bool, out *mbMetadata) (bool, int, error) {
 	album := id
 	if target.Entity == "recording" {
@@ -155,7 +173,11 @@ func (m *MusicBrainz) albumMetadata(ctx context.Context, req Request, target Met
 // findAlbum searches for the album of a track and returns its ID only when exactly one release has
 // that title and is credited to artists of the track alone (#85). Editions that share a title,
 // homonymous albums, compilations and a truncated answer all return no ID, and the track is then
-// looked up on its own. The answer, including an empty one, is kept for the other tracks of the album.
+// looked up on its own. The search score hides no candidate: the title and credit checks are strict,
+// and two editions that pass them are ambiguous whatever their scores. The answer, including an
+// empty one, is kept for the other tracks of the album; a failed search counts as an empty answer
+// for albumFailureTTL, so the track is looked up on its own, and only an overloaded server or a
+// cancelled caller returns an error.
 func (m *MusicBrainz) findAlbum(ctx context.Context, req Request) (string, error) {
 	s := req.Snapshot
 	// The album usually belongs to the first credited artist; a guest does not name it.
@@ -173,18 +195,21 @@ func (m *MusicBrainz) findAlbum(ctx context.Context, req Request) (string, error
 		Count    int `json:"count"`
 		Releases []struct {
 			ID      string     `json:"id"`
-			Score   int        `json:"score"`
 			Title   string     `json:"title"`
 			Credits []mbCredit `json:"artist-credit"`
 		} `json:"releases"`
 	}
 	query := `release:"` + luceneEscape(s.Release) + `" AND artist:"` + luceneEscape(artist) + `"`
+	keep := lookupCacheTTL
 	if _, err := m.metadataCall(ctx, "/ws/2/release", url.Values{"query": {query}, "fmt": {"json"}, "limit": {"100"}}, &response); err != nil {
-		return "", err
+		if !albumFailed(ctx, err) {
+			return "", err
+		}
+		response.Count, response.Releases, keep = 0, nil, albumFailureTTL
 	}
 	candidates := map[string]bool{}
 	for _, release := range response.Releases {
-		if validUUID(release.ID) && release.Score >= 95 && sameTitle(release.Title, s.Release) && creditedAmong(release.Credits, s.ArtistCreditNames()) {
+		if validUUID(release.ID) && sameTitle(release.Title, s.Release) && creditedAmong(release.Credits, s.ArtistCreditNames()) {
 			candidates[uuid.MustParse(release.ID).String()] = true
 		}
 	}
@@ -198,7 +223,7 @@ func (m *MusicBrainz) findAlbum(ctx context.Context, req Request) (string, error
 	if len(m.albums) >= lookupCacheSize {
 		clear(m.albums)
 	}
-	m.albums[key] = cachedAlbum{release: found, until: time.Now().Add(lookupCacheTTL)}
+	m.albums[key] = cachedAlbum{release: found, until: time.Now().Add(keep)}
 	m.mu.Unlock()
 	return found, nil
 }

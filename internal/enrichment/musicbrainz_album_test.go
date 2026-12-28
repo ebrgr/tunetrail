@@ -21,7 +21,13 @@ const (
 type mbFake struct {
 	found    []any          // the releases a release search returns
 	releases map[string]any // release ID to the release with its track list
-	paths    []string
+	// recordings is what a recording search returns.
+	recordings []any
+	// broken answers a request with a status and a body of its own; a zero status lets it through.
+	broken func(*http.Request) (int, string)
+	paths  []string
+	// withTracks counts the requests for an album together with its track list.
+	withTracks int
 }
 
 // edition builds one release of a release search.
@@ -46,11 +52,21 @@ func (f *mbFake) provider(t *testing.T) *MusicBrainz {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.paths = append(f.paths, r.URL.Path)
 		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		if strings.Contains(r.URL.Query().Get("inc"), "recordings") {
+			f.withTracks++
+		}
+		if f.broken != nil {
+			if status, body := f.broken(r); status != 0 {
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(body))
+				return
+			}
+		}
 		switch {
 		case r.URL.Path == "/ws/2/release":
 			_ = json.NewEncoder(w).Encode(map[string]any{"count": len(f.found), "releases": f.found})
 		case r.URL.Path == "/ws/2/recording":
-			_ = json.NewEncoder(w).Encode(map[string]any{"count": 0, "recordings": []any{}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"count": len(f.recordings), "recordings": append([]any{}, f.recordings...)})
 		case strings.HasPrefix(r.URL.Path, "/ws/2/release/") && f.releases[id] != nil:
 			_ = json.NewEncoder(w).Encode(f.releases[id])
 		case strings.HasPrefix(r.URL.Path, "/ws/2/release/"):

@@ -490,3 +490,35 @@ func TestHistoricalAlbumSkipsIneligibleProfileOnce(t *testing.T) {
 	// Each track of the first profile is seen at most twice: once in its album and once by the scan.
 	require.LessOrEqual(t, visits, 2*24+second)
 }
+
+// TestHistoricalSnapshotKeepsTheCreditOrder checks the artist names of a historical lookup (#85):
+// they come in the order of the credits, the main artist first, and no name comes twice. The
+// album search relies on the first name being the main artist, not the first in the alphabet.
+func TestHistoricalSnapshotKeepsTheCreditOrder(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	execSQL(t, s, `INSERT INTO recordings(id) VALUES(9000);
+ INSERT INTO occurrences(id,recording_id,presented_title) VALUES(9000,9000,'Credited track');
+ INSERT INTO occurrence_credits(occurrence_id,position,name) VALUES(9000,0,'Zed'),(9000,1,'Abe'),(9000,2,'Zed');
+ INSERT INTO listens(profile_id,track_id,listened_at,origin) VALUES(1,9000,1,'lastfm_import');
+ INSERT INTO artists(id) VALUES(9101),(9102);
+ INSERT INTO artist_aliases VALUES(9101,'Abe','fixture',1),(9102,'Zed','fixture',1),(9102,'Zed again','fixture',0);
+ INSERT INTO releases(id) VALUES(9100);
+ INSERT INTO tracks(id,release_id,duration) VALUES(9001,9100,200);
+ INSERT INTO track_aliases VALUES(9001,'Catalog track','fixture',1);
+ INSERT INTO artist_tracks VALUES(9101,9001,0),(9102,9001,1);
+ INSERT INTO listens(profile_id,track_id,listened_at,origin) VALUES(1,9001,2,'lastfm_import')`)
+	names := map[string][]string{}
+	r := historyRegistry(t, s, func(_ context.Context, req enrichment.Request) enrichment.Result {
+		names[req.Snapshot.Title] = req.Snapshot.ArtistNames
+		return enrichment.Result{Status: enrichment.Absent}
+	})
+	for {
+		found, err := s.StepHistoricalEnrichment(t.Context(), r)
+		require.NoError(t, err)
+		if !found {
+			break
+		}
+	}
+	require.Equal(t, []string{"Zed", "Abe"}, names["Credited track"], "the order of the credits")
+	require.Equal(t, []string{"Zed", "Abe"}, names["Catalog track"], "the main artist of the catalog first")
+}

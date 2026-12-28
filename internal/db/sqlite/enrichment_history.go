@@ -123,16 +123,8 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 		if err != nil {
 			return err
 		}
-		var namesJSON string
-		if err := tx.QueryRowContext(ctx, `SELECT json_group_array(name) FROM (
- SELECT name FROM occurrence_credits WHERE occurrence_id=?1
- UNION SELECT n.alias FROM artist_tracks a JOIN artist_aliases n ON n.artist_id=a.artist_id AND n.is_primary=1 WHERE a.track_id=?1
- AND NOT EXISTS(SELECT 1 FROM occurrence_credits WHERE occurrence_id=?1)
- )`, occurrence).Scan(&namesJSON); err != nil {
-			return err
-		}
-		var names []string
-		if err := json.Unmarshal([]byte(namesJSON), &names); err != nil {
+		names, err := historyArtistNames(ctx, tx, occurrence)
+		if err != nil {
 			return err
 		}
 		snapshot, err := json.Marshal(ingest.Snapshot{Title: title, Artist: artist, ArtistNames: names, Release: release})
@@ -202,4 +194,30 @@ func (s *Sqlite) ResolveNextHistoricalEnrichmentChain(ctx context.Context, regis
 		return false, nil
 	}
 	return s.ResolveNextEnrichmentChain(ingest.WithHistoricalEnrichment(ctx), registry)
+}
+
+// historyArtistNames returns the artist names of an occurrence for its historical snapshot, each
+// name once and in credit order (#85): the album search treats the first name as the main artist,
+// so a guest must not come first because of the alphabet. Without credits, the catalog artists of
+// the track are used, the primary one first.
+func historyArtistNames(ctx context.Context, tx *sql.Conn, occurrence int64) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT name FROM (
+ SELECT name, 0 AS secondary, min(position) AS place FROM occurrence_credits WHERE occurrence_id=?1 GROUP BY name
+ UNION ALL
+ SELECT n.alias, min(a.is_primary=0), min(a.artist_id) FROM artist_tracks a JOIN artist_aliases n ON n.artist_id=a.artist_id AND n.is_primary=1
+ WHERE a.track_id=?1 AND NOT EXISTS(SELECT 1 FROM occurrence_credits WHERE occurrence_id=?1) GROUP BY n.alias
+ ) ORDER BY secondary, place`, occurrence)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
 }

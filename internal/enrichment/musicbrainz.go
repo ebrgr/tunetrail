@@ -227,7 +227,9 @@ func (r mbRecording) supportsKnownArtists(s ingest.Snapshot, prior []Declaration
 // Lookup returns only missing declarations and caches bounded successful answers. For historical
 // work it first singles out the album of the track (#85): an unambiguous album is declared, its
 // track list gives the recording of each track it singles out, and the tracks of the album share
-// one request for their metadata. Only a track the album does not answer is searched on its own.
+// one request for their metadata. Only a track the album does not answer is searched on its own,
+// which includes an album whose search or request failed. An overloaded server and a cancelled
+// caller still fail the track, so the pause the server asked for is kept.
 func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 	if req.Chain == ChainMetadata {
 		return m.lookupMetadata(ctx, req)
