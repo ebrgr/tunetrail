@@ -13,6 +13,9 @@ var ErrCSRF = errors.New("invalid or expired form token")
 var ErrMethod = errors.New("POST required")
 var ErrTooLarge = errors.New("form exceeds its limit")
 
+// AlbumMergeReceiptMessage explains the same refusal on review and confirmation.
+const AlbumMergeReceiptMessage = "This merge is blocked because some listens must stay with the album recorded in their original submission. This applies to listens sent through the ListenBrainz API, for example."
+
 // ErrorStatus never derives public output from a database error's text.
 func ErrorStatus(err error) int {
 	switch {
@@ -28,7 +31,7 @@ func ErrorStatus(err error) int {
 		return 404
 	case errors.Is(err, ErrMethod):
 		return 405
-	case errors.Is(err, db.ErrConflict), errors.Is(err, db.ErrLastAdmin):
+	case errors.Is(err, db.ErrConflict), errors.Is(err, db.ErrLastAdmin), errors.Is(err, db.ErrAlbumMergeLinkedReceipts):
 		return 409
 	case errors.Is(err, ErrTooLarge), errors.Is(err, imagepipeline.ErrTooLarge):
 		return 413
@@ -44,6 +47,10 @@ func PublicError(err error) string {
 	// Self-issuance is distinguishable only to the authenticated root.
 	if errors.Is(err, db.ErrOwnAccountToken) {
 		return "cannot issue a token for your own account"
+	}
+	// Refreshing cannot remove a source album's receipt links.
+	if errors.Is(err, db.ErrAlbumMergeLinkedReceipts) {
+		return AlbumMergeReceiptMessage
 	}
 	if errors.Is(err, db.ErrLastAdmin) {
 		return "the last administrator cannot be removed or demoted"

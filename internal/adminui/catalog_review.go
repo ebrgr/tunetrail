@@ -28,10 +28,26 @@ type catalogReviewView struct {
 	Plan                          db.CatalogPlan
 	Dialog                        bool
 	Personal                      *db.ProfileDeletePlan
-	Submission                    string
+	Submission, BlockMessage      string
 }
 
-// reviewCatalog only reads data and issues a short-lived confirmation bound to the session and route.
+// ReversePath links a blocked album merge to its review in the other direction, when that one can proceed.
+func (v catalogReviewView) ReversePath() string {
+	if !v.Plan.AlbumMergeReversible {
+		return ""
+	}
+	q := url.Values{"action": {"merge"}}
+	if v.Plan.From == v.RouteID {
+		q.Set("to", fmt.Sprint(v.Plan.To))
+		q.Set("reverse", "1")
+	} else {
+		// The blocked review was already reversed, so the plain direction is the other one.
+		q.Set("to", fmt.Sprint(v.Plan.From))
+	}
+	return fmt.Sprintf("/%s/manage/%s/%d/review?%s", url.PathEscape(v.Profile.Slug), v.Kind, v.RouteID, q.Encode())
+}
+
+// reviewCatalog issues a short-lived confirmation only when the reviewed operation can proceed.
 func (h *Handler) reviewCatalog(w http.ResponseWriter, r *http.Request, identity admin.Identity, p *models.ListeningProfile, kind string, id int32) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
@@ -103,39 +119,51 @@ func (h *Handler) reviewCatalog(w http.ResponseWriter, r *http.Request, identity
 		h.fail(w, err)
 		return
 	}
-	token, err := uuid.NewRandom()
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	csrf, err := h.csrf.SessionToken(identity)
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	h.mu.Lock()
-	now := time.Now()
-	for k, v := range h.catalogPlans {
-		if now.After(v.Expires) {
-			delete(h.catalogPlans, k)
+	view := catalogReviewView{Nav: h.navigation(r, identity, p, ""), Dialog: partial == "1", Profile: p, RouteID: id, Kind: kind, Plan: plan}
+	// Blocked reviews never issue a confirmation token.
+	if plan.AlbumMergeLinkedReceipts {
+		view.BlockMessage = adminweb.AlbumMergeReceiptMessage
+	} else {
+		token, err := uuid.NewRandom()
+		if err != nil {
+			h.fail(w, err)
+			return
 		}
-	}
-	if len(h.catalogPlans) >= 256 {
+		csrf, err := h.csrf.SessionToken(identity)
+		if err != nil {
+			h.fail(w, err)
+			return
+		}
+		h.mu.Lock()
+		now := time.Now()
+		for k, v := range h.catalogPlans {
+			if now.After(v.Expires) {
+				delete(h.catalogPlans, k)
+			}
+		}
+		if len(h.catalogPlans) >= 256 {
+			h.mu.Unlock()
+			h.fail(w, fmt.Errorf("too many pending reviews"))
+			return
+		}
+		h.catalogPlans[token] = pendingCatalogPlan{Session: identity.SessionID, ProfileID: p.ID, ProfileSlug: p.Slug, RouteID: id, Kind: kind, Plan: plan, Expires: now.Add(10 * time.Minute)}
 		h.mu.Unlock()
-		h.fail(w, fmt.Errorf("too many pending reviews"))
-		return
+		view.CSRF, view.Token = csrf, token.String()
 	}
-	h.catalogPlans[token] = pendingCatalogPlan{Session: identity.SessionID, ProfileID: p.ID, ProfileSlug: p.Slug, RouteID: id, Kind: kind, Plan: plan, Expires: now.Add(10 * time.Minute)}
-	h.mu.Unlock()
-	view := catalogReviewView{Nav: h.navigation(r, identity, p, ""), Dialog: partial == "1", Locale: i18n.ViewOf(w), Profile: p, RouteID: id, Kind: kind, CSRF: csrf, Token: token.String(), Plan: plan, ReturnPath: fmt.Sprintf("/%s/manage/%s/%d", url.PathEscape(p.Slug), kind, id) + "/" + returnTask(request.Action)}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	h.renderCatalogReview(w, http.StatusOK, view)
+}
+
+// renderCatalogReview keeps the review and its refusals usable as a page or a dialog fragment.
+func (h *Handler) renderCatalogReview(w http.ResponseWriter, status int, view catalogReviewView) {
+	view.Locale = i18n.ViewOf(w)
+	view.BlockMessage = localMessage(view.Locale, view.BlockMessage)
+	view.ReturnPath = fmt.Sprintf("/%s/manage/%s/%d/%s", url.PathEscape(view.Profile.Slug), view.Kind, view.RouteID, returnTask(view.Plan.Action))
 	var out strings.Builder
 	tmpl, err := h.adminTemplate(view.Locale)
 	if err == nil {
 		name := "admin/catalog-review"
-		if partial == "1" {
+		if view.Dialog {
 			name = "manage/review"
-			w.Header().Set("X-TuneTrail-Fragment", "review")
 		}
 		err = tmpl.ExecuteTemplate(&out, name, view)
 	}
@@ -143,6 +171,11 @@ func (h *Handler) reviewCatalog(w http.ResponseWriter, r *http.Request, identity
 		h.fail(w, err)
 		return
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if view.Dialog {
+		w.Header().Set("X-TuneTrail-Fragment", "review")
+	}
+	w.WriteHeader(status)
 	_, _ = io.WriteString(w, out.String())
 }
 
@@ -188,6 +221,20 @@ func (h *Handler) confirmCatalog(w http.ResponseWriter, r *http.Request, identit
 	if err = admin.ApplyCatalogMutation(r.Context(), store, identity.User, review.Plan); err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			err = db.ErrConflict
+		}
+		// The dialog can display a refusal fragment after the reviewed token is consumed.
+		if dialogRequested(r) && (errors.Is(err, db.ErrAlbumMergeLinkedReceipts) || errors.Is(err, db.ErrConflict)) {
+			status, message := errorMessage(err)
+			// The reviewed plan predates the refusal; a fresh one tells whether the other direction works.
+			if errors.Is(err, db.ErrAlbumMergeLinkedReceipts) {
+				if plan, err := admin.PreviewCatalogMutation(r.Context(), store, identity.User, review.Plan); err == nil {
+					review.Plan = plan
+				}
+			}
+			h.renderCatalogReview(w, status, catalogReviewView{
+				Dialog: true, Profile: p, Kind: kind, RouteID: id, Plan: review.Plan, BlockMessage: message,
+			})
+			return
 		}
 		h.fail(w, err)
 		return

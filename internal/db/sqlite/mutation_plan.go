@@ -340,6 +340,21 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		}
 		destRows.Close()
 	}
+	// The release guard protects any source occurrence linked to a receipt, across all profiles.
+	p.AlbumMergeLinkedReceipts, p.AlbumMergeReversible = false, false
+	if p.Kind == "album" && p.Action == "merge" {
+		if p.AlbumMergeLinkedReceipts, err = albumHasLinkedReceipts(ctx, tx, p.From); err != nil {
+			return p, fmt.Errorf("check source album receipts: %w", err)
+		}
+		// Only the album that disappears is guarded, so the other direction may still work.
+		if p.AlbumMergeLinkedReceipts {
+			linked, err := albumHasLinkedReceipts(ctx, tx, p.To)
+			if err != nil {
+				return p, fmt.Errorf("check destination album receipts: %w", err)
+			}
+			p.AlbumMergeReversible = !linked
+		}
+	}
 	p.Fingerprint, err = catalogFingerprint(ctx, tx, p)
 	return p, err
 }
@@ -370,6 +385,18 @@ func staleWriteConflict(err error) error {
 	return err
 }
 
+// albumHasLinkedReceipts reports whether moving the album's tracks would hit the release guard.
+func albumHasLinkedReceipts(ctx context.Context, tx *sql.Tx, album int32) (bool, error) {
+	var linked bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM occurrences o
+		JOIN listens l ON l.track_id=o.id
+		JOIN ingest_events e ON (e.profile_id,e.event_id)=(l.profile_id,l.event_id)
+		WHERE o.release_id=? AND o.legacy_track_id IS NOT NULL
+	)`, album).Scan(&linked)
+	return linked, err
+}
+
 // ApplyCatalogMutation recalculates the review and changes the catalog inside the same transaction.
 func (s *Sqlite) ApplyCatalogMutation(ctx context.Context, p db.CatalogPlan) error {
 	if len(p.Fingerprint) != 64 || strings.TrimSpace(p.Fingerprint) != p.Fingerprint {
@@ -386,6 +413,10 @@ func (s *Sqlite) ApplyCatalogMutation(ctx context.Context, p db.CatalogPlan) err
 	}
 	if err != nil {
 		return err
+	}
+	// A newly linked source listen explains why another review cannot make this merge possible.
+	if current.AlbumMergeLinkedReceipts {
+		return db.ErrAlbumMergeLinkedReceipts
 	}
 	if current.Fingerprint != p.Fingerprint {
 		return db.ErrConflict

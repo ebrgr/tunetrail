@@ -6,6 +6,10 @@
 
 - The Favorites page and the feedback calls of ListenBrainz-compatible apps answer faster on large listening histories (#67).
 
+### Fixed
+
+- Album merge reviews explain when listens received through the ListenBrainz API prevent a merge, and offer the other direction when it works (#73).
+
 ## [0.1.19] - 2026-12-23
 
 ### Fixed

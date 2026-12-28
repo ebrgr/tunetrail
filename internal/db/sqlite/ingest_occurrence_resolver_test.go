@@ -429,6 +429,51 @@ func TestOccurrenceWriteConflicts(t *testing.T) {
 	require.ErrorContains(t, err, "recordings.musicbrainz_id")
 }
 
+// TestAlbumMergeWithIngestReceipt covers a receipt resolved after the merge was reviewed.
+func TestAlbumMergeWithIngestReceipt(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	ctx := t.Context()
+	sourceImage, destinationImage := uuid.NewString(), uuid.NewString()
+	execSQL(t, s, `INSERT INTO releases(id,image) VALUES(2,?);
+		UPDATE releases SET image=? WHERE id=1;
+		INSERT INTO release_aliases VALUES(1,'Album','Fixture',1)`, destinationImage, sourceImage)
+	plan, err := s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "merge", Kind: "album", From: 1, To: 2, ReplaceImage: true})
+	require.NoError(t, err)
+
+	id := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "New track", Artist: "Artist", Release: "Album"}, 1600, "album-merge")
+	resolveOccurrenceFixture(t, s, nil)
+	requireReceiptState(t, s, id, "accepted")
+	require.Equal(t, 1, scalar(t, s, `SELECT o.release_id FROM ingest_events e
+		JOIN occurrences o ON o.id=e.occurrence_id WHERE e.receipt_id=?`, id))
+
+	require.False(t, plan.AlbumMergeLinkedReceipts)
+	blocked, err := s.PreviewCatalogMutation(ctx, plan)
+	require.NoError(t, err)
+	require.True(t, blocked.AlbumMergeLinkedReceipts)
+	require.True(t, blocked.AlbumMergeReversible)
+	// Once the destination also has a receipt, neither direction works.
+	execSQL(t, s, `INSERT INTO release_aliases VALUES(2,'Other album','Fixture',1);
+		INSERT INTO artist_releases(artist_id,release_id,is_primary) SELECT DISTINCT artist_id,2,1 FROM artist_tracks WHERE track_id=70`)
+	other := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Other track", Artist: "Artist", Release: "Other album"}, 1700, "album-merge-destination")
+	resolveOccurrenceFixture(t, s, nil)
+	require.Equal(t, 2, scalar(t, s, `SELECT o.release_id FROM ingest_events e
+		JOIN occurrences o ON o.id=e.occurrence_id WHERE e.receipt_id=?`, other))
+	blocked, err = s.PreviewCatalogMutation(ctx, plan)
+	require.NoError(t, err)
+	require.True(t, blocked.AlbumMergeLinkedReceipts)
+	require.False(t, blocked.AlbumMergeReversible)
+	require.ErrorIs(t, s.ApplyCatalogMutation(ctx, plan), db.ErrAlbumMergeLinkedReceipts)
+	require.ErrorIs(t, s.ApplyCatalogMutation(ctx, blocked), db.ErrAlbumMergeLinkedReceipts)
+	require.ErrorIs(t, s.MergeAlbums(ctx, 1, 2, true), db.ErrAlbumMergeLinkedReceipts)
+	var cover string
+	require.NoError(t, s.db.QueryRowContext(ctx, `SELECT image FROM releases WHERE id=2`).Scan(&cover))
+	require.Equal(t, destinationImage, cover)
+	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM releases WHERE id IN (1,2)`))
+	require.Equal(t, 1, scalar(t, s, `SELECT release_id FROM tracks WHERE id=70`))
+	requireReceiptState(t, s, id, "accepted")
+	assertForeignKeys(t, s)
+}
+
 // TestOccurrenceLinkedReleaseGuard rejects merge reassignment and permits release deletion.
 func TestOccurrenceLinkedReleaseGuard(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
@@ -437,8 +482,7 @@ func TestOccurrenceLinkedReleaseGuard(t *testing.T) {
 	resolveOccurrenceFixture(t, s, nil)
 	requireReceiptState(t, s, id, "accepted")
 	release := scalar(t, s, `SELECT release_id FROM release_aliases WHERE alias='Bound release'`)
-	err := s.MergeAlbums(context.Background(), int32(release), 1, false)
-	require.ErrorIs(t, err, db.ErrConflict)
+	_, err := s.db.ExecContext(t.Context(), `UPDATE tracks SET release_id=1 WHERE release_id=?`, release)
 	require.ErrorContains(t, err, "Cannot move release")
 	requireReceiptState(t, s, id, "accepted")
 	execSQL(t, s, `DELETE FROM releases WHERE id=?`, release)

@@ -9,7 +9,11 @@ type CatalogPlan struct {
 	// ClearSourceMBID clears a standalone source occurrence's MBID before a track merge (ISSUE-243).
 	ClearSourceMBID bool
 	// ClearDestinationMBID applies the same cleanup to a standalone merge destination.
-	ClearDestinationMBID                                        bool
+	ClearDestinationMBID bool
+	// AlbumMergeLinkedReceipts blocks a merge when moving the source would break receipt links.
+	AlbumMergeLinkedReceipts bool
+	// AlbumMergeReversible reports that a blocked merge can proceed in the other direction.
+	AlbumMergeReversible                                        bool
 	SourceName, DestinationName, SourceImage, DestinationImage  string
 	SourceTracks, SourceAlbums, SourceListens, DuplicateListens int64
 	DestinationProfiles                                         []CatalogImpactProfile

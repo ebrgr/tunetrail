@@ -47,6 +47,21 @@
     "Kind"
     (tr (printf "admin.kind.%s" .Kind) .Kind)
   }}{{if .Dialog}}</h2>{{else}}</h1>{{end}}
+  {{- if .BlockMessage}}
+  <section class="account-card review-card">
+    {{template "admin/message" (msg "warning" "" .BlockMessage "section")}}
+    {{- with .ReversePath}}
+    <p>{{trn
+      "admin.review.reverse_hint"
+      "The merge works in the other direction: “{{.Kept}}” is kept and “{{.Removed}}” is merged into it."
+      "Kept" $.Plan.SourceName
+      "Removed" $.Plan.DestinationName
+    }}</p>
+    <p><a href="{{.}}">{{tr "admin.review.reverse_link" "Review the merge in the other direction"}}</a></p>
+    {{- end}}
+    <a class="account-secondary" href="{{.ReturnPath}}">{{tr "admin.text.cancel" "Cancel"}}</a>
+  </section>
+  {{- else}}
   <section class="account-card review-card" aria-labelledby="review-summary-title">
     {{template "admin/heading" (heading .Dialog 0 "review-summary-title" (tr "admin.review.summary" "Impact summary"))}}
     {{- if eq .Plan.Action "split"}}
@@ -197,5 +212,6 @@
       <a class="account-secondary" href="{{.ReturnPath}}">{{tr "admin.text.cancel" "Cancel"}}</a>
     </form>
   </section>
+  {{- end}}
 {{- end}}
 {{- end}}

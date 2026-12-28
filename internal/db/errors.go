@@ -14,6 +14,9 @@ var ErrInvalidInput = errors.New("invalid input")
 // ErrConflict marks a stale credential or confirmation snapshot.
 var ErrConflict = errors.New("data changed")
 
+// ErrAlbumMergeLinkedReceipts marks a source album whose linked listens prevent reassignment.
+var ErrAlbumMergeLinkedReceipts = errors.New("source album has listens linked to receipts")
+
 // ErrIdentityTaken is the conflict of a username or profile address that another account uses (ISSUE-269).
 var ErrIdentityTaken = fmt.Errorf("profile identity: %w", ErrConflict)
 
