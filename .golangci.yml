@@ -15,6 +15,7 @@ linters:
     - gosec
     - govet
     - ineffassign
+    - modernize
     - rowserrcheck
     - staticcheck
     - unused

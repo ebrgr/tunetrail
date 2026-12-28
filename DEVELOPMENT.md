@@ -124,6 +124,8 @@ An exception in the code names the linter and the reason: `//nolint:errcheck // 
 
 `gosec` looks for security problems. Follow the value to where it comes from (request, imported file, provider, database or constant) before you call a warning harmless: check the value if it comes from outside, or state in the exception what makes it safe. In `.golangci.yml`, a rule is excluded only for tests or for a repeated pattern whose warnings were all read; the other rules stay on in tests too. When the statement continues inside a raw string, put the `//nolint:gosec` comment on the line above it.
 
+`modernize` asks for the current Go form of older code. It can write most fixes itself, but read each one: some change behavior (`omitzero`, for example, changes the JSON output). Where the old form has to stay, use `//nolint:modernize // reason`.
+
 ### Demo server
 
 `make demo` starts the real server on fictional data: three profiles (`ana`, `bruno` and `carla`), listens spread over 13 months and generated covers. It uses a temporary folder and port 14180 and makes no external calls. Sign in at `/admin` as `ana` with the password `validation-password`. `make demo.stop` stops it and deletes the folder. `scripts/README.md` has the details, and `scripts/test_demo.py` tests the tool.
