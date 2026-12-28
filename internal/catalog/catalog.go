@@ -5,8 +5,10 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -95,11 +97,27 @@ func PublishNowPlaying(ctx context.Context, store listenCatalogStore, opts Submi
 	}
 	defer unlock()
 	association, err := resolveListenAssociation(db.WithoutProfile(ctx), store, opts)
-	if err != nil {
+	// Uncertain identities still have a timed playback snapshot with the submitted labels.
+	if errors.Is(err, db.ErrUncertainAlbum) || errors.Is(err, db.ErrAmbiguousTrack) {
+		association.track = unlinkedPlaybackTrack(opts)
+	} else if err != nil {
 		return err
 	}
 	setNowPlaying(opts.ProfileID, association.track, opts.Time, receivedAt, opts.NowPlayingMeta)
 	return nil
+}
+
+// unlinkedPlaybackTrack carries display metadata without catalog IDs or links.
+func unlinkedPlaybackTrack(opts SubmitListenOpts) *models.Track {
+	names := opts.ArtistNames
+	if len(names) == 0 && opts.Artist != "" {
+		names = []string{opts.Artist}
+	}
+	artists := make([]models.SimpleArtist, 0, len(names))
+	for _, name := range names {
+		artists = append(artists, models.SimpleArtist{Name: name})
+	}
+	return &models.Track{Title: opts.TrackTitle, AlbumTitle: opts.ReleaseTitle, Artists: artists, Duration: opts.Duration}
 }
 
 // setNowPlaying publishes a new playback. As in listenbrainz-server, a repeated
@@ -119,9 +137,20 @@ func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt t
 	}
 	sameTrack := func(value any) bool {
 		previous, ok := value.(listening.NowPlayingEntry)
-		return ok && previous.TrackID == track.ID
+		if !ok || previous.TrackID != track.ID {
+			return false
+		}
+		if track.ID != 0 {
+			return true
+		}
+		// Unlinked notices share no ID. Compare the submitted labels before treating one as a repeat.
+		p := previous.UnlinkedTrack
+		return p != nil && p.Title == track.Title && p.AlbumTitle == track.AlbumTitle && slices.Equal(p.Artists, track.Artists)
 	}
 	entry := listening.NowPlayingEntry{TrackID: track.ID, StartedAt: startedAt, Metadata: meta}
+	if track.ID == 0 {
+		entry.UnlinkedTrack = track
+	}
 	// Signal live streams outside the store lock (ISSUE-084), only on a change.
 	if memkv.Store.SetUnless(fmt.Sprintf("now-playing:%d", profile), sameTrack, entry, startedAt.Add(duration)) {
 		listening.Notify(profile)

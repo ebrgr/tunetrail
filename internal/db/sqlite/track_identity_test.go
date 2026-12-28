@@ -29,7 +29,13 @@ func TestTrackAliasIdentity(t *testing.T) {
 	require.NoError(t, s.Exec(`INSERT INTO tracks(id,release_id,duration) VALUES(3,1,180)`))
 	require.NoError(t, s.Exec(`INSERT INTO track_aliases VALUES(3,'Secondary','User',1)`))
 	require.NoError(t, s.Exec(`INSERT INTO artist_tracks VALUES(1,3,1)`))
-	_, err = s.GetTrack(ctx, db.GetTrackOpts{Title: "Secondary", ReleaseID: 1, ArtistIDs: []int32{1}})
+	// One primary name wins and two primary names are still ambiguous.
+	opts := db.GetTrackOpts{Title: "Secondary", ReleaseID: 1, ArtistIDs: []int32{1}}
+	track, err := s.GetTrack(ctx, opts)
+	require.NoError(t, err)
+	require.EqualValues(t, 3, track.ID)
+	require.NoError(t, s.SetPrimaryTrackAlias(ctx, 1, "Secondary"))
+	_, err = s.GetTrack(ctx, opts)
 	require.ErrorIs(t, err, db.ErrAmbiguousTrack)
 }
 

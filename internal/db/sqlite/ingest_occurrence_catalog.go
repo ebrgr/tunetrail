@@ -126,24 +126,15 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 	if proof.track != "" {
 		track = proof.track
 	}
-	releases, err := occurrenceReleaseCandidates(ctx, tx, snapshot.Release, proof.release, string(credits), proof.fileDeclared)
+	releases, err := occurrenceReleaseCandidates(ctx, tx, snapshot.Release, proof.release, string(credits), proof.fileDeclared, track)
 	if err != nil {
 		return match, nil, err
 	}
 	if len(releases) > 1 {
-		// A stored release-track identity can disambiguate identical release labels.
-		var trackRelease string
-		err := tx.QueryRowContext(ctx, `SELECT coalesce(release_id,0) FROM occurrences WHERE track_mbid=?`, track).Scan(&trackRelease)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return match, nil, err
+		for i := range releases {
+			releases[i] = "release:" + releases[i]
 		}
-		if !slices.Contains(releases, trackRelease) {
-			for i := range releases {
-				releases[i] = "release:" + releases[i]
-			}
-			return match, releases, nil
-		}
-		releases = []string{trackRelease}
+		return match, releases, nil
 	}
 	if len(releases) == 1 {
 		match.release, err = strconv.ParseInt(releases[0], 10, 64)
@@ -182,6 +173,7 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 
 	rows, err := tx.QueryContext(ctx, `SELECT o.id,o.recording_id,coalesce(o.release_id,0),coalesce(o.track_mbid,''),
 		coalesce(r.musicbrainz_id,''),coalesce(o.disc_number,0),coalesce(o.track_number,0),r.mbid_source='validated',
+		EXISTS (SELECT 1 FROM track_aliases t WHERE t.track_id=o.id AND t.alias=? AND t.is_primary=1),
 		(EXISTS (SELECT 1 FROM track_aliases t WHERE t.track_id=o.id AND t.alias=? AND (t.is_primary=1 OR t.source NOT LIKE 'ProfileImport:%'))
 		 OR (o.legacy_track_id IS NULL AND o.presented_title=?))
 		AND NOT EXISTS (
@@ -194,16 +186,17 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 				AND (oc.artist_id=c.value->>'id' OR (c.value->>'id'=0 AND oc.name=c.value->>'name'))))
 		FROM occurrences o JOIN recordings r ON r.id=o.recording_id
 		WHERE o.release_id=? OR o.track_mbid=?
-		ORDER BY o.id`, snapshot.Title, snapshot.Title, string(credits), match.release, track)
+		ORDER BY o.id`, snapshot.Title, snapshot.Title, snapshot.Title, string(credits), match.release, track)
 	if err != nil {
 		return match, nil, err
 	}
 	defer rows.Close()
-	var tiers [4][]occurrenceMatch
+	var tiers [5][]occurrenceMatch
 	var textConflicts []string
 	for rows.Next() {
 		var c occurrenceMatch
-		if err := rows.Scan(&c.id, &c.recording, &c.release, &c.trackMBID, &c.recordingMBID, &c.disc, &c.position, &c.validated, &c.text); err != nil {
+		var primary bool
+		if err := rows.Scan(&c.id, &c.recording, &c.release, &c.trackMBID, &c.recordingMBID, &c.disc, &c.position, &c.validated, &primary, &c.text); err != nil {
 			return match, nil, err
 		}
 		differentPosition := snapshot.DiscNumber > 0 && c.disc > 0 && snapshot.DiscNumber != c.disc ||
@@ -233,14 +226,17 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 				if len(textConflicts) < 33 {
 					textConflicts = append(textConflicts, "occurrence:"+strconv.FormatInt(c.id, 10))
 				}
-			} else {
+			} else if primary {
 				tiers[3] = append(tiers[3], c)
+			} else {
+				tiers[4] = append(tiers[4], c)
 			}
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return match, nil, err
 	}
+	// Primary titles break ties only at the text tier, after ID and position evidence.
 	for i, tier := range tiers {
 		if i == 3 && len(textConflicts) > 0 {
 			return match, textConflicts, nil
@@ -316,7 +312,9 @@ func standaloneCandidates(ctx context.Context, tx *sql.Conn, credits string, pro
 	//nolint:gosec // the condition is built from constants
 	rows, err := tx.QueryContext(ctx, `
 		WITH credits AS (SELECT key AS position,value->>'name' AS name,value->>'id' AS artist_id FROM json_each(?))
-		SELECT o.id,o.recording_id,EXISTS(SELECT 1 FROM listens own WHERE own.track_id=o.id AND own.profile_id=?) AS heard
+		SELECT o.id,o.recording_id,EXISTS(SELECT 1 FROM listens own WHERE own.track_id=o.id AND own.profile_id=?) AS heard,
+			(o.presented_title IS ? OR EXISTS (
+				SELECT 1 FROM track_aliases t WHERE t.track_id=o.id AND t.alias=? AND t.is_primary=1)) AS primary_match
 		FROM occurrences o
 		WHERE o.release_id IS NULL AND (?='' OR o.recording_id=?)
 		  AND (?='' OR EXISTS (SELECT 1 FROM ingest_events e WHERE e.occurrence_id=o.id
@@ -337,32 +335,40 @@ func standaloneCandidates(ctx context.Context, tx *sql.Conn, credits string, pro
                     AND EXISTS (SELECT 1 FROM artist_aliases a WHERE a.artist_id=oc.artist_id AND a.alias=c.name COLLATE BINARY
                         AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%')
                         AND (a.source NOT LIKE 'ProfileImport:%' OR a.source='ProfileImport:'||?))))))
-		ORDER BY heard DESC,o.id LIMIT 33`, credits, profile, mbid, recording, declaredBy, declaredBy, title, title, profile, profile, profile, profile)
+		ORDER BY heard DESC,primary_match DESC,o.id LIMIT 33`, credits, profile, title, title, mbid, recording, declaredBy, declaredBy, title, title, profile, profile, profile, profile)
 	if err != nil {
 		return match, nil, err
 	}
 	defer rows.Close()
-	var candidate occurrenceMatch
+	var candidate, primaryCandidate occurrenceMatch
 	var candidates []string
 	var preferOwn bool
+	primaryCount := 0
 	for rows.Next() {
-		var heard bool
+		var heard, primary bool
 		var row occurrenceMatch
-		if err := rows.Scan(&row.id, &row.recording, &heard); err != nil {
+		if err := rows.Scan(&row.id, &row.recording, &heard, &primary); err != nil {
 			return match, nil, err
 		}
-		// Own matches are ordered first; leave other profiles out if any exist.
+		// Own matches are ordered first; rank aliases only within that profile tier.
 		if len(candidates) == 0 {
 			preferOwn = heard
 		}
 		if preferOwn && !heard {
 			break
 		}
+		if primary {
+			primaryCount++
+			primaryCandidate = row
+		}
 		candidate = row
 		candidates = append(candidates, "occurrence:"+strconv.FormatInt(candidate.id, 10))
 	}
 	if err := rows.Err(); err != nil {
 		return match, nil, err
+	}
+	if primaryCount == 1 {
+		return primaryCandidate, []string{"occurrence:" + strconv.FormatInt(primaryCandidate.id, 10)}, nil
 	}
 	return candidate, candidates, nil
 }
@@ -377,8 +383,8 @@ func standaloneRecordingMBID(snapshot ingest.Snapshot) string {
 	return id.String()
 }
 
-// occurrenceReleaseCandidates keeps release identity separate from recording identity.
-func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, mbid, credits string, declared bool) ([]string, error) {
+// occurrenceReleaseCandidates prefers known IDs and then a unique primary title.
+func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, mbid, credits string, declared bool, trackMBID string) ([]string, error) {
 	if title == "" {
 		return nil, nil
 	}
@@ -391,7 +397,7 @@ func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, mbid,
 		}
 		switch {
 		case count > 1:
-			return []string{first, last}, nil
+			return preferOccurrenceTrackRelease(ctx, tx, []string{first, last}, trackMBID)
 		case count == 1:
 			return []string{first}, nil
 		}
@@ -409,7 +415,7 @@ func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, mbid,
 	if declared {
 		mbid = ""
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT r.id FROM release_aliases ra JOIN releases r ON r.id=ra.release_id
+	rows, err := tx.QueryContext(ctx, `SELECT r.id,ra.is_primary FROM release_aliases ra JOIN releases r ON r.id=ra.release_id
 		WHERE ra.alias=? AND (ra.is_primary=1 OR ra.source NOT LIKE 'ProfileImport:%') AND (?='' OR r.musicbrainz_id IS NULL)
 			AND EXISTS (SELECT 1 FROM json_each(?) c
 				JOIN (SELECT release_id,artist_id FROM artist_releases
@@ -418,20 +424,51 @@ func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, mbid,
 				WHERE credit.artist_id=c.value->>'id' OR (c.value->>'id'=0 AND EXISTS (
 					SELECT 1 FROM artist_aliases a WHERE a.artist_id=credit.artist_id AND a.alias=c.value->>'name'
 						AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%'))))
-		ORDER BY r.id`, title, mbid, credits)
+		ORDER BY ra.is_primary DESC,r.id`, title, mbid, credits)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var releases []string
+	primaryCount := 0
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		var primary bool
+		if err := rows.Scan(&id, &primary); err != nil {
 			return nil, err
+		}
+		if primary {
+			primaryCount++
 		}
 		releases = append(releases, id)
 	}
-	return releases, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	releases, err = preferOccurrenceTrackRelease(ctx, tx, releases, trackMBID)
+	if err != nil {
+		return nil, err
+	}
+	if primaryCount == 1 {
+		return releases[:1], nil
+	}
+	return releases, nil
+}
+
+// preferOccurrenceTrackRelease lets a stored release-track identity resolve a release tie.
+func preferOccurrenceTrackRelease(ctx context.Context, tx *sql.Conn, releases []string, trackMBID string) ([]string, error) {
+	if len(releases) < 2 || trackMBID == "" {
+		return releases, nil
+	}
+	var release string
+	err := tx.QueryRowContext(ctx, `SELECT coalesce(release_id,0) FROM occurrences WHERE track_mbid=?`, trackMBID).Scan(&release)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if slices.Contains(releases, release) {
+		return []string{release}, nil
+	}
+	return releases, nil
 }
 
 // createOccurrence installs presentation and the compatibility bridge before linking a listen.

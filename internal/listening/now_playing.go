@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/imageurl"
 	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/ebrgr/tunetrail/internal/models"
 )
@@ -24,9 +25,10 @@ type SubmittedMetadata struct {
 
 // NowPlayingEntry stores one live playback independently of recorded history.
 type NowPlayingEntry struct {
-	TrackID   int32
-	StartedAt time.Time
-	Metadata  SubmittedMetadata
+	TrackID       int32
+	UnlinkedTrack *models.Track // Submitted labels when there is no catalog association.
+	StartedAt     time.Time
+	Metadata      SubmittedMetadata
 }
 
 type NowPlaying struct {
@@ -121,6 +123,12 @@ func ReadNowPlaying(ctx context.Context, s db.TrackStore) (NowPlaying, error) {
 	entry, ok := value.(NowPlayingEntry)
 	if !ok {
 		return NowPlaying{}, fmt.Errorf("invalid now-playing cache value")
+	}
+	// An unlinked snapshot stays live until expiry without a catalog read.
+	if entry.UnlinkedTrack != nil {
+		track := *entry.UnlinkedTrack
+		track.Image = imageurl.List(ctx, nil)
+		return NowPlaying{Token: playbackToken(version), CurrentlyPlaying: true, Track: track, StartedAt: entry.StartedAt.Unix(), Submitted: entry.Metadata}, nil
 	}
 	track, err := s.GetTrack(ctx, db.GetTrackOpts{ID: entry.TrackID, AllowUnplayed: true})
 	if errors.Is(err, db.ErrNotFound) {

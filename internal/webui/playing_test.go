@@ -113,8 +113,25 @@ func TestPlayingDocumentFragmentAndSSE356(t *testing.T) {
 		require.NotContains(t, full, `PRIVATE_SOFTWARE`)
 		require.NotContains(t, full, `private.invalid`)
 	}
-	memkv.Store.Delete("now-playing:1")
+	// An unlinked playback uses the same revision stream, card and expiry.
+	memkv.Store.Set("now-playing:1", listening.NowPlayingEntry{
+		StartedAt: started,
+		UnlinkedTrack: &models.Track{
+			Title: "Submitted title", AlbumTitle: "Submitted release", Duration: 60,
+			Artists: []models.SimpleArtist{{Name: "Submitted artist"}},
+		},
+	}, time.Second)
 	listening.Notify(1)
+	token := nextToken()
+	require.NotEqual(t, previous, token)
+	full, partial := readCard(false), readCard(true)
+	require.Equal(t, full, partial)
+	require.Contains(t, full, `data-now-playing="`+token+`"`)
+	require.Contains(t, full, "Submitted title")
+	require.Contains(t, full, "Submitted release")
+	require.Contains(t, full, "Submitted artist")
+	require.Contains(t, full, "1:00")
+	require.NotContains(t, full, `href=`)
 	require.Equal(t, "none", nextToken())
 	require.Contains(t, readCard(true), ` hidden`)
 }

@@ -20,6 +20,9 @@ var ErrAlbumMergeLinkedReceipts = errors.New("source album has listens linked to
 // ErrIdentityTaken is the conflict of a username or profile address that another account uses (ISSUE-269).
 var ErrIdentityTaken = fmt.Errorf("profile identity: %w", ErrConflict)
 
+// ErrUncertainAlbum marks tied candidates or conflicting release evidence.
+var ErrUncertainAlbum = errors.New("uncertain album identity")
+
 // ErrAmbiguousTrack marks multiple tracks matching the supplied alias and credits.
 var ErrAmbiguousTrack = errors.New("ambiguous track identity")
 

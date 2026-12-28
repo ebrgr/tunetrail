@@ -789,3 +789,35 @@ func TestOccurrenceHomonymousArtistCredits(t *testing.T) {
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM release_aliases WHERE alias='Homonymous album'`))
 	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM artist_aliases WHERE alias='Homonym'`))
 }
+
+// TestOccurrenceAliasPriority88 keeps validated IDs stronger than primary text matches.
+func TestOccurrenceAliasPriority88(t *testing.T) {
+	s := mergeFixture(t)
+	ctx := t.Context()
+	releaseMBID, trackMBID, recordingMBID := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	execSQL(t, s, `UPDATE releases SET musicbrainz_id=? WHERE id=2`, releaseMBID)
+	execSQL(t, s, `INSERT INTO release_aliases VALUES(2,'One','User',0)`)
+	execSQL(t, s, `UPDATE occurrences SET track_mbid=? WHERE id=2`, trackMBID)
+	execSQL(t, s, `INSERT INTO track_aliases VALUES(2,'One','User',0)`)
+	execSQL(t, s, `INSERT INTO artist_tracks VALUES(1,2,0)`)
+	tx, err := s.db.Conn(ctx)
+	require.NoError(t, err)
+	defer tx.Close()
+	item := ingest.Snapshot{Title: "One", Artist: "One", Release: "One"}
+	for _, proof := range []occurrenceProof{{release: releaseMBID}, {track: trackMBID}} {
+		match, conflicts, err := resolveOccurrence(ctx, tx, item, proof)
+		require.NoError(t, err)
+		require.Empty(t, conflicts)
+		require.EqualValues(t, 2, match.id)
+	}
+	// A recording ID also outranks a title match within the same release.
+	_, err = tx.ExecContext(ctx, `UPDATE tracks SET release_id=1 WHERE id=2`)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, `UPDATE recordings SET musicbrainz_id=?,mbid_source='validated'
+		WHERE id=(SELECT recording_id FROM occurrences WHERE id=2)`, recordingMBID)
+	require.NoError(t, err)
+	match, conflicts, err := resolveOccurrence(ctx, tx, item, occurrenceProof{recording: recordingMBID})
+	require.NoError(t, err)
+	require.Empty(t, conflicts)
+	require.EqualValues(t, 2, match.id)
+}

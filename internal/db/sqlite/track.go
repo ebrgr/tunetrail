@@ -141,12 +141,14 @@ func (s *Sqlite) trackByTrackInfo(ctx context.Context, title string, releaseID i
 	artistIDs = slices.Compact(artistIDs)
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(artistIDs)), ",")
 	query := fmt.Sprintf(`
-		SELECT t.id FROM tracks t
+		SELECT t.id, ta.is_primary FROM tracks t
+		JOIN track_aliases ta ON ta.track_id=t.id
 		JOIN artist_tracks at2 ON at2.track_id = t.id
-		WHERE EXISTS (SELECT 1 FROM track_aliases ta WHERE ta.track_id=t.id AND ta.alias=? AND (ta.source NOT LIKE 'ProfileImport:%%' OR ta.source=?))
+		WHERE ta.alias=? AND (ta.source NOT LIKE 'ProfileImport:%%' OR ta.source=?)
 		AND t.release_id = ? AND at2.artist_id IN (%s)
-		GROUP BY t.id
-		HAVING COUNT(DISTINCT at2.artist_id) = ? LIMIT 2`, placeholders)
+		GROUP BY t.id, ta.is_primary
+		HAVING COUNT(DISTINCT at2.artist_id) = ?
+		ORDER BY ta.is_primary DESC LIMIT 2`, placeholders)
 	args := []any{title, db.CatalogAliasSource(ctx), releaseID}
 	for _, id := range artistIDs {
 		args = append(args, id)
@@ -157,24 +159,29 @@ func (s *Sqlite) trackByTrackInfo(ctx context.Context, title string, releaseID i
 		return 0, err
 	}
 	defer rows.Close()
-	var id int32
-	count := 0
-	for rows.Next() {
-		if err := rows.Scan(&id); err != nil {
+	// The second row can only tie or have a lower priority.
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
 			return 0, err
 		}
-		count++
-	}
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
-	if count == 0 {
 		return 0, sql.ErrNoRows
 	}
-	if count > 1 {
-		return 0, db.ErrAmbiguousTrack
+	var id int32
+	var primary bool
+	if err := rows.Scan(&id, &primary); err != nil {
+		return 0, err
 	}
-	return id, nil
+	if rows.Next() {
+		var otherID int32
+		var otherPrimary bool
+		if err := rows.Scan(&otherID, &otherPrimary); err != nil {
+			return 0, err
+		}
+		if primary == otherPrimary {
+			return 0, db.ErrAmbiguousTrack
+		}
+	}
+	return id, rows.Err()
 }
 
 // SaveTrack keeps owner-import identities out of the global MBID namespace.

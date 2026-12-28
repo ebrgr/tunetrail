@@ -10,6 +10,10 @@ import (
 // Albums stay plain text, including releases that have no recorded listens yet.
 func playingItem(slug string, playing listening.NowPlaying) Item {
 	item := trackItem(slug, &playing.Track, 0)
+	// A playback with submitted labels alone has no track page.
+	if playing.Track.ID == 0 {
+		item.URL = ""
+	}
 	// ISSUE-389: the release and duration rules live in listening, shared with the display route.
 	album, duration := playing.DisplayInfo()
 	item.Album = album

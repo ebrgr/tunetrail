@@ -331,7 +331,7 @@ func TestNowPlayingCatalog_DoNotOverwriteMbzIDs(t *testing.T) {
 	store := newTestDB()
 	setupTestDataWithMbzIDs(store, t)
 
-	// A conflicting recording identity must reject the listen without replacing stored IDs.
+	// A conflicting album identity leaves playback visible without changing stored IDs.
 
 	ctx := context.Background()
 	mbzc := &mbz.MbzMockCaller{
@@ -358,17 +358,24 @@ func TestNowPlayingCatalog_DoNotOverwriteMbzIDs(t *testing.T) {
 		UserID:         1,
 	}
 
-	err := publishCatalogFixture(t, ctx, store, opts)
-	require.ErrorIs(t, err, db.ErrTrackIdentityConflict)
+	opts.ProfileID = 1
+	t.Cleanup(func() { memkv.Store.Delete("now-playing:1") })
+	require.NoError(t, catalog.PublishNowPlaying(ctx, store, opts))
+	playing, err := listening.ReadNowPlaying(db.WithProfile(ctx, 1), store)
+	require.NoError(t, err)
+	require.True(t, playing.CurrentlyPlaying)
+	require.Zero(t, playing.Track.ID)
+	require.Equal(t, opts.TrackTitle, playing.Track.Title)
+	require.Equal(t, opts.ReleaseTitle, playing.Track.AlbumTitle)
 
-	// Verify that the rejected listen was not saved
+	// The playback must leave history and catalog identities untouched.
 	exists, err := store.RowExists(`
     SELECT EXISTS (
       SELECT 1 FROM listens
       WHERE track_id = $1
     )`, 1)
 	require.NoError(t, err)
-	assert.False(t, exists, "conflicting listen must not be saved")
+	assert.False(t, exists, "unlinked playback must not be saved")
 
 	// verify that track, release group, and artist are existing ones and not duplicates
 	count, err := store.Count(`

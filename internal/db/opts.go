@@ -11,6 +11,7 @@ type GetAlbumOpts struct {
 	ID            int32
 	MusicBrainzID uuid.UUID
 	ArtistID      int32
+	ArtistIDs     []int32 // Match aliases for any of these credits, using Titles.
 	Title         string
 	Titles        []string
 	Image         uuid.UUID

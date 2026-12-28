@@ -126,7 +126,7 @@ func foldArtist(ctx context.Context, tx *sql.Conn, profile int32, name string) (
 }
 
 // foldRelease returns the single stored release spelling that folds like the received title and
-// resolves to exactly one release with the same credits and MBID fences as the exact pass.
+// resolves to exactly one release with the same credits, MBID fences and alias ranking as the exact pass.
 func foldRelease(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof, credits string) (string, []string, error) {
 	spellings, err := foldedSpellings(ctx, tx, `SELECT ra.alias AS spelling FROM release_aliases ra WHERE `+
 		`(ra.is_primary=1 OR ra.source NOT LIKE 'ProfileImport:%')`, snapshot.Release)
@@ -136,7 +136,7 @@ func foldRelease(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, pr
 	var chosen string
 	var releases []string
 	for _, spelling := range spellings {
-		ids, err := occurrenceReleaseCandidates(ctx, tx, spelling, proof.release, credits, proof.fileDeclared)
+		ids, err := occurrenceReleaseCandidates(ctx, tx, spelling, proof.release, credits, proof.fileDeclared, "")
 		if err != nil {
 			return "", nil, err
 		}
@@ -271,7 +271,8 @@ func foldOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot,
 		if err != nil {
 			return exact, err
 		}
-		ids, err := occurrenceReleaseCandidates(ctx, tx, folded.Release, proof.release, string(credits), proof.fileDeclared)
+		// The spelling fallback uses the ranked title candidates from exact resolution.
+		ids, err := occurrenceReleaseCandidates(ctx, tx, folded.Release, proof.release, string(credits), proof.fileDeclared, "")
 		if err != nil {
 			return exact, err
 		}
@@ -294,7 +295,7 @@ func foldOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot,
 				if current.reason != "" {
 					return exact, nil
 				}
-				ids, err = occurrenceReleaseCandidates(ctx, tx, folded.Release, proof.release, string(credits), proof.fileDeclared)
+				ids, err = occurrenceReleaseCandidates(ctx, tx, folded.Release, proof.release, string(credits), proof.fileDeclared, "")
 				if err != nil {
 					return exact, err
 				}

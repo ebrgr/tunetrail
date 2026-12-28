@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -26,6 +27,13 @@ func (s *Sqlite) GetAlbum(ctx context.Context, opts db.GetAlbumOpts) (*models.Al
 		}
 		if err != nil {
 			return nil, fmt.Errorf("GetAlbum: by MbzID: %w", err)
+		}
+		opts.ID = id
+	} else if len(opts.ArtistIDs) > 0 && len(opts.Titles) > 0 {
+		// Live association uses aliases and detects ties. Legacy title and ID lookups keep their contract.
+		id, err := s.releaseByAliasesAndCredits(ctx, opts.Titles, opts.ArtistIDs)
+		if err != nil {
+			return nil, fmt.Errorf("GetAlbum: by aliases and credits: %w", err)
 		}
 		opts.ID = id
 	} else if opts.ArtistID != 0 && opts.Title != "" {
@@ -124,6 +132,59 @@ func (s *Sqlite) getAlbumByID(ctx context.Context, id int32) (*models.Album, err
 	ret.AllTimeRank = rank
 
 	return &ret, nil
+}
+
+// releaseByAliasesAndCredits ranks eligible matches once per release, across all credits.
+func (s *Sqlite) releaseByAliasesAndCredits(ctx context.Context, titles []string, artists []int32) (int32, error) {
+	names, err := json.Marshal(titles)
+	if err != nil {
+		return 0, err
+	}
+	credits, err := json.Marshal(artists)
+	if err != nil {
+		return 0, err
+	}
+	// Keep the credit checks correlated to the matching releases so unrelated albums are not scanned.
+	rows, err := s.queryContext(ctx, `
+		SELECT ra.release_id, max(ra.is_primary) AS primary_match
+		FROM release_aliases ra
+		WHERE ra.alias IN (SELECT value FROM json_each(?))
+			AND (ra.source NOT LIKE 'ProfileImport:%' OR ra.source=?)
+			AND EXISTS (
+				SELECT 1 FROM artist_releases ar
+				WHERE ar.release_id=ra.release_id AND ar.artist_id IN (SELECT value FROM json_each(?))
+				UNION ALL
+				SELECT 1 FROM tracks t JOIN artist_tracks at ON at.track_id=t.id
+				WHERE t.release_id=ra.release_id AND at.artist_id IN (SELECT value FROM json_each(?))
+			)
+		GROUP BY ra.release_id ORDER BY primary_match DESC LIMIT 2`,
+		string(names), db.CatalogAliasSource(ctx), string(credits), string(credits))
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
+		return 0, db.ErrNotFound
+	}
+	var id int32
+	var primary bool
+	if err := rows.Scan(&id, &primary); err != nil {
+		return 0, err
+	}
+	if rows.Next() {
+		var otherID int32
+		var otherPrimary bool
+		if err := rows.Scan(&otherID, &otherPrimary); err != nil {
+			return 0, err
+		}
+		if primary == otherPrimary {
+			return 0, db.ErrUncertainAlbum
+		}
+	}
+	return id, rows.Err()
 }
 
 // releaseByArtistAndTitles ignores owner-import names from other destination profiles.
@@ -727,6 +788,12 @@ func mergeAlbumsIn(ctx context.Context, tx *sql.Tx, fromId, toId int32, replaceI
 	// Move profile metadata supported by the destination's listens before removing the source.
 	if err := mergeMetadataRelease(ctx, tx, fromId, toId); err != nil {
 		return fmt.Errorf("MergeAlbums: preserve metadata: %w", err)
+	}
+	// Preserve the source names as secondary aliases, including their import provenance.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT OR IGNORE INTO release_aliases(release_id,alias,source,is_primary)
+		SELECT ?,alias,source,0 FROM release_aliases WHERE release_id=?`, toId, fromId); err != nil {
+		return fmt.Errorf("MergeAlbums: preserve aliases: %w", err)
 	}
 	// Only the explicit source is removed; unrelated unplayed media is preserved.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM releases WHERE id=?`, fromId); err != nil {
