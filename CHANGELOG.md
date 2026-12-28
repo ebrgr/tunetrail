@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The Favorites page and the feedback calls of ListenBrainz-compatible apps answer faster on large listening histories (#67).
+
 ## [0.1.19] - 2026-12-23
 
 ### Fixed

@@ -10,7 +10,9 @@ history  The server creates the database with its own migrations and admits a fe
          the ListenBrainz API. It is then stopped and the rows it wrote are copied, with other
          names and times, straight into that database: by default 45,000 listens in two profiles,
          12,000 distinct tracks and one pending enrichment job per listen. The API admits only
-         about 32 listens per second, which would take 23 minutes.
+         about 32 listens per second, which would take 23 minutes. Both profiles also get stored
+         feedback (--feedback): the first one loves and dislikes recordings by MBID and by MSID, the
+         second one by MBID only, because the two kinds of identifier are looked up differently (#67).
 routes   The JSON reads come from the registrations in engine/routes.go. The documents sit behind
          one wildcard, so they are found by following the links of the pages as the administrator,
          who is shown every link a visitor is, starting from the route words of the page
@@ -61,6 +63,7 @@ ROOT = validation.ROOT
 DAY = 86400
 PROFILES = ("ana", "bruno")  # the first one is the administrator the server creates
 PLAYERS = ("Player A", "Player B", "Player C")
+MSID_NAMESPACE = uuid.UUID("99cd567d-43e0-59da-81df-dfc0f6da557e")  # MSIDNamespaceV1 in internal/listenbrainz/msid.go
 GENRES, COUNTRIES = [f"genre {number}" for number in range(60)], ["BR", "US", "GB", "JP", "FR", "AR", "PT", "DE"]
 # The tables whose generated rows must leave empty the same columns as the rows the server wrote.
 COPIED = ("listens", "ingest_events", "artists", "artist_aliases", "releases", "release_aliases", "artist_releases",
@@ -100,6 +103,7 @@ FRAGMENTS = ("/{slug}/search?partial=1&q=Scale+Song+1", "/{slug}?partial=playing
 # Query strings of the JSON reads that need one. The key is the end of the registered pattern.
 QUERIES = {
     "/display": ("?user={slug}",),
+    "/get-feedback": ("", "?metadata=true", "?metadata=true&count=1000"),
     "/get-feedback-for-recordings": ("?recording_msids=11111111-1111-4111-8111-111111111111",),
     "/stats/user/{user}/artists": ("?range=all_time", "?range=week"),
     "/stats/user/{user}/recordings": ("?range=all_time", "?range=week"),
@@ -156,7 +160,31 @@ def identifier(rng):
     return str(uuid.UUID(int=rng.getrandbits(128), version=4))
 
 
-def generate(conn, listens, tracks, now, rng):
+def recording_msid(title, artist, release, duration):
+    """The recording MSID the server derives for a listen without a track number: the lowercase tuple
+    of internal/listenbrainz/msid.go. Only for the ASCII names of the generated catalog."""
+    values = [title.strip().lower(), artist.strip().lower(), release and release.strip().lower(), None, duration]
+    return str(uuid.uuid5(MSID_NAMESPACE, json.dumps(values, separators=(",", ":"))))
+
+
+def store_feedback(conn, owners, entries, msids, now, rng):
+    """Give every other generated recording an MBID and store up to `entries` preferences per profile
+    for what it heard: one in eight a dislike, one in ten of a recording nobody heard. The first
+    profile names a recording without an MBID by its MSID; the last one stores MBIDs only."""
+    recording = dict(conn.execute("SELECT id,recording_id FROM occurrences"))
+    mbids = {track: identifier(rng) for track in sorted(msids)[::2]}
+    conn.executemany("UPDATE recordings SET musicbrainz_id=?,mbid_source='validated' WHERE id=?", ((mbid, recording[track]) for track, mbid in mbids.items()))
+    for owner in owners:
+        heard = sorted(track for track, in conn.execute("SELECT DISTINCT track_id FROM listens WHERE profile_id=?", (owner,))
+                       if track in mbids or track in msids and owner == owners[0])
+        rows = []
+        for number, track in enumerate(rng.sample(heard, min(entries, len(heard)))):
+            mbid = identifier(rng) if number % 10 == 9 else mbids.get(track, "")
+            rows.append((owner, mbid, "" if mbid else msids[track], -1 if number % 8 == 7 else 1, now - rng.randrange(2000 * DAY)))
+        conn.executemany("INSERT INTO recording_feedback(profile_id,recording_mbid,recording_msid,score,created_at) VALUES(?,?,?,?,?)", rows)
+
+
+def generate(conn, listens, tracks, now, rng, feedback=3000):
     """Write the history into a database the server created and seeded. The first profile scrobbled
     two thirds of the listens one by one over six years; the second imported the rest last month."""
     register_functions(conn)  # the receipt triggers call a function of the server; for these snapshots it returns nothing
@@ -251,6 +279,14 @@ def generate(conn, listens, tracks, now, rng):
     strange = {table: shapes for table, shapes in strange.items() if shapes}
     if strange:
         raise RuntimeError(f"generated rows fill other columns than the rows the server wrote: {strange}")
+    # After that check, because the listens of the server have no MBID. A generator of its own keeps
+    # the history above the same for any amount of feedback.
+    msids = {}
+    for track in range(1, tracks + 1):
+        artist = artist_of[release_of[track]]
+        credit = f"Scale Artist {artist}" + (f", Scale Artist {artist % artists + 1}" if track % 5 == 1 and artists > 1 else "")
+        msids[first["tracks"] + track] = recording_msid(f"Scale Song {track}", credit, f"Scale Album {release_of[track]}", duration[track])
+    store_feedback(conn, (profile["id"], second), feedback, msids, now, random.Random(67))
     broken = conn.execute("PRAGMA foreign_key_check").fetchall()
     if broken:
         raise RuntimeError(f"generated rows break {len(broken)} reference(s), the first one in {broken[0][0]}")
@@ -263,7 +299,8 @@ def summary(conn):
     return {"listens": dict(conn.execute("SELECT p.slug,count(*) FROM listens l JOIN listening_profiles p ON p.id=l.profile_id GROUP BY 1")),
             "tracks_heard": count("SELECT count(DISTINCT track_id) FROM listens"), "tracks": count("SELECT count(*) FROM tracks"),
             "artists": count("SELECT count(*) FROM artists"), "albums": count("SELECT count(*) FROM releases"), "receipts": count("SELECT count(*) FROM ingest_events"),
-            "jobs": dict(conn.execute("SELECT state,count(*) FROM enrichment_jobs GROUP BY 1")), "metadata": count("SELECT count(*) FROM descriptive_metadata")}
+            "jobs": dict(conn.execute("SELECT state,count(*) FROM enrichment_jobs GROUP BY 1")), "metadata": count("SELECT count(*) FROM descriptive_metadata"),
+            "feedback": dict(conn.execute("SELECT p.slug,count(*) FROM recording_feedback f JOIN listening_profiles p ON p.id=f.profile_id GROUP BY 1"))}
 
 
 # --- routes -----------------------------------------------------------------------------------
@@ -684,7 +721,7 @@ def run(args):
                 "TUNETRAIL_SHOW_NEWS": "false", "TUNETRAIL_FORCE_TZ": "UTC", "TUNETRAIL_LOG_LEVEL": "warn"}
     report = {"started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "hardware": idle_cpu.hardware(),
               "revision": subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True).stdout.strip(),
-              "settings": {"listens": args.listens, "tracks": args.tracks, "repeat": args.repeat, "slow_s": args.slow}, "budgets": BUDGETS, "types": TYPES, "load": {}}
+              "settings": {"listens": args.listens, "tracks": args.tracks, "feedback": args.feedback, "repeat": args.repeat, "slow_s": args.slow}, "budgets": BUDGETS, "types": TYPES, "load": {}}
     server = None
     try:
         binary = args.binary and args.binary.resolve(strict=True)
@@ -713,7 +750,7 @@ def run(args):
         server.stop()
         say(f"generating {args.listens} listens and {args.tracks} tracks into the database the server created")
         with closing(sqlite3.connect(database, timeout=30)) as conn:
-            report["history"] = generate(conn, args.listens, args.tracks, now, rng)
+            report["history"] = generate(conn, args.listens, args.tracks, now, rng, args.feedback)
         say(f"history: {report['history']}")
         keys = dict(rows("SELECT p.slug,k.key FROM api_keys k JOIN listening_profiles p ON p.id=k.profile_id ORDER BY k.id"))
 
@@ -786,6 +823,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--listens", type=int, default=45000, help="listens of the two profiles together (default: 45000)")
     parser.add_argument("--tracks", type=int, default=12000, help="distinct tracks, each heard at least once (default: 12000)")
+    parser.add_argument("--feedback", type=int, default=3000, help="most stored preferences per profile (default: 3000)")
     parser.add_argument("--repeat", type=int, default=3, help="repeated requests per address after the cold one (default: 3)")
     parser.add_argument("--slow", type=float, default=2, help="an address that only answered above this many seconds is repeated once (default: 2)")
     parser.add_argument("--settle", type=float, default=5, help="seconds between a server start and its first timed request (default: 5)")
@@ -798,8 +836,8 @@ def main():
     parser.add_argument("--output", type=Path, help="write the full report as JSON")
     parser.add_argument("--markdown", type=Path, help="write the table of every request as Markdown")
     args = parser.parse_args()
-    if args.listens < 2 or args.tracks < 1 or args.repeat < 0:
-        parser.error("--listens, --tracks and --repeat must be positive")
+    if args.listens < 2 or args.tracks < 1 or args.repeat < 0 or args.feedback < 0:
+        parser.error("--listens, --tracks, --feedback and --repeat must be positive")
     run(args)
 
 

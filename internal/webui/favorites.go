@@ -79,7 +79,7 @@ func (h *Pages) favoriteAction(w http.ResponseWriter, r *http.Request) {
 				for _, old := range saved {
 					if old.RecordingMSID != "" {
 						for _, candidate := range catalog {
-							if candidate.OccurrenceID == int32(id) && feedbackMatches(old, candidate) {
+							if candidate.OccurrenceID == int32(id) && feedbackview.Matches(old, candidate) {
 								old.Score = 0
 								if err = store.SetRecordingFeedback(ctx, old, false); err != nil {
 									http.Error(w, "Unable to save favorite", 503)
@@ -110,28 +110,8 @@ func (h *Pages) favoriteAction(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 
-// favoriteData resolves the whole profile catalog for the favorites page, which
-// must find each preference among everything heard.
-func (h *Pages) favoriteData(ctx context.Context) ([]db.RecordingFeedback, []db.FeedbackTrack, error) {
-	store, ok := h.store.(db.FeedbackStore)
-	if !ok {
-		return nil, nil, nil
-	}
-	feedback, err := store.RecordingFeedback(ctx)
-	if err != nil || !slices.ContainsFunc(feedback, loved) {
-		return feedback, nil, err
-	}
-	catalog, err := feedbackview.FeedbackCatalog(ctx, store)
-	return feedback, catalog, err
-}
-
 // loved tells a heart from a stored dislike.
 func loved(f db.RecordingFeedback) bool { return f.Score == 1 }
-
-// feedbackMatches compares portable keys without treating missing identities as equal.
-func feedbackMatches(f db.RecordingFeedback, t db.FeedbackTrack) bool {
-	return f.RecordingMBID != "" && f.RecordingMBID == t.RecordingMBID || f.RecordingMSID != "" && f.RecordingMSID == t.RecordingMSID
-}
 
 // markFavorites resolves favorite state for list markers and their mutation labels.
 // Its cost follows the tracks on the page, not the history (ISSUE-360).
@@ -157,7 +137,7 @@ func (h *Pages) markFavorites(ctx context.Context, p *LivePage) error {
 
 	marked := map[int32]bool{}
 	for _, t := range catalog {
-		if slices.ContainsFunc(feedback, func(f db.RecordingFeedback) bool { return loved(f) && feedbackMatches(f, t) }) {
+		if slices.ContainsFunc(feedback, func(f db.RecordingFeedback) bool { return loved(f) && feedbackview.Matches(f, t) }) {
 			marked[t.OccurrenceID] = true
 		}
 	}
@@ -210,8 +190,14 @@ func trackItems(p *LivePage) []*Item {
 }
 
 // serveFavorites keeps orphan preferences visible without borrowing another profile's metadata.
+// The page is cut before the lookup, so only its entries are matched with the history (#67).
 func (h *Pages) serveFavorites(w http.ResponseWriter, r *http.Request, p LivePage) {
-	feedback, catalog, err := h.favoriteData(r.Context())
+	store, ok := h.store.(db.RecordingFeedbackReader)
+	var feedback []db.RecordingFeedback
+	var err error
+	if ok {
+		feedback, err = store.RecordingFeedback(r.Context())
+	}
 	if err != nil {
 		h.fail(w, r, p, 500)
 		return
@@ -224,11 +210,19 @@ func (h *Pages) serveFavorites(w http.ResponseWriter, r *http.Request, p LivePag
 			return
 		}
 	}
-	items := []Item{}
-	for _, f := range feedback {
-		if f.Score != 1 {
-			continue
-		}
+	feedback = slices.DeleteFunc(feedback, func(f db.RecordingFeedback) bool { return !loved(f) })
+	total := len(feedback)
+	// Clamp before multiplying so an extreme page cannot overflow a slice offset.
+	page = min(page, total/25+1)
+	start := min(total, (page-1)*25)
+	end := min(total, start+25)
+	catalog, err := feedbackview.EntryTracks(r.Context(), store, feedback[start:end])
+	if err != nil {
+		h.fail(w, r, p, 500)
+		return
+	}
+	p.Items = []Item{}
+	for _, f := range feedback[start:end] {
 		identity := f.RecordingMBID
 		if identity == "" {
 			identity = f.RecordingMSID
@@ -238,7 +232,7 @@ func (h *Pages) serveFavorites(w http.ResponseWriter, r *http.Request, p LivePag
 			item.URL = "https://musicbrainz.org/recording/" + f.RecordingMBID
 		}
 		for _, t := range catalog {
-			if feedbackMatches(f, t) {
+			if feedbackview.Matches(f, t) {
 				item.Title, _ = t.Metadata["track_name"].(string)
 				artist, _ := t.Metadata["artist_name"].(string)
 				item.ID = t.OccurrenceID
@@ -248,19 +242,14 @@ func (h *Pages) serveFavorites(w http.ResponseWriter, r *http.Request, p LivePag
 				break
 			}
 		}
-		items = append(items, item)
+		p.Items = append(p.Items, item)
 	}
 	p.Section, p.Title = "favorites", "Favorites"
-	// Clamp before multiplying so an extreme page cannot overflow a slice offset.
-	page = min(page, len(items)/25+1)
-	start := min(len(items), (page-1)*25)
-	end := min(len(items), start+25)
-	p.Items = items[start:end]
-	p.Pager = Pager{Current: page, Count: int64(len(items))}
+	p.Pager = Pager{Current: page, Count: int64(total)}
 	if page > 1 {
 		p.Pager.Previous = "?page=" + strconv.Itoa(page-1)
 	}
-	if end < len(items) {
+	if end < total {
 		p.Pager.Next = "?page=" + strconv.Itoa(page+1)
 	}
 	h.render(w, r, p)

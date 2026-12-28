@@ -28,7 +28,8 @@ func feedbackUUID(raw string) (string, bool) {
 }
 
 // LbzFeedbackWriteHandler binds writes exclusively to the authenticated profile.
-func LbzFeedbackWriteHandler(store db.FeedbackStore) http.HandlerFunc {
+// A lone MSID is resolved to the MBID of the newest mapped recording it names (#67).
+func LbzFeedbackWriteHandler(store db.RecordingFeedbackReader) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			MBID  string `json:"recording_mbid"`
@@ -51,7 +52,7 @@ func LbzFeedbackWriteHandler(store db.FeedbackStore) http.HandlerFunc {
 			return
 		}
 		if mbid == "" {
-			catalog, err := feedbackview.FeedbackCatalog(r.Context(), store)
+			catalog, err := store.FeedbackRecordingTracks(r.Context(), nil, []string{msid}, false, listenbrainz.DeriveRecordingMSID)
 			if err != nil {
 				listenbrainz.WriteError(w, "Cannot resolve recording feedback right now.", 503)
 				return
@@ -119,13 +120,6 @@ func LbzFeedbackHandler(store db.RecordingFeedbackReader, forRecordings bool) ht
 			return
 		}
 		var catalog []db.FeedbackTrack
-		if metadata && !forRecordings {
-			catalog, err = feedbackview.FeedbackCatalog(r.Context(), store)
-			if err != nil {
-				listenbrainz.WriteError(w, "Cannot fetch feedback metadata right now.", 503)
-				return
-			}
-		}
 		user := middleware.ProfileFromContext(r.Context()).Slug
 		serialize := func(f db.RecordingFeedback) map[string]any {
 			var mbid, msid, created any
@@ -141,7 +135,7 @@ func LbzFeedbackHandler(store db.RecordingFeedbackReader, forRecordings bool) ht
 			result := map[string]any{"recording_mbid": mbid, "recording_msid": msid, "score": f.Score, "created": created, "user_id": user}
 			if metadata {
 				for _, t := range catalog {
-					if f.RecordingMBID != "" && t.RecordingMBID == f.RecordingMBID || f.RecordingMSID != "" && t.RecordingMSID == f.RecordingMSID {
+					if feedbackview.Matches(f, t) {
 						result["track_metadata"] = t.Metadata
 						break
 					}
@@ -233,6 +227,14 @@ func LbzFeedbackHandler(store db.RecordingFeedbackReader, forRecordings bool) ht
 		}
 		start := int(min(int64(len(filtered)), offset))
 		end := min(len(filtered), start+int(count))
+		// Only the entries of this page are matched with the history (#67).
+		if metadata {
+			catalog, err = feedbackview.EntryTracks(r.Context(), store, filtered[start:end])
+			if err != nil {
+				listenbrainz.WriteError(w, "Cannot fetch feedback metadata right now.", 503)
+				return
+			}
+		}
 		for i := start; i < end; i++ {
 			items = append(items, serialize(filtered[i]))
 		}

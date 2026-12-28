@@ -64,6 +64,28 @@ class HistoryTests(unittest.TestCase):
             JOIN api_keys k ON k.id=r.api_key_id AND k.profile_id=r.profile_id WHERE r.occurrence_id=l.track_id AND r.listened_at=l.listened_at""").fetchone()[0], 302)
         self.assertEqual(dict(conn.execute("SELECT operation,count(*) FROM ingest_events WHERE profile_id=2 GROUP BY 1")), {"import": 100})
 
+    def test_stored_feedback_names_heard_recordings_by_both_identifiers(self):
+        conn, other = seeded(), seeded()
+        self.addCleanup(conn.close)
+        self.addCleanup(other.close)
+        found = scale_audit.generate(conn, 300, 60, NOW, random.Random(1), 40)
+        self.assertEqual(found["feedback"]["ana"], 40)
+        self.assertGreater(found["feedback"]["bruno"], 10)
+        count = lambda where: conn.execute(f"SELECT count(*) FROM recording_feedback f WHERE {where}").fetchone()[0]
+        heard = "EXISTS (SELECT 1 FROM listens l JOIN occurrences o ON o.id=l.track_id JOIN recordings r ON r.id=o.recording_id WHERE l.profile_id=f.profile_id AND r.musicbrainz_id=f.recording_mbid)"
+        self.assertEqual(count("profile_id=2 AND recording_msid<>''"), 0)
+        for where in ("recording_msid<>''", "score=-1", "score=1", heard, f"recording_mbid<>'' AND NOT {heard}"):
+            self.assertGreater(count(f"profile_id=1 AND {where}"), 0, where)
+        # The amount of feedback changes nothing else in the history.
+        self.assertEqual(scale_audit.generate(other, 300, 60, NOW, random.Random(1), 0)["feedback"], {})
+        history = "SELECT profile_id,track_id,listened_at FROM listens ORDER BY 1,2,3"
+        self.assertEqual(conn.execute(history).fetchall(), other.execute(history).fetchall())
+
+    def test_the_msid_of_a_generated_track_is_the_one_the_server_derives(self):
+        # The first value is frozen by TestRecordingMSIDV1 in internal/listenbrainz/msid_test.go.
+        self.assertEqual(scale_audit.recording_msid("Fictional Track", "Fictional Artist", None, None), "920e978b-2de3-5e5d-a2a1-f710290edb58")
+        self.assertNotEqual(scale_audit.recording_msid("Fictional Track", "Fictional Artist", "Album", 180), scale_audit.recording_msid("Fictional Track", "Fictional Artist", "Album", 181))
+
     def test_a_generated_receipt_copies_the_one_the_server_wrote(self):
         conn = seeded()
         scale_audit.generate(conn, 40, 10, NOW, random.Random(2))
