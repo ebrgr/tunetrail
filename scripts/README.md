@@ -111,28 +111,27 @@ Nomes antigos dos scripts mantidos (ISSUE-063):
 
 ## Ciclo das tarefas
 
-`issue.py` automatiza o ciclo do Backlog.md descrito na skill `issue-first`:
+`issue.py` automatiza o ciclo das issues do GitHub descrito na skill `issue-first`:
 `make issue.new`, `issue.start`, `issue.review`, `issue.accept` e `issue.merge`.
-A integração só aceita tarefa Done com comentário de aceite, roda `make check` e
+A integração só aceita tarefa cuja issue foi fechada como *completed*, roda `make check` e
 faz fast-forward no `main`, sem versão nem tag. `make release` reúne o que foi
 integrado desde a última tag: roda `make check`, incrementa a versão com
 `version.py` (`MINOR=1` abre a próxima linha 0.M), cria a seção da versão no
 `CHANGELOG.md` e a tag. Se algo falhar, os dois desfazem tudo. `make release.push`
 envia a versão e cria a página dela no GitHub, com o CHANGELOG, a lista de issues
 e o link das diferenças. `DRY=1` simula qualquer um dos três.
-Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commitado, as worktrees o ligam ao checkout principal (`orca-setup.sh`) e a mensagem do commit de versão é `Release version X`, com a lista das issues no corpo.
+A mensagem do commit de versão é `Release version X`, com a lista das issues no corpo.
 `make issue.test` testa o fluxo em repositórios descartáveis, com um `gh` falso.
 
 ### Tarefas no GitHub Issues (ISSUE-277)
 
-Uma tarefa ou é **local** (Backlog.md) ou está **no GitHub**; nunca nos dois. `backlog/github.json` é a chave: sem ele, ou com `ISSUE_GITHUB=0`, tudo continua local. A tarefa no GitHub é identificada pelo número da issue (`#N` nos commits, `<tipo>/N-slug` na branch, `ISSUE=N` no `make`); o mapa nesse arquivo só traduz os códigos `ISSUE-NNN` das tarefas anteriores a 22/12/2026. Arquivos de estudo, decisões e evidências continuam locais.
+A issue é o único registro da tarefa, identificada pelo número (`#N` nos commits, `<tipo>/N-slug` na branch, `ISSUE=N` no `make`). `issue_map.json` guarda o nome do repositório e traduz os códigos `ISSUE-NNN` das tarefas anteriores a 22/12/2026 que ainda estavam abertas.
 
 No GitHub uma tarefa está **aberta ou fechada**, sem PR, e um label acompanha: `open`, `in progress` (posto por `start`/`worktree`) ou `closed` (posto por `accept`). Fechar ou reabrir à mão no GitHub não troca o label. Fechar é decisão do usuário: fechada como *completed* é o aceite; como *not planned*, cancelada.
 
-- `make issue.migrate [DIR=..] [APPLY=1]` move tarefas abertas que não estão em execução, a partir de arquivos em inglês (um por tarefa); simula por padrão, pode ser repetido e **apaga** a cópia local.
-- `make issue.new` abre a tarefa só no GitHub (texto em inglês); `LOCAL=1` mantém local uma tarefa sensível.
-- `start`, `worktree` e `review` comentam na issue (público, em inglês); `accept` comenta e fecha; `publish` exige a issue fechada como *completed* e comenta `Included in version X.`.
-- Sem rede, uma tarefa que só existe no GitHub não pode ser lida; as locais seguem normalmente.
+- `make issue.new` abre a issue (texto em inglês).
+- `start` e `worktree` comentam e trocam o label; `review` comenta a verificação; `accept` comenta e fecha; `release` comenta `Included in version X.`.
+- Sem rede, nenhuma tarefa pode ser lida.
 - O repositório é público: texto com caminho da máquina, `backlog/`, `.agents/`, e-mail ou `@nome` é recusado antes de qualquer escrita. Todo `gh` usa `-R` (o repositório é um fork).
 
 ## Referência de interface (ISSUE-065)
@@ -153,6 +152,6 @@ O `ui.css` servido é a concatenação, na ordem do `assets/manifest.json`, das 
 
 `make ui.reference.check` compara a renderização atual com os 113 arquivos de referência da ISSUE-106, com URLs versionadas e representações finais e faz parte de `make ui.check`/CI. O relógio e a versão da fixture ficam fixos em 2024/0.10 para que publicações futuras não invalidem a base apenas pelo número de versão. Somente tokens conhecidos são mascarados; mudanças reais de HTML/CSS continuam falhando.
 
-A formatação dos templates na ISSUE-066 tem uma base complementar somente de HTML em `backlog/evidencias/issue-066/html-formatado/`. O gate daquela etapa usava `compare_ui_reference.py --html-baseline` para compará-la byte a byte e verificava os demais arquivos contra a base original da ISSUE-065.
+A formatação dos templates na ISSUE-066 teve uma base complementar somente de HTML, que não está no repositório. O gate daquela etapa usava `compare_ui_reference.py --html-baseline` para compará-la byte a byte e verificava os demais arquivos contra a base original da ISSUE-065.
 
 `validate_web_cache.py` / `.cjs` verificam cache e histórico em sessões descartáveis dos navegadores reais (`make web.cache.check`). O Firefox usa WebDriver BiDi nativo; o proxy HTTPS confia apenas na chave do certificado efêmero dentro do perfil temporário do Chrome. O proxy registra o tráfego dos assets sem cookies/senhas. Requisitos e opções estão em DEVELOPMENT.md. O gate atual usa a referência completa da 106; o overlay da 066 permanece como evidência histórica.

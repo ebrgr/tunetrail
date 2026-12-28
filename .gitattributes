@@ -1,4 +1,2 @@
 # Rendered fixtures intentionally preserve exact whitespace emitted by Go templates.
-backlog/evidencias/issue-066/html-formatado/** whitespace=-blank-at-eol
-backlog/evidencias/issue-106/reference/** whitespace=-blank-at-eol
 testdata/ui-reference/** whitespace=-blank-at-eol

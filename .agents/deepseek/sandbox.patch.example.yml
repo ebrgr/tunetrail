@@ -1,13 +1,10 @@
 # Copy to sandbox.patch.yml (git-ignored) and replace <checkout> and <home> with absolute paths on your machine.
 # dsh-tui overlay for TuneTrail worktrees only: dsh-tui --patch <this file>
 # A patch replaces the whole `config`, so mode and workspaceRoot repeat the dsh-base values.
-# Grant narrow folders. Never add backlog/ as a whole (it holds docs/estudos-locais) nor .git.
+# Grant narrow folders. Never add .git nor the private studies of the main checkout.
 - id: sandbox-policy
   config:
     mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
     workspaceRoot: !!js process.cwd()
     additionalWritableRoots:
-      - <checkout>/backlog/tasks
-      - <checkout>/backlog/.locks
-      - <checkout>/backlog/evidencias
       - <home>/Library/Caches/go-build

@@ -72,7 +72,7 @@ Whatever already broke a rule when the test was created is in the `exceptions` l
 When the test fails, remove the dependency. Declare an interface with what you need in the consuming package, or move the shared type into a contracts package (`internal/db`, `internal/ingest`, `internal/models`). If that is impossible, a new exception must be approved in the issue that introduces it:
 
 1. Add to `exceptions` the rule, the package that breaks it, the forbidden import (or `sqlStatement`) and a reason that says what is used and which issue will remove it.
-2. Record the approval in the Backlog.md task.
+2. Record the approval in a comment on that issue.
 
 A renamed or moved package makes the test fail until the names in the rules are updated.
 
@@ -120,13 +120,14 @@ The `Dockerfile` builds the binary in a Go stage and copies it into a pinned Alp
 
 ## Task workflow
 
-Tasks live in a local Backlog.md registry in `backlog/`, which is not committed. These targets wrap the cycle (details in `scripts/README.md`):
+Tasks live on [GitHub Issues](https://github.com/ebrgr/tunetrail/issues) and are named by their issue number. These targets wrap the cycle (details in `scripts/README.md`):
 
 ```sh
-make issue.new T="Title" TYPE=bug L=ui M=m-6   # create a task
-make issue.start ISSUE=N                       # branch <type>/issue-NNN-slug, mark it in progress
+make issue.new T="Title" TYPE=bug L=ui         # open an issue
+make issue.start ISSUE=N                       # branch <type>/N-slug, mark it in progress
 make issue.worktree ISSUE=N AGENT=claude       # the same in its own Orca worktree, with an agent
 make issue.review ISSUE=N MSG="..."            # run the checks and send it for acceptance
+make issue.accept ISSUE=N MSG="..."            # record the acceptance and close the issue
 make issue.merge ISSUE=N                       # after acceptance: checks and fast-forward main, no version
 make release                                   # one version with everything merged since the last tag
 make release.push                              # send it: main, tag, image and GitHub release page

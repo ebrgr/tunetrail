@@ -8,8 +8,8 @@ description: Entry point for any change to TuneTrail. Consult at the START of th
 Every substantial change starts as a GitHub issue. The task is identified by the issue number, `#N` (user decision on 22/12/2026); the `ISSUE-NNN` code remains only in the history up to ISSUE-403. Commit messages are in English, with the prefix `#N: `. Studies, decisions and evidence are also recorded on GitHub (table in `AGENTS.md`); `backlog/` is only a local, read-only archive.
 The issue is the durable record of *what was wrong or wanted*, *why* and
 *how it was resolved*, independent of the commit message. Since ISSUE-277 the task
-is born **on GitHub Issues** (text in English, public repository); local tasks are no
-longer created (no `LOCAL=1`) and Backlog.md is no longer used. Push and PR still depend on explicit authorization, except sending `main` after a merge (step 7).
+is born **on GitHub Issues** (text in English, public repository); there are no local
+tasks. Push and PR still depend on explicit authorization, except sending `main` after a merge (step 7).
 
 The `make issue.*` commands (in `scripts/issue.py`) automate the mechanical
 steps. Use them; they refuse shortcuts that break the cycle.

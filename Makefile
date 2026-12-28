@@ -26,14 +26,13 @@ help:
 	@echo "make ui.check        Check Go pages, preview and their JavaScript"
 	@echo "make demo            Start a disposable server with fictional data (own folder and port)"
 	@echo "make demo.stop       Stop the demo server and delete its temporary data"
-	@echo "make issue.new T=..  Create a task, on GitHub when enabled (TYPE=bug L=ui M=m-12 D=.. LOCAL=1)"
+	@echo "make issue.new T=..  Open a GitHub issue (TYPE=bug L=ui M=milestone D=..)"
 	@echo "make issue.start ISSUE=N   Branch <type>/N-slug and mark it in progress"
 	@echo "make issue.review ISSUE=N MSG=..  Run checks and send for acceptance"
-	@echo "make issue.accept ISSUE=N MSG=..  Record the user's acceptance (Done; closes a GitHub issue)"
+	@echo "make issue.accept ISSUE=N MSG=..  Record the user's acceptance and close the issue"
 	@echo "make issue.merge ISSUE=N   Bring an accepted task into main, without a version (DRY=1)"
 	@echo "make release [MINOR=1]     One version with everything merged since the last tag (DRY=1)"
 	@echo "make release.push          Send that version and publish its image (DRY=1; needs authorization)"
-	@echo "make issue.migrate [APPLY=1]   Move idle open tasks to GitHub Issues (dry run by default)"
 
 setup: doctor
 	@test -f .env || cp .env.example .env
@@ -143,14 +142,13 @@ version.bump:
 	python3 scripts/version.py --bump
 
 # Task cycle (see /.agents/issue-first). ISSUE is the GitHub issue number (53 or #53); an older
-# task can also be named by the id it had before (ISSUE-396).
+# task can also be named by the id it had before (ISSUE-396, see scripts/issue_map.json).
 # Merging and releasing stay local; only release.push sends, and it requires the user's authorization.
-# Once backlog/github.json exists, tasks live on GitHub Issues (ISSUE-277); LOCAL=1 keeps one local.
 TYPE ?= bug
-.PHONY: issue.new issue.start issue.worktree issue.review issue.accept issue.merge issue.migrate issue.test release release.push
+.PHONY: issue.new issue.start issue.worktree issue.review issue.accept issue.merge issue.test release release.push
 issue.new:
-	@test -n "$(T)" || (echo 'use: make issue.new T="Título" [TYPE=bug] [L=ui] [M=m-6] [D="..."] [LOCAL=1]' && exit 1)
-	python3 scripts/issue.py new "$(T)" --type $(TYPE) --labels "$(L)" --milestone "$(M)" --description "$(D)" $(if $(LOCAL),--local)
+	@test -n "$(T)" || (echo 'use: make issue.new T="Title" [TYPE=bug] [L=ui] [M="milestone"] [D="..."]' && exit 1)
+	python3 scripts/issue.py new "$(T)" --type $(TYPE) --labels "$(L)" --milestone "$(M)" --description "$(D)"
 
 issue.start:
 	@test -n "$(ISSUE)" || (echo 'use: make issue.start ISSUE=60' && exit 1)
@@ -162,16 +160,12 @@ issue.worktree:
 	python3 scripts/issue.py worktree $(ISSUE) $(if $(AGENT),--agent $(AGENT))
 
 issue.review:
-	@test -n "$(ISSUE)" -a -n "$(MSG)" || (echo 'use: make issue.review ISSUE=60 MSG="Verificação: ..."' && exit 1)
+	@test -n "$(ISSUE)" -a -n "$(MSG)" || (echo 'use: make issue.review ISSUE=60 MSG="Verification: ..."' && exit 1)
 	python3 scripts/issue.py review $(ISSUE) -m "$(MSG)"
 
 issue.accept:
-	@test -n "$(ISSUE)" -a -n "$(MSG)" || (echo 'use: make issue.accept ISSUE=60 MSG="aprovada pelo usuário em DD/MM/AAAA"' && exit 1)
+	@test -n "$(ISSUE)" -a -n "$(MSG)" || (echo 'use: make issue.accept ISSUE=60 MSG="approved by the user on DD/MM/YYYY"' && exit 1)
 	python3 scripts/issue.py accept $(ISSUE) -m "$(MSG)"
-
-# APPLY=1 writes to a public repository and requires the user's authorization.
-issue.migrate:
-	python3 scripts/github_migrate.py $(if $(APPLY),--apply) $(if $(DIR),--dir "$(DIR)")
 
 issue.merge:
 	@test -n "$(ISSUE)" || (echo 'use: make issue.merge ISSUE=60 [DRY=1]' && exit 1)
@@ -203,7 +197,7 @@ ui.reference.test:
 
 ui.assets.check: ui.reference.test
 
-# Compare the current chart/navigation reference (kept in testdata/ui-reference since ISSUE-276, as backlog/ is no longer published); visual acceptance remains a separate user decision.
+# Compare the current chart/navigation reference (kept in testdata/ui-reference since ISSUE-276); visual acceptance remains a separate user decision.
 .PHONY: ui.reference.check
 ui.reference.check:
 	@task_reference_dir=$$(mktemp -d); trap 'rm -rf "$$task_reference_dir"' EXIT; \
