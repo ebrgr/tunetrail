@@ -146,7 +146,7 @@ func TestHomeStripsMarkup(t *testing.T) {
 			var intervals []db.ListenInterval
 			var partial []bool
 			var items []db.ListenDistribution
-			for i := 0; i < n; i++ {
+			for i := range n {
 				intervals = append(intervals, db.ListenInterval{From: start.AddDate(0, 0, i), To: start.AddDate(0, 0, i+1)})
 				partial = append(partial, i == 0 || i == n-1)
 				items = append(items, db.ListenDistribution{Listens: int64(i % 6), Seconds: int64((n-i)%6) * 61})

@@ -60,7 +60,7 @@ var avatarIcons = map[string]string{"music": "Music2", "headphones": "Headphones
 // Initials renders up to two initials, one per word, for avatars without an image or icon.
 func Initials(name string) string {
 	var letters []rune
-	for _, word := range strings.Fields(name) {
+	for word := range strings.FieldsSeq(name) {
 		letters = append(letters, []rune(word)[0])
 		if len(letters) == 2 {
 			break

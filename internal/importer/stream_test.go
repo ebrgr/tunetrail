@@ -80,7 +80,7 @@ func TestStreamKoitoItemAndSizeLimits(t *testing.T) {
 	t.Run("items", func(t *testing.T) {
 		var doc strings.Builder
 		doc.WriteString(`{"version":"2","listens":[`)
-		for i := 0; i < MaxKoitoItems+1; i++ {
+		for i := range MaxKoitoItems + 1 {
 			if i != 0 {
 				doc.WriteByte(',')
 			}

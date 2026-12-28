@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -55,13 +56,9 @@ type attendingSource struct {
 func (s *Sqlite) attendingSources(ctx context.Context) ([]attendingSource, error) {
 	s.enrichmentMu.RLock()
 	labels := make(map[string]string, len(s.enrichmentSourceLabels))
-	for id, label := range s.enrichmentSourceLabels {
-		labels[id] = label
-	}
+	maps.Copy(labels, s.enrichmentSourceLabels)
 	instances := make(map[string]string, len(s.enrichmentInstances))
-	for label, instance := range s.enrichmentInstances {
-		instances[label] = instance
-	}
+	maps.Copy(instances, s.enrichmentInstances)
 	kinds := s.absenceKinds
 	if kinds == nil {
 		// Stores assembled outside New (test fixtures, migration helpers) keep the production map.
@@ -136,7 +133,7 @@ func (s *Sqlite) EnrichmentAbsences(ctx context.Context, profile int32, page int
 		return out, err
 	}
 	labels := absenceLabels(attending)
-	for category := 0; category < 3; category++ {
+	for category := range 3 {
 		counts := map[db.EnrichmentAbsenceKind]int64{}
 		var total int64
 		for _, kind := range absenceKindOrder {
@@ -398,9 +395,7 @@ func (s *Sqlite) currentInstances() map[string]string {
 	s.enrichmentMu.RLock()
 	defer s.enrichmentMu.RUnlock()
 	instances := make(map[string]string, len(s.enrichmentInstances))
-	for label, instance := range s.enrichmentInstances {
-		instances[label] = instance
-	}
+	maps.Copy(instances, s.enrichmentInstances)
 	return instances
 }
 

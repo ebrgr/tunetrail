@@ -33,9 +33,9 @@ func TestSpeculation075PublicDocumentsOnly(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		body := w.Body.String()
-		start := strings.Index(body, `<script type="speculationrules">`)
-		if (start >= 0) != tc.want {
-			t.Fatalf("%s cookie=%q: speculation=%v", tc.path, tc.cookie, start >= 0)
+		_, after, ok := strings.Cut(body, `<script type="speculationrules">`)
+		if (ok) != tc.want {
+			t.Fatalf("%s cookie=%q: speculation=%v", tc.path, tc.cookie, ok)
 		}
 		if !tc.want {
 			continue
@@ -43,7 +43,7 @@ func TestSpeculation075PublicDocumentsOnly(t *testing.T) {
 		if w.Header().Get("Cache-Control") != "private, no-cache" || w.Header().Get("Vary") != "Cookie" {
 			t.Fatal("document cache policy changed")
 		}
-		text := strings.SplitN(body[start+len(`<script type="speculationrules">`):], "</script>", 2)[0]
+		text, _, _ := strings.Cut(after, "</script>")
 		var rules struct {
 			Prefetch []struct {
 				Source, Eagerness string
@@ -64,7 +64,7 @@ func TestSpeculation075PublicDocumentsOnly(t *testing.T) {
 			t.Fatal(text)
 		}
 		clauses := rules.Prefetch[0].Where.And
-		slug := strings.Split(strings.TrimPrefix(tc.path, "/"), "/")[0]
+		slug, _, _ := strings.Cut(strings.TrimPrefix(tc.path, "/"), "/")
 		expected := []string{"/" + slug, "/" + slug + "/listens", "/" + slug + "/chart/top/artists", "/" + slug + "/chart/top/albums", "/" + slug + "/chart/top/tracks", "/" + slug + `/artist/:id(\d+)`, "/" + slug + `/album/:id(\d+)`, "/" + slug + `/track/:id(\d+)`}
 		if len(clauses) != 2 || len(clauses[0].Href) != len(expected) || !strings.Contains(clauses[1].Not.Selector, "[download]") {
 			t.Fatal(text)

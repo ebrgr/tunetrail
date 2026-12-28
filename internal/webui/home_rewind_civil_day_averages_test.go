@@ -29,7 +29,7 @@ func issue176PageStore(t *testing.T, clock time.Time) *Pages {
 			t.Fatal(err)
 		}
 	}
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		insert(time.Date(2026, 2, 3, 12, 0, 0, 0, time.UTC).Add(time.Duration(i) * 5 * time.Minute))
 	}
 	insert(time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC))

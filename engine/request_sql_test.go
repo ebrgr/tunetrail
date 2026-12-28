@@ -51,7 +51,7 @@ func TestRequestSQL(t *testing.T) {
 			TotalNS int64  `json:"total_ns"`
 		}
 	}{}
-	for _, line := range bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n")) {
+	for line := range bytes.SplitSeq(bytes.TrimSpace(out.Bytes()), []byte("\n")) {
 		var event struct {
 			ID, Kind, Message string
 		}

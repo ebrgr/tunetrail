@@ -206,7 +206,7 @@ func TestMusicBrainzMetadataIsReusedAfterRestart(t *testing.T) {
 		return other
 	}
 	beforeOther := scalar(t, s, `SELECT count(*) FROM descriptive_metadata`)
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		other := otherRegistry()
 		admitOccurrenceFixture(t, s, snap, 1700007660+int64(i), fmt.Sprintf("values-other-%d", i))
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
@@ -313,7 +313,7 @@ func TestSubsonicFailureRemainsRetryable(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	defer server.Close()
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		p, err := enrichment.NewSubsonic(server.URL, "", "test", time.Second, time.Nanosecond)
 		require.NoError(t, err)
 		r := enrichment.NewRegistry()
@@ -352,7 +352,7 @@ func TestNewSourceAfterSubsonicAbsence(t *testing.T) {
 		return r
 	}
 	snap := ingest.Snapshot{Title: "Other source", Artist: "Artist", Release: "Album"}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		r := newRegistry(i == 1)
 		admitOccurrenceFixture(t, s, snap, 1700007900+int64(i), fmt.Sprintf("new-source-%d", i))
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})

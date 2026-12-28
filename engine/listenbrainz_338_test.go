@@ -53,7 +53,7 @@ func TestListenBrainz338Contract(t *testing.T) {
 		{"?count=0", []string{}},
 		{"?max_ts=1", []string{}},
 	} {
-		for repeat := 0; repeat < 2; repeat++ {
+		for range 2 {
 			p := read(tc.query, "")
 			require.EqualValues(t, 1700000000, p["oldest_listen_ts"])
 			require.EqualValues(t, 1700000002, p["latest_listen_ts"])
@@ -124,7 +124,7 @@ func TestListenBrainz338Count(t *testing.T) {
 // TestListenBrainz338Budget verifies history consumes the shared window and preflight is free.
 func TestListenBrainz338Budget(t *testing.T) {
 	a := newProfileTestApp(t)
-	for i := 0; i < 30; i++ {
+	for range 30 {
 		for _, method := range []string{"OPTIONS", "GET"} {
 			w := httptest.NewRecorder()
 			a.router.ServeHTTP(w, httptest.NewRequest(method, "/apis/listenbrainz/1/user/default/listens", nil))

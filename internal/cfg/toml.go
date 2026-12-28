@@ -2,6 +2,7 @@ package cfg
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -418,9 +419,7 @@ func prepareTOML(r *envReader) (*Document, map[string]string, error) {
 		}
 		// Validate enrichment overrides even when no TOML exists, including empty _FILE values.
 		values := make(map[string]string, len(managedDefaults))
-		for k, v := range managedDefaults {
-			values[k] = v
-		}
+		maps.Copy(values, managedDefaults)
 		for k := range values {
 			if strings.HasPrefix(k, "TUNETRAIL_ENRICHMENT_") {
 				value, origin := r.get(k)
@@ -447,9 +446,7 @@ func prepareTOML(r *envReader) (*Document, map[string]string, error) {
 		return nil, nil, fmt.Errorf("conf.toml: %w", err)
 	}
 	effective := make(map[string]string, len(stored))
-	for k, v := range stored {
-		effective[k] = v
-	}
+	maps.Copy(effective, stored)
 	for k := range managedDefaults {
 		value, source := r.get(k)
 		if r.err != nil {
@@ -473,9 +470,7 @@ func ConfigurationDocument() Document {
 	d := startupDocument
 	d.Raw = append([]byte(nil), d.Raw...)
 	d.Origins = make(map[string]Origin, len(startupDocument.Origins))
-	for k, v := range startupDocument.Origins {
-		d.Origins[k] = v
-	}
+	maps.Copy(d.Origins, startupDocument.Origins)
 	return d
 }
 
@@ -485,9 +480,7 @@ func ValidateSubsonicDraft(raw, params string) (string, error) {
 		return "", fmt.Errorf("Subsonic URL and parameters are required")
 	}
 	values := make(map[string]string, len(managedDefaults))
-	for k, v := range managedDefaults {
-		values[k] = v
-	}
+	maps.Copy(values, managedDefaults)
 	values[SUBSONIC_URL_ENV] = raw
 	values[SUBSONIC_PARAMS_ENV] = params
 	if err := validateManaged(values); err != nil {

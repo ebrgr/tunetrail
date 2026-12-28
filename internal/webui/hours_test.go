@@ -58,7 +58,7 @@ func TestHourTooltips212(t *testing.T) {
 				t.Fatal("missing", label)
 			}
 		}
-		for hour := 0; hour < 24; hour++ {
+		for hour := range 24 {
 			if !strings.Contains(body, fmt.Sprintf(`data-tip="%dh ·`, hour)) {
 				t.Fatal("missing hour", hour)
 			}

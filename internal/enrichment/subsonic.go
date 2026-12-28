@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -187,9 +188,7 @@ func (c *Subsonic) call(ctx context.Context, endpoint string, args url.Values) (
 	for k, values := range c.params {
 		form[k] = append([]string(nil), values...)
 	}
-	for k, values := range args {
-		form[k] = values
-	}
+	maps.Copy(form, args)
 	form.Set("f", "json")
 	form.Set("v", "1.16.1")
 	form.Set("c", "tunetrail")

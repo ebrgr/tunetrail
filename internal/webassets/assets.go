@@ -211,8 +211,8 @@ func (s *Snapshot) open(name string) (fs.File, error) {
 	prefix := strings.TrimSuffix(name, "/") + "/"
 	children := map[string]fs.DirEntry{}
 	for key, b := range s.files {
-		if strings.HasPrefix(key, prefix) {
-			rel := strings.TrimPrefix(key, prefix)
+		if after, ok := strings.CutPrefix(key, prefix); ok {
+			rel := after
 			child, _, dir := strings.Cut(rel, "/")
 			children[child] = fs.FileInfoToDirEntry(info{name: child, size: int64(len(b)), dir: dir})
 		}
@@ -335,7 +335,7 @@ func (f confinedFS) Open(name string) (fs.File, error) {
 		return nil, fs.ErrInvalid
 	}
 	prefix := ""
-	for _, part := range strings.Split(name, "/") {
+	for part := range strings.SplitSeq(name, "/") {
 		prefix = path.Join(prefix, part)
 		st, err := f.root.Lstat(prefix)
 		if err != nil {

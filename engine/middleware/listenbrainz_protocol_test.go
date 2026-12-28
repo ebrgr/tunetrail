@@ -53,11 +53,9 @@ func TestListenBrainz321ParallelLimit(t *testing.T) {
 	h := listenBrainzRateLimit(30, 10*time.Second, func() time.Time { return time.Unix(1700000001, 0) })(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { passed.Add(1) }))
 	var wg sync.WaitGroup
 	for range 100 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/validate-token", bytes.NewReader(nil)))
-		}()
+		})
 	}
 	wg.Wait()
 	require.EqualValues(t, 30, passed.Load())

@@ -78,7 +78,7 @@ func TestSubmissionQuotaEvictsOnlyOwnOldest159(t *testing.T) {
 	require.NotContains(t, h.submissions, oldestID)
 	require.ErrorIs(t, h.consumeSubmission(user, oldest), db.ErrConflict)
 	var latest string
-	for i := 0; i < 500; i++ {
+	for range 500 {
 		latest, err = h.newSubmission(user)
 		require.NoError(t, err)
 	}

@@ -52,14 +52,14 @@ func issue176Fixture(t *testing.T) *sqlite.Sqlite {
 		}
 	}
 	n := 0
-	for d := 0; d < 3; d++ {
+	for d := range 3 {
 		day := time.Date(2023, 1, 1+d, 12, 0, 0, 0, time.UTC)
-		for i := 0; i < 20; i++ {
+		for i := range 20 {
 			insert(day.Add(time.Duration(i)*time.Minute), fmt.Sprintf("repro-%d", n))
 			n++
 		}
 	}
-	for d := 0; d < 117; d++ {
+	for d := range 117 {
 		insert(time.Date(2023, 2, 1+d, 12, 0, 0, 0, time.UTC), fmt.Sprintf("repro-%d", n))
 		n++
 	}

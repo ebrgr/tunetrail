@@ -163,7 +163,7 @@ func TestMetadataReview265Authorization(t *testing.T) {
  INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,701,1700000000,'review-one'),(2,702,1700000000,'review-two');
  UPDATE users SET status='active',password=(SELECT password FROM users WHERE id=1) WHERE id=2`))
 	// A collaboration still exposes each artist label only once.
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		require.NoError(t, a.store.Exec(`INSERT INTO artists(id) VALUES(?)`, 800+i))
 		require.NoError(t, a.store.Exec(`INSERT INTO artist_aliases VALUES(?,?,'fixture',1)`, 800+i, fmt.Sprintf("Fictional Guest %d", i)))
 		require.NoError(t, a.store.Exec(`INSERT INTO occurrence_credits(occurrence_id,position,name,artist_id) VALUES(702,?,?,?)`, i, fmt.Sprintf("Fictional Guest %d", i), 800+i))
@@ -229,7 +229,7 @@ func TestMetadataReview265Authorization(t *testing.T) {
 // metadataReviewForm265 submits the actual fallback HTML, including its original-value markers.
 func metadataReviewForm265(t *testing.T, body string) url.Values {
 	t.Helper()
-	form := strings.SplitN(strings.SplitN(body, `<form class="metadata-review-form"`, 2)[1], `</form>`, 2)[0]
+	form, _, _ := strings.Cut(strings.SplitN(body, `<form class="metadata-review-form"`, 2)[1], `</form>`)
 	values := url.Values{}
 	for _, match := range regexp.MustCompile(`<input [^>]*name="([^"]+)"[^>]*value="([^"]*)"`).FindAllStringSubmatch(form, -1) {
 		values.Set(match[1], html.UnescapeString(match[2]))

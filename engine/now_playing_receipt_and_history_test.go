@@ -46,7 +46,7 @@ func TestNowPlayingUsesReceiptTimeWithoutAdmittingHistory(t *testing.T) {
 	require.Equal(t, true, first["currently_playing"])
 	require.GreaterOrEqual(t, int64(first["started_at"].(float64)), before)
 	require.LessOrEqual(t, int64(first["started_at"].(float64)), time.Now().Unix())
-	require.Equal(t, "First 189", first["track"].(map[string]interface{})["title"])
+	require.Equal(t, "First 189", first["track"].(map[string]any)["title"])
 	// A live repeat of the same resolved track is ignored (ISSUE-393).
 	explicit := time.Now().Unix() - 30
 	for _, at := range []int64{explicit, 0} {
@@ -63,7 +63,7 @@ func TestNowPlayingUsesReceiptTimeWithoutAdmittingHistory(t *testing.T) {
 	require.Equal(t, 200, r.Code, r.Body.String())
 	changed := playingState333(t, a, api)
 	require.GreaterOrEqual(t, changed["started_at"].(float64), first["started_at"].(float64))
-	require.Equal(t, "Second 189", changed["track"].(map[string]interface{})["title"])
+	require.Equal(t, "Second 189", changed["track"].(map[string]any)["title"])
 	// An implausible start on a new playback falls back to receipt time.
 	for i, at := range []int64{time.Now().Unix() + 60, time.Now().Unix() - 181, 0, -62135596800} {
 		body := playingBody189(fmt.Sprintf("Implausible %d", i), at, 180)
@@ -95,7 +95,7 @@ func TestNowPlayingUsesReceiptTimeWithoutAdmittingHistory(t *testing.T) {
 	var saved int64
 	require.NoError(t, a.store.QueryRow("SELECT listened_at FROM listens WHERE profile_id=1").Scan(&saved))
 	require.Equal(t, historical, saved)
-	require.Equal(t, "Second 189", playingState333(t, a, api)["track"].(map[string]interface{})["title"])
+	require.Equal(t, "Second 189", playingState333(t, a, api)["track"].(map[string]any)["title"])
 	// The shared state also survives removing unrelated profiles.
 	require.NoError(t, a.store.Exec("DELETE FROM listening_profiles WHERE id IN (2,3)"))
 	require.Contains(t, playingState333(t, a, 1), "started_at")
@@ -138,7 +138,7 @@ func TestNowPlayingArtworkBeforeHistory(t *testing.T) {
 	a := newProfileTestApp(t)
 	response := a.request("POST", "/apis/listenbrainz/1/submit-listens", playingBody189("Artwork 189", 0, 180), "first-key", false)
 	require.Equal(t, 200, response.Code, response.Body.String())
-	track := playingState333(t, a, 1)["track"].(map[string]interface{})
+	track := playingState333(t, a, 1)["track"].(map[string]any)
 	imageID := uuid.New()
 	require.NoError(t, a.store.Exec("UPDATE releases SET image=? WHERE id=?", imageID.String(), int64(track["album_id"].(float64))))
 	var data bytes.Buffer

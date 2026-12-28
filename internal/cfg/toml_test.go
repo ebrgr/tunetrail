@@ -1,6 +1,7 @@
 package cfg
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,9 +82,7 @@ func TestTOMLValidation(t *testing.T) {
 				t.Fatal(err)
 			}
 			env := map[string]string{CONFIG_DIR_ENV: dir}
-			for k, v := range tc.env {
-				env[k] = v
-			}
+			maps.Copy(env, tc.env)
 			_, _, err := prepareTOML(&envReader{getenv: func(k string) string { return env[k] }})
 			if err == nil {
 				t.Fatal("invalid configuration accepted")
@@ -124,7 +123,7 @@ func TestLoadFailurePersists(t *testing.T) {
 			}
 			return ""
 		}
-		for i := 0; i < 2; i++ {
+		for range 2 {
 			if err := Load(get, "test"); err == nil {
 				t.Fatal("failed startup returned success")
 			}
@@ -214,9 +213,7 @@ force_tz="America/Sao_Paulo"
 func TestSubsonicParameterExtensions(t *testing.T) {
 	for _, params := range []string{"u=a&t=b&s=c&custom=value", "u=a&p=b"} {
 		values := make(map[string]string, len(managedDefaults))
-		for k, v := range managedDefaults {
-			values[k] = v
-		}
+		maps.Copy(values, managedDefaults)
 		values[SUBSONIC_URL_ENV] = "http://localhost:4533/base/"
 		values[SUBSONIC_PARAMS_ENV] = params
 		if err := validateManaged(values); err != nil {

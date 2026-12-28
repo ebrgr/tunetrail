@@ -82,10 +82,8 @@ func TestQueueCancellationInterruptsRunningAndQueuedWork(t *testing.T) {
 func TestQueueShutdownConcurrentEnqueues(t *testing.T) {
 	q := NewRequestQueue(100, 100)
 	var wg sync.WaitGroup
-	for i := 0; i < 150; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 150 {
+		wg.Go(func() {
 			r := q.EnqueueContext(context.Background(), func(ctx context.Context, _ *http.Client) RequestResult {
 				<-ctx.Done()
 				return RequestResult{Err: ctx.Err()}
@@ -95,7 +93,7 @@ func TestQueueShutdownConcurrentEnqueues(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Error("request hung")
 			}
-		}()
+		})
 	}
 	q.Shutdown()
 	done := make(chan struct{})

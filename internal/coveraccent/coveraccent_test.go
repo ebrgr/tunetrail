@@ -19,8 +19,8 @@ type shape struct {
 
 func paint(shapes []shape) image.Image {
 	img := image.NewNRGBA(image.Rect(0, 0, 200, 200))
-	for y := 0; y < 200; y++ {
-		for x := 0; x < 200; x++ {
+	for y := range 200 {
+		for x := range 200 {
 			fx, fy := float64(x)/2+0.25, float64(y)/2+0.25
 			for _, s := range shapes {
 				if inside(s, fx, fy) {

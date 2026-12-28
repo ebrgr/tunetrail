@@ -61,7 +61,7 @@ func TestAdminActionsPreAuthErrorShowsVisitorItems(t *testing.T) {
 	h, err := adminui.New(a.store, adminui.Options{TempDir: t.TempDir()})
 	require.NoError(t, err)
 	var last *httptest.ResponseRecorder
-	for i := 0; i < 12; i++ {
+	for range 12 {
 		r := httptest.NewRequest(http.MethodPost, "/admin/login", strings.NewReader("username=x&password=y"))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		last = httptest.NewRecorder()

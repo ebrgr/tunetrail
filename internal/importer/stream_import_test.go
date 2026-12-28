@@ -247,7 +247,7 @@ func TestStreamedImportAboveOldCeiling(t *testing.T) {
 		fmt.Fprintf(&doc, `{"ts":"2024-01-02T03:04:05Z","reason_end":"fwdbtn","pad":%q},`, pad)
 		skipped++
 	}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		fmt.Fprintf(&doc, `{"ts":"2024-01-03T03:04:0%dZ","reason_end":"trackdone","master_metadata_track_name":"T%d","master_metadata_album_artist_name":"A"}`, i, i)
 		if i < 2 {
 			doc.WriteByte(',')

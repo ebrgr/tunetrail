@@ -48,7 +48,7 @@ func TestActivityCalendarTimezoneWeekStartAndThresholds(t *testing.T) {
 			t.Fatal("mobile ten-week cut lost")
 		}
 	}
-	for start := 0; start < 7; start++ {
+	for start := range 7 {
 		grid, err := buildActivity(nil, loc, start, now)
 		if err != nil || int(grid.Cells[0].Date.Weekday()) != start {
 			t.Fatal("week-start alignment")

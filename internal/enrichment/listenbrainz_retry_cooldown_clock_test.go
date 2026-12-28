@@ -2,6 +2,7 @@ package enrichment
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -36,9 +37,7 @@ func TestListenBrainzRetryAfterClock(t *testing.T) {
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				if calls.Add(1) == 1 {
-					for name, values := range tc.header(start) {
-						w.Header()[name] = values
-					}
+					maps.Copy(w.Header(), tc.header(start))
 					w.WriteHeader(http.StatusTooManyRequests)
 					return
 				}

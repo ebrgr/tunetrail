@@ -58,12 +58,10 @@ func (c *CSRF) ParseLoginForm(w http.ResponseWriter, r *http.Request, limits For
 
 // formReadError maps an exceeded HTTP envelope without exposing parser or filesystem details.
 func formReadError(err error) error {
-	var disk *os.PathError
-	if errors.As(err, &disk) {
+	if _, ok := errors.AsType[*os.PathError](err); ok {
 		return err
 	}
-	var max *http.MaxBytesError
-	if errors.As(err, &max) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return ErrTooLarge
 	}
 	return db.ErrInvalidInput

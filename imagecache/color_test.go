@@ -21,8 +21,8 @@ func TestArtworkColor073(t *testing.T) {
 	ctx := context.Background()
 	id := uuid.New()
 	img := image.NewNRGBA(image.Rect(0, 0, 4, 4))
-	for y := 0; y < 4; y++ {
-		for x := 0; x < 4; x++ {
+	for y := range 4 {
+		for x := range 4 {
 			img.SetNRGBA(x, y, color.NRGBA{255, 180, 60, 255})
 		}
 	}
@@ -59,8 +59,8 @@ func TestHeaderAccentProfileURL(t *testing.T) {
 	ctx := context.Background()
 	id := uuid.New()
 	img := image.NewNRGBA(image.Rect(0, 0, 4, 4))
-	for y := 0; y < 4; y++ {
-		for x := 0; x < 4; x++ {
+	for y := range 4 {
+		for x := range 4 {
 			img.SetNRGBA(x, y, color.NRGBA{200, 40, 40, 255})
 		}
 	}

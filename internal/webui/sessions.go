@@ -57,11 +57,11 @@ func sessionSpan(r db.SessionListen) (start, end int64) {
 func groupSessions(rows []db.SessionListen) []listenSession {
 	var sessions []listenSession
 	// Walk from the oldest listen so the running end is known.
-	for i := len(rows) - 1; i >= 0; i-- {
-		undated := rows[i].ListenedAt < db.DatedListenStart
+	for i, row := range slices.Backward(rows) {
+		undated := row.ListenedAt < db.DatedListenStart
 		var start, end int64
 		if !undated {
-			start, end = sessionSpan(rows[i])
+			start, end = sessionSpan(row)
 		}
 		if n := len(sessions) - 1; n >= 0 && sessions[n].Undated == undated &&
 			(undated || start-sessions[n].End <= int64(sessionGap/time.Second)) {

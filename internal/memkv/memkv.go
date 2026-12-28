@@ -6,7 +6,7 @@ import (
 )
 
 type item struct {
-	value     interface{}
+	value     any
 	expiresAt time.Time
 	version   uint64
 }
@@ -38,7 +38,7 @@ func NewStore(defaultExpiration time.Duration) *InMemoryStore {
 }
 
 // Set assigns a new store-wide version even when the value is unchanged.
-func (s *InMemoryStore) Set(key string, value interface{}, expiration ...time.Duration) {
+func (s *InMemoryStore) Set(key string, value any, expiration ...time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -57,14 +57,14 @@ func (s *InMemoryStore) Set(key string, value interface{}, expiration ...time.Du
 
 // Update atomically replaces a live value and its absolute expiry, assigning a new
 // version. The callback must not block or call back into this store.
-func (s *InMemoryStore) Update(key string, update func(interface{}, bool) (interface{}, time.Time)) {
+func (s *InMemoryStore) Update(key string, update func(any, bool) (any, time.Time)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous, found := s.data[key]
 	if found && !previous.expiresAt.IsZero() && !time.Now().Before(previous.expiresAt) {
 		found = false
 	}
-	var value interface{}
+	var value any
 	if found {
 		value = previous.value
 	}
@@ -74,7 +74,7 @@ func (s *InMemoryStore) Update(key string, update func(interface{}, bool) (inter
 
 // SetUnless stores value unless keep accepts the live entry, which then stays
 // untouched: same value, deadline and version (ISSUE-393). It reports a write.
-func (s *InMemoryStore) SetUnless(key string, keep func(interface{}) bool, value interface{}, expiresAt time.Time) bool {
+func (s *InMemoryStore) SetUnless(key string, keep func(any) bool, value any, expiresAt time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous, found := s.data[key]
@@ -86,7 +86,7 @@ func (s *InMemoryStore) SetUnless(key string, keep func(interface{}) bool, value
 }
 
 // setLocked gives every write a distinct version while the caller holds mu.
-func (s *InMemoryStore) setLocked(key string, value interface{}, expiresAt time.Time) {
+func (s *InMemoryStore) setLocked(key string, value any, expiresAt time.Time) {
 	s.nextVersion++
 	if s.nextVersion == 0 {
 		panic("memkv version exhausted")
@@ -95,13 +95,13 @@ func (s *InMemoryStore) setLocked(key string, value interface{}, expiresAt time.
 }
 
 // Get reads a live value and expires old entries atomically.
-func (s *InMemoryStore) Get(key string) (interface{}, bool) {
+func (s *InMemoryStore) Get(key string) (any, bool) {
 	value, _, ok := s.GetVersioned(key)
 	return value, ok
 }
 
 // GetVersioned identifies the exact observed entry for conditional deletion.
-func (s *InMemoryStore) GetVersioned(key string) (interface{}, uint64, bool) {
+func (s *InMemoryStore) GetVersioned(key string) (any, uint64, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	it, found := s.data[key]
@@ -119,13 +119,13 @@ func (s *InMemoryStore) GetVersioned(key string) (interface{}, uint64, bool) {
 }
 
 // GetExpiring reads a live value together with its absolute expiry.
-func (s *InMemoryStore) GetExpiring(key string) (interface{}, time.Time, bool) {
+func (s *InMemoryStore) GetExpiring(key string) (any, time.Time, bool) {
 	value, _, expiresAt, ok := s.GetExpiringVersioned(key)
 	return value, expiresAt, ok
 }
 
 // GetExpiringVersioned reads one immutable value, revision and expiry under the same lock.
-func (s *InMemoryStore) GetExpiringVersioned(key string) (interface{}, uint64, time.Time, bool) {
+func (s *InMemoryStore) GetExpiringVersioned(key string) (any, uint64, time.Time, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	it, found := s.data[key]

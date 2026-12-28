@@ -43,7 +43,7 @@ func TestSessionLifetimeAndRevocation(t *testing.T) {
 		}
 		require.WithinDuration(t, time.Now().Add(lifetime), session.ExpiresAt, 2*time.Second)
 		require.Equal(t, remember, session.Persistent)
-		for i := 0; i < 2; i++ {
+		for range 2 {
 			_, e = admin.Authenticate(ctx, s, session.ID)
 			require.NoError(t, e)
 		}

@@ -26,8 +26,8 @@ func render(id uuid.UUID) image.Image {
 	cx, cy := float64(80+int(sum[6])%440), float64(80+int(sum[7])%440)
 	radius := float64(60 + int(sum[8])%120)
 	img := image.NewRGBA(image.Rect(0, 0, coverSize, coverSize))
-	for y := 0; y < coverSize; y++ {
-		for x := 0; x < coverSize; x++ {
+	for y := range coverSize {
+		for x := range coverSize {
 			if dx, dy := float64(x)-cx, float64(y)-cy; dx*dx+dy*dy < radius*radius {
 				img.SetRGBA(x, y, disc)
 				continue

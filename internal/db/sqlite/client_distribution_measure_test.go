@@ -1,7 +1,7 @@
 package sqlite
 
 import (
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +17,7 @@ func sample(t *testing.T, query func() time.Duration, n int) durations {
 	for i := range all {
 		all[i] = query()
 	}
-	sort.Slice(all, func(i, j int) bool { return all[i] < all[j] })
+	slices.Sort(all)
 	return durations{median: all[n/2], p95: all[n*95/100], max: all[n-1]}
 }
 

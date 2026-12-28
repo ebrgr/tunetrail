@@ -81,7 +81,7 @@ func LbzDailyActivityHandler(store db.ListenBrainzDailyActivityStore) http.Handl
 		for i, day := range days {
 			weekday := (i + 1) % 7 // Monday=1..Saturday=6, Sunday=0.
 			cells := make([]map[string]any, 0, 24)
-			for hour := 0; hour < 24; hour++ {
+			for hour := range 24 {
 				var n float64
 				if bucket := counts[weekday]; bucket != nil {
 					n = bucket[hour]

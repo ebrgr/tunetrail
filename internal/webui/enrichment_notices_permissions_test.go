@@ -40,14 +40,14 @@ func TestEnrichmentNoticesKeepClockAndRestrictSettingsLink(t *testing.T) {
 				require.Equal(t, 200, response.Code)
 				body := response.Body.String()
 				if strings.HasPrefix(path, "/alpha?") {
-					clock := strings.SplitN(strings.SplitN(body, `class="listening-clock"`, 2)[1], "</div>", 2)[0]
+					clock, _, _ := strings.Cut(strings.SplitN(body, `class="listening-clock"`, 2)[1], "</div>")
 					require.Equal(t, 24, strings.Count(clock, "<line x1="))
 					require.Equal(t, state, strings.Contains(body, `class="metadata-graph"`))
 				}
 				index := strings.Index(body, `class="metadata-notice"`)
 				require.Equal(t, !state, index >= 0)
 				if !state {
-					notice := strings.SplitN(body[index:], "</p>", 2)[0]
+					notice, _, _ := strings.Cut(body[index:], "</p>")
 					require.Equal(t, role == "admin", strings.Contains(notice, "/admin/settings/enrichment"))
 				}
 			}

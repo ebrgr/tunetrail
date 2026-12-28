@@ -18,7 +18,7 @@ func TestUpdateAtomicAndVersioned(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 100 {
 		wg.Go(func() {
-			s.Update("key", func(value interface{}, found bool) (interface{}, time.Time) {
+			s.Update("key", func(value any, found bool) (any, time.Time) {
 				if !found {
 					return 1, time.Now().Add(time.Minute)
 				}
@@ -40,7 +40,7 @@ func TestUpdateExpiredIsAbsent(t *testing.T) {
 		defer s.Close()
 		s.Set("key", 1, time.Second)
 		time.Sleep(time.Second)
-		s.Update("key", func(value interface{}, found bool) (interface{}, time.Time) {
+		s.Update("key", func(value any, found bool) (any, time.Time) {
 			require.False(t, found)
 			require.Nil(t, value)
 			return 2, time.Now().Add(time.Second)

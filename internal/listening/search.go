@@ -21,8 +21,8 @@ func ReadSearch(ctx context.Context, s StatsStore, q string) (SearchResults, err
 	if q == "" {
 		return result, nil
 	}
-	if strings.HasPrefix(q, "id:") {
-		id, e := strconv.ParseInt(strings.TrimPrefix(q, "id:"), 10, 32)
+	if after, ok := strings.CutPrefix(q, "id:"); ok {
+		id, e := strconv.ParseInt(after, 10, 32)
 		if e != nil || id <= 0 {
 			return result, nil
 		}

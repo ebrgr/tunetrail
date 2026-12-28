@@ -70,9 +70,7 @@ func (f *ImageFetcher) Start(ctx context.Context) {
 	f.started = true
 	ctx, f.cancel = context.WithCancel(ctx)
 	for range imageFetchWorkers {
-		f.wg.Add(1)
-		go func() {
-			defer f.wg.Done()
+		f.wg.Go(func() {
 			for {
 				select {
 				case <-ctx.Done():
@@ -81,7 +79,7 @@ func (f *ImageFetcher) Start(ctx context.Context) {
 					f.run(ctx, request)
 				}
 			}
-		}()
+		})
 	}
 }
 

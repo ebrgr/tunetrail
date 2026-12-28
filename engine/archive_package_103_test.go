@@ -14,6 +14,7 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -277,9 +278,7 @@ func TestPackageRejected103(t *testing.T) {
 	members, manifest := members103(t, data)
 	with := func(change func(map[string][]byte, *export.PackageManifest)) []byte {
 		altered := map[string][]byte{}
-		for name, value := range members {
-			altered[name] = value
-		}
+		maps.Copy(altered, members)
 		_, m := members103(t, data)
 		change(altered, &m)
 		encoded, err := json.Marshal(m)

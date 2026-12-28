@@ -35,8 +35,8 @@ func Extract(img image.Image) (Palette, bool) {
 	small := imaging.Resize(img, sampleSide, sampleSide, imaging.Box)
 	type band struct{ weight, l, c, h float64 }
 	var bands [hueBands]band
-	for y := 0; y < sampleSide; y++ {
-		for x := 0; x < sampleSide; x++ {
+	for y := range sampleSide {
+		for x := range sampleSide {
 			p := small.NRGBAAt(x, y)
 			if p.A < 128 {
 				continue

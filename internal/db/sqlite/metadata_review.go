@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -278,9 +279,7 @@ func (s *Sqlite) metadataReviewPriorities(ctx context.Context) (map[string]int, 
 	defer rows.Close()
 	s.enrichmentMu.RLock()
 	labels := make(map[string]string, len(s.enrichmentSourceLabels))
-	for id, source := range s.enrichmentSourceLabels {
-		labels[id] = source
-	}
+	maps.Copy(labels, s.enrichmentSourceLabels)
 	s.enrichmentMu.RUnlock()
 	for rows.Next() {
 		var id string

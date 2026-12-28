@@ -154,8 +154,7 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 		r.Body = http.MaxBytesReader(w, r.Body, maxListenBodyBytes)
 		requestBytes, err := io.ReadAll(r.Body)
 		if err != nil {
-			var limit *http.MaxBytesError
-			if errors.As(err, &limit) {
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 				listenbrainz.WriteError(w, "Payload too large. Payload cannot exceed 10240000 bytes", http.StatusBadRequest)
 				return
 			}
@@ -199,8 +198,7 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 			}
 			batch.APIKeyID = profile.IngestionKeyID
 			if _, err := store.AdmitOccurrence(r.Context(), batch); err != nil {
-				var unavailable *ingest.ErrUnavailable
-				if errors.As(err, &unavailable) {
+				if _, ok := errors.AsType[*ingest.ErrUnavailable](err); ok {
 					l.Warn().Msg("ListenBrainz receipt storage unavailable")
 					w.Header().Set("Retry-After", "1")
 					listenbrainz.WriteError(w, "listen receipt storage unavailable", http.StatusServiceUnavailable)

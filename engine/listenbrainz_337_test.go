@@ -71,7 +71,7 @@ func TestListenBrainz337Contract(t *testing.T) {
 func TestListenBrainz337Budget(t *testing.T) {
 	a := newProfileTestApp(t)
 	const path = "/apis/listenbrainz/1/user/default/playing-now"
-	for i := 0; i < 30; i++ {
+	for range 30 {
 		for _, method := range []string{"OPTIONS", "GET"} {
 			r := httptest.NewRequest(method, path, nil)
 			w := httptest.NewRecorder()

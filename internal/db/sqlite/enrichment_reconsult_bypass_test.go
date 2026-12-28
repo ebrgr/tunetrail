@@ -107,7 +107,7 @@ func TestReconsultLeavesOtherListensOnCache(t *testing.T) {
 	require.EqualValues(t, 2, searchCalls.Load())
 	require.Greater(t, scalar(t, s, `SELECT count(*) FROM descriptive_metadata WHERE occurrence_id=?`, occurrence), 0)
 	// Two further listens of the same track must be served from the refreshed cache.
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		receipt := admitOccurrenceFixture(t, s, snapshot, 1700041000+int64(i), fmt.Sprintf("late-%d", i+2))
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 		_, err = s.ResolveNextEnrichmentChain(t.Context(), registry)

@@ -195,7 +195,7 @@ func TestAbsenceListingPagination(t *testing.T) {
 	absenceTestRegistry(t, s, absenceTestSource{id: "src", instance: "inst",
 		kinds: []db.EnrichmentAbsenceKind{db.EnrichmentAbsenceTrack}, calls: &calls})
 	var ids []int64
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		_, occurrence, _, _ := absenceAdmitTrack(t, s, fmt.Sprintf("Track %02d", i), "Artist", "Album", int64(1000+i))
 		absenceInsertMark(t, s, 1, "src", "inst", db.EnrichmentAbsenceTrack, occurrence, false)
 		ids = append(ids, occurrence)

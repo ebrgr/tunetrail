@@ -157,8 +157,7 @@ func (m *MusicBrainz) recordBusy(hint time.Duration) {
 
 // overloadedUntil returns the end of the current pause when err is a refusal, or zero.
 func (m *MusicBrainz) overloadedUntil(err error) time.Time {
-	var busy busyError
-	if !errors.As(err, &busy) {
+	if _, ok := errors.AsType[busyError](err); !ok {
 		return time.Time{}
 	}
 	return m.pauseEnd()

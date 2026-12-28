@@ -221,7 +221,7 @@ func TestPanoResendNoDuplicates(t *testing.T) {
 	t.Run("review disabled", func(t *testing.T) {
 		a := newProfileTestApp(t)
 		require.NoError(t, a.store.Exec(`UPDATE listening_profiles SET ingest_review=0 WHERE id=1`))
-		for i := 0; i < 2; i++ {
+		for range 2 {
 			w := panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens", body, "first-key", "")
 			require.Equal(t, 200, w.Code, w.Body.String())
 		}
@@ -246,7 +246,7 @@ func TestPanoResendNoDuplicates(t *testing.T) {
 
 	t.Run("review enabled default", func(t *testing.T) {
 		a := newProfileTestApp(t)
-		for i := 0; i < 2; i++ {
+		for range 2 {
 			w := panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens", body, "first-key", "")
 			require.Equal(t, 200, w.Code, w.Body.String())
 		}
@@ -268,7 +268,7 @@ func TestPanoIdempotencyReplay(t *testing.T) {
 	body := panoBody191("single", []panoListen191{{
 		artist: "Idem Artist", track: "Idem Track", album: "", at: 1730001200, durationMs: 180000,
 	}})
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		w := panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens", body, "first-key", "pano-191-replay")
 		require.Equal(t, 200, w.Code, w.Body.String())
 	}

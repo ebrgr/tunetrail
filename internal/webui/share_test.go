@@ -122,13 +122,11 @@ func TestShareConcurrentImages099(t *testing.T) {
 	images := links(shareImage, pageRequest(h, "/alpha/rewind/share?year=2026&month=5&tz=UTC").Body.String())
 	var wg sync.WaitGroup
 	for _, path := range images {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if w := pageRequest(h, path); w.Code != 200 {
 				t.Errorf("%s: %d %s", path, w.Code, w.Body.String())
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/ebrgr/tunetrail/internal/cfg"
@@ -28,9 +29,7 @@ func (s *Sqlite) SyncEnrichmentProviderSettings(ctx context.Context, settings []
 	// Include descriptors without explicit settings so the global switch covers future sources.
 	s.enrichmentMu.RLock()
 	defaults := make(map[string]cfg.EnrichmentProviderSetting, len(s.enrichmentDefaults))
-	for id, setting := range s.enrichmentDefaults {
-		defaults[id] = setting
-	}
+	maps.Copy(defaults, s.enrichmentDefaults)
 	s.enrichmentMu.RUnlock()
 	if len(settings) > 0 && settings[0].GlobalEnabled != nil {
 		known := make(map[string]bool, len(settings))

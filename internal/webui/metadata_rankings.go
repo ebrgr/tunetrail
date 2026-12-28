@@ -111,10 +111,7 @@ func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind strin
 	}
 	// Pagination uses the same page and limit contract as catalog rankings.
 	count := len(ranking.Rows)
-	start := int(p.Options.Page-1) * int(p.Options.Limit)
-	if start < 0 {
-		start = 0
-	}
+	start := max(int(p.Options.Page-1)*int(p.Options.Limit), 0)
 	end := min(start+int(p.Options.Limit), count)
 	p.Pager = pageInfo(int32(p.Options.Page), int64(count), end < count)
 	if start >= count {

@@ -42,7 +42,7 @@ func TestSessionCSRFBindings(t *testing.T) {
 	id := testIdentity()
 	token, e := c.SessionToken(id)
 	require.NoError(t, e)
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		f, e := c.ParseSessionForm(httptest.NewRecorder(), encodedForm(token), id, FormLimits{MaxBytes: 4096})
 		require.NoError(t, e)
 		require.Equal(t, "Alice", f.Values.Get("name"))

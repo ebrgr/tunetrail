@@ -153,7 +153,7 @@ func TestBuildSoftwareDistributionCaseVariants(t *testing.T) {
 // table even with thousands of distinct client texts.
 func TestBuildSoftwareDistributionThousands302(t *testing.T) {
 	rows := make([]db.ClientCount, 0, 5001)
-	for i := 0; i < 5000; i++ {
+	for i := range 5000 {
 		rows = append(rows, db.ClientCount{Client: fmt.Sprintf("player-%04d", i), Count: 1})
 	}
 	rows = append(rows, db.ClientCount{Client: "spotify", Count: 10})

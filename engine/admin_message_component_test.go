@@ -22,7 +22,7 @@ func TestAdminTemplatesUseSharedMessageComponent(t *testing.T) {
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
 		require.NoError(t, err)
-		for _, line := range strings.Split(string(raw), "\n") {
+		for line := range strings.SplitSeq(string(raw), "\n") {
 			// Screen-reader-only live regions are announcers, not messages.
 			if handWritten.MatchString(line) && !strings.Contains(line, "sr-only") && !strings.HasSuffix(f, "messages.html") {
 				t.Errorf("%s: hand-written message: %s", filepath.Base(f), strings.TrimSpace(line))

@@ -41,7 +41,7 @@ func TestArtworkPublicationAndTrackAlbumIdentity(t *testing.T) {
 	require.NoError(t, err)
 	oldPath := imagecache.BuildImagePath(old, imagecache.ImageSizeSource)
 	require.FileExists(t, oldPath)
-	require.NoError(t, a.store.SetProfileAvatar(ctx, 2, ptr(old.String()), nil, nil))
+	require.NoError(t, a.store.SetProfileAvatar(ctx, 2, new(old.String()), nil, nil))
 	replacement, err := admin.ReplaceArtwork(ctx, a.store, user, "track", 12, "", bytes.NewReader(b.Bytes()), admin.ArtworkClient{})
 	require.NoError(t, err)
 	require.NotEqual(t, old, replacement)
@@ -94,4 +94,6 @@ func TestArtworkPublicationAndTrackAlbumIdentity(t *testing.T) {
 	t.Cleanup(func() { _ = imagecache.DeleteImage(remote) })
 	t.Cleanup(func() { _ = imagecache.DeleteImage(old); _ = imagecache.DeleteImage(replacement) })
 }
-func ptr(s string) *string { return &s }
+
+//go:fix inline
+func ptr(s string) *string { return new(s) }

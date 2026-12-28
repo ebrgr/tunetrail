@@ -88,7 +88,7 @@ func connectDB(l *zerolog.Logger) (db.DB, error) {
 	var store *sqlite.Sqlite
 	var err error
 	// Retry only transient SQLite busy or locked errors; fail closed otherwise.
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := range 3 {
 		store, err = sqlite.New()
 		if err == nil {
 			break

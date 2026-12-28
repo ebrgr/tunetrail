@@ -81,7 +81,7 @@ func TestMetadataBarIntensity212(t *testing.T) {
 	}
 	// Positions use the full result before pagination; home keeps its compact limit.
 	var many []db.MetadataChartRow
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		many = append(many, db.MetadataChartRow{Chart: "genres", Value: fmt.Sprint(i), Count: 1, Covered: 12})
 	}
 	if len(buildMetadataGraph(p, "genres", many, 12, false).Bars) != 10 || len(buildMetadataGraph(p, "genres", many, 12, true).Bars) != 12 {

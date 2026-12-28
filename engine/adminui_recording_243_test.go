@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"html"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -60,9 +61,7 @@ func TestRecordingIdentityAdmin243(t *testing.T) {
 		if m := regexp.MustCompile(`name="submission_token" value="([^"]+)"`).FindStringSubmatch(w.Body.String()); len(m) == 2 {
 			v.Set("submission_token", m[1])
 		}
-		for k, values := range extra {
-			v[k] = values
-		}
+		maps.Copy(v, extra)
 		return v
 	}
 	recordingOf := func(occurrence int) (id int64, mbid string) {
@@ -98,9 +97,7 @@ func TestRecordingIdentityAdmin243(t *testing.T) {
 	require.Contains(t, body, `href="/second/manage/track/61/edit"`)
 	confirm := form(review, url.Values{"plan": {extract(review, "plan")}, "confirm": {"1"}})
 	bad := url.Values{}
-	for k, v := range confirm {
-		bad[k] = v
-	}
+	maps.Copy(bad, confirm)
 	bad.Set("csrf_token", "bad")
 	require.Equal(t, 403, call("POST", "/second/manage/track/61/confirm", bad, a.cookie).Code)
 	done := call("POST", "/second/manage/track/61/confirm", confirm, a.cookie)

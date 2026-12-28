@@ -151,8 +151,7 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 
 // ingestStorageError maps storage failures to a retryable HTTP acknowledgement.
 func ingestStorageError(err error) error {
-	var storage *sqlitedriver.Error
-	if errors.As(err, &storage) {
+	if storage, ok := errors.AsType[*sqlitedriver.Error](err); ok {
 		switch storage.Code() & 255 {
 		case sqlitecodes.SQLITE_FULL, sqlitecodes.SQLITE_IOERR, sqlitecodes.SQLITE_READONLY, sqlitecodes.SQLITE_CANTOPEN,
 			sqlitecodes.SQLITE_CORRUPT, sqlitecodes.SQLITE_NOTADB, sqlitecodes.SQLITE_BUSY, sqlitecodes.SQLITE_LOCKED:

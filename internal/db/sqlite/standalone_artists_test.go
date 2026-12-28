@@ -276,7 +276,7 @@ func TestStandaloneRelinkedHomonymKeepsSong(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.SaveArtist(t.Context(), db.SaveArtistOpts{Name: "Twin"})
 	require.NoError(t, err)
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		receipt := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Solo", Artist: "Twin"}, 9000+int64(i)*100, "")
 		resolveOccurrenceFixture(t, s, nil)
 		requireReceiptState(t, s, receipt, "accepted")

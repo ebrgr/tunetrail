@@ -2,6 +2,7 @@
 package milestones
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/ebrgr/tunetrail/internal/listening"
@@ -126,9 +127,9 @@ func Evaluate(stats listening.Stats) Snapshot {
 			if g.ID != id {
 				continue
 			}
-			for i := len(g.Levels) - 1; i >= 0; i-- {
-				if g.Levels[i].Reached {
-					result.Chips = append(result.Chips, Chip{GroupID: g.ID, Icon: g.Icon, Rule: g.Rule, Level: g.Levels[i]})
+			for _, v := range slices.Backward(g.Levels) {
+				if v.Reached {
+					result.Chips = append(result.Chips, Chip{GroupID: g.ID, Icon: g.Icon, Rule: g.Rule, Level: v})
 					break
 				}
 			}

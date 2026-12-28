@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"runtime"
-	"sort"
+	"slices"
 	"testing"
 	"time"
 
@@ -82,7 +82,7 @@ func TestReconciliationList20000(t *testing.T) {
 		allocated = append(allocated, b.TotalAlloc-a.TotalAlloc)
 		t.Logf("GET 20,000 entries (2,000 local receipts), run %d: %s; allocated %.2f MiB; HTML %d bytes", i+1, elapsed, float64(b.TotalAlloc-a.TotalAlloc)/(1<<20), w.Body.Len())
 	}
-	sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
-	sort.Slice(allocated, func(i, j int) bool { return allocated[i] < allocated[j] })
+	slices.Sort(durations)
+	slices.Sort(allocated)
 	t.Logf("median %s; min %s; max %s; median allocated %.2f MiB", durations[2], durations[0], durations[4], float64(allocated[2])/(1<<20))
 }

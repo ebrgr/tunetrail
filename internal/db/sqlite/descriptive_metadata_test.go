@@ -118,7 +118,7 @@ func TestReviewerBoundedProbeFallsBack(t *testing.T) {
  INSERT INTO tracks(id,release_id,duration) VALUES(10,1,120);
  INSERT INTO artist_tracks VALUES(1,10,1);
  INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,10,100)`)
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,2,?)`, 1000+i)
 	}
 	execSQL(t, s, `DELETE FROM listens WHERE profile_id=1 AND track_id=1`)

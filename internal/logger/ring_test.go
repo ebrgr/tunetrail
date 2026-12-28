@@ -242,13 +242,11 @@ func TestBufferAndLevelConcurrency(t *testing.T) {
 	SetBaseLevel(zerolog.InfoLevel)
 	var wg sync.WaitGroup
 	run := func(f func()) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for range 100 {
 				f()
 			}
-		}()
+		})
 	}
 	for range 4 {
 		run(func() { Get().Info().Msg("line"); Get().Debug().Msg("detail"); Get().Warn().Msg("warning") })

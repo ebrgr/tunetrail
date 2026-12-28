@@ -72,7 +72,6 @@ func TestAutomaticImagesSurviveCollection037(t *testing.T) {
 	orphan := uuid.New()
 	store := &associationStore037{managed: map[uuid.UUID]bool{ids[0]: false, ids[1]: false, orphan: false}, checked: make(map[uuid.UUID]int)}
 	for _, id := range append(ids, orphan) {
-		id := id
 		t.Cleanup(func() { _ = imagecache.DeleteImage(id) })
 	}
 	orphanPath := imagecache.BuildImagePath(orphan, imagecache.ImageSizeSource)
@@ -103,7 +102,6 @@ func TestAutomaticImagesSurviveCollection037(t *testing.T) {
 	}()
 	results := make(chan error, 2)
 	for _, id := range ids {
-		id := id
 		go func() {
 			_, err := saveWithAutomaticImage(context.Background(), id, server.URL, false, func() (int, error) {
 				associationStarted <- struct{}{}

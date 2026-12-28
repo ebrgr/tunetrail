@@ -70,7 +70,7 @@ func buildActivity(items []db.ListenActivityItem, loc *time.Location, weekStart 
 	run := 0
 	// ISSUE-367: the intensity ceiling is relative to the profile, taken from the days shown.
 	ceiling := activityCeiling(counts, start, today)
-	for i := 0; i < 252; i++ {
+	for i := range 252 {
 		civil := start.AddDate(0, 0, i)
 		date := db.CivilDayStart(time.Date(civil.Year(), civil.Month(), civil.Day(), 12, 0, 0, 0, loc))
 		count := counts[civil.Format("2006-01-02")]
@@ -90,7 +90,7 @@ func buildActivity(items []db.ListenActivityItem, loc *time.Location, weekStart 
 		}
 	}
 	names := []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
-	for i := 0; i < 7; i++ {
+	for i := range 7 {
 		label := ""
 		if i%2 == 0 {
 			label = names[(i+weekStart)%7]

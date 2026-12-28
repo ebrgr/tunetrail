@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -55,9 +56,7 @@ func TestMediaSectionsWithoutReload(t *testing.T) {
 	csrf, ticket := field(page, "csrf_token"), field(page, "submission_token")
 	form := func(extra url.Values) url.Values {
 		v := url.Values{"csrf_token": {csrf}, "submission_token": {ticket}, "profile_id": {"2"}, "profile_slug": {"second"}}
-		for k, vs := range extra {
-			v[k] = vs
-		}
+		maps.Copy(v, extra)
 		return v
 	}
 

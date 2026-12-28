@@ -187,7 +187,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		p.Cells = nil
 		today := time.Date(2024, 6, 1, 0, 0, 0, 0, time.FixedZone("America/Sao_Paulo", -3*3600))
 		start := today.AddDate(0, 0, -int(today.Weekday())-35*7)
-		for i := 0; i < 36*7; i++ {
+		for i := range 36 * 7 {
 			date := start.AddDate(0, 0, i)
 			count := activityCount(date)
 			p.Cells = append(p.Cells, Cell{date.Format("02/01/2006") + fmt.Sprintf(" %d plays", count), count, fmt.Sprintf("%.3f", 0.1+float64(count)/100*0.9), date.After(today), i / 7})

@@ -64,7 +64,7 @@ func TestStats339Contract(t *testing.T) {
 // TestStats339AdvisoryBudget prevents a new throttle or consumption of the LB budget.
 func TestStats339AdvisoryBudget(t *testing.T) {
 	a := newProfileTestApp(t)
-	for i := 0; i < 35; i++ {
+	for range 35 {
 		r := httptest.NewRequest("GET", "/apis/tunetrail/v1/stats", nil)
 		r.RemoteAddr = "192.0.2.39:1234"
 		r.Header.Set("Authorization", "Token first-key")

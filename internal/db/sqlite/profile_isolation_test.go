@@ -31,6 +31,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -124,13 +125,7 @@ func loadProfileTables(t *testing.T) map[string]profileTable {
 			continue
 		}
 		columns := schemaColumns(body)
-		hasProfileID := false
-		for _, c := range columns {
-			if c == "profile_id" {
-				hasProfileID = true
-				break
-			}
-		}
+		hasProfileID := slices.Contains(columns, "profile_id")
 		if hasProfileID {
 			tables[name] = profileTable{name: name, columns: columns}
 		}
@@ -173,7 +168,7 @@ func readTableName(rest []byte) (string, int) {
 func readBalanced(s []byte) (string, bool) {
 	depth := 0
 	var quote byte
-	for i := 0; i < len(s); i++ {
+	for i := range s {
 		c := s[i]
 		if quote != 0 {
 			if c == quote {

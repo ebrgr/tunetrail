@@ -162,7 +162,7 @@ func (c *canvas) genres(spec Spec) error {
 		col := SeriesColor(c.p, b.Color)
 		fill(c.img, margin, y, column, plotH, col, func(p path) {
 			edge := func(vals []float64, forward bool) {
-				for k := 0; k < n; k++ {
+				for k := range n {
 					j := k
 					if !forward {
 						j = n - 1 - k

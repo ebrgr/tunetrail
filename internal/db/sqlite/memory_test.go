@@ -126,11 +126,9 @@ func TestMemoryCopiesAreIsolated(t *testing.T) {
 	failures := make([]error, copies)
 	var wait sync.WaitGroup
 	for i := range copies {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+		wait.Go(func() {
 			stores[i], failures[i] = NewInMemory()
-		}()
+		})
 	}
 	wait.Wait()
 	for i := range copies {

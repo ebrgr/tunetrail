@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"strings"
 
 	"github.com/ebrgr/tunetrail/internal/db"
 	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
@@ -31,23 +32,24 @@ func absenceOwners(kind db.EnrichmentAbsenceKind) string {
 // release, each sorted by source name with the catalog identifier last.
 func (s *Sqlite) absenceValueSources(ctx context.Context, profile int32, kind db.EnrichmentAbsenceKind, ids []int64) (map[int64][]string, error) {
 	owned := `WITH owned AS MATERIALIZED (` + absenceOwners(kind) + `) `
-	query := owned + `SELECT owner,source FROM (` //nolint:gosec // kind is one of the three constants of absenceKindOrder
+	var query strings.Builder
+	query.WriteString(owned + `SELECT owner,source FROM (`) //nolint:gosec // kind is one of the three constants of absenceKindOrder
 	for i, level := range absenceKindOrder {
 		column, name := absenceKindColumn[level], "'"+string(level)+"'"
 		if i > 0 {
-			query += ` UNION ALL `
+			query.WriteString(` UNION ALL `)
 		}
 		// One branch per level and table keeps each lookup on that level's index.
 		match := ` ON d.profile_id=?1 AND d.` + column + `=o.id`
-		query += `SELECT o.owner,o.rank,o.kind,o.id,0 AS catalog,src.source AS source FROM owned o CROSS JOIN descriptive_metadata d` + match +
+		query.WriteString(`SELECT o.owner,o.rank,o.kind,o.id,0 AS catalog,src.source AS source FROM owned o CROSS JOIN descriptive_metadata d` + match +
 			` JOIN metadata_sources src ON src.id=d.source_id WHERE o.kind=` + name +
-			` UNION ALL SELECT o.owner,o.rank,o.kind,o.id,0,d.source FROM owned o CROSS JOIN metadata_values d` + match + ` WHERE o.kind=` + name
+			` UNION ALL SELECT o.owner,o.rank,o.kind,o.id,0,d.source FROM owned o CROSS JOIN metadata_values d` + match + ` WHERE o.kind=` + name)
 	}
-	query += ` UNION ALL SELECT owner,rank,o.kind,o.id,1,'catalog' FROM owned o JOIN artists a ON a.id=o.id WHERE o.kind='artist' AND a.musicbrainz_id<>''
+	query.WriteString(` UNION ALL SELECT owner,rank,o.kind,o.id,1,'catalog' FROM owned o JOIN artists a ON a.id=o.id WHERE o.kind='artist' AND a.musicbrainz_id<>''
 	 UNION ALL SELECT owner,rank,o.kind,o.id,1,'catalog' FROM owned o JOIN releases r ON r.id=o.id WHERE o.kind='release' AND r.musicbrainz_id<>''
 	 UNION ALL SELECT owner,rank,o.kind,o.id,1,'catalog' FROM owned o JOIN occurrences t ON t.id=o.id JOIN recordings r ON r.id=t.recording_id WHERE o.kind='track' AND r.musicbrainz_id<>''
-	 ) ORDER BY owner,rank,kind,id,catalog,source`
-	rows, err := s.db.QueryContext(ctx, query, profile, string(mustJSON(ids)))
+	 ) ORDER BY owner,rank,kind,id,catalog,source`)
+	rows, err := s.db.QueryContext(ctx, query.String(), profile, string(mustJSON(ids)))
 	if err != nil {
 		return nil, err
 	}

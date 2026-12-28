@@ -57,8 +57,7 @@ func RelayManagementHandler(store RelayManagementStore, action string) http.Hand
 			err = db.ErrNotFound
 		}
 		if err != nil {
-			var diagnostic *relay.ValidationError
-			if errors.As(err, &diagnostic) {
+			if diagnostic, ok := errors.AsType[*relay.ValidationError](err); ok {
 				writeRelayDiagnostic(w, r, diagnostic, http.StatusBadGateway)
 				return
 			}

@@ -86,9 +86,8 @@ func TestBootstrapConcurrent(t *testing.T) {
 	dir := t.TempDir()
 	var wg sync.WaitGroup
 	results := make(chan error, 6)
-	for i := 0; i < 6; i++ {
-		wg.Add(1)
-		go func() { defer wg.Done(); _, err := bootstrap(dir, true); results <- err }()
+	for range 6 {
+		wg.Go(func() { ; _, err := bootstrap(dir, true); results <- err })
 	}
 	wg.Wait()
 	close(results)

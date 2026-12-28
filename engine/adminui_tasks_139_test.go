@@ -42,7 +42,7 @@ func taskRequest139(a *profileTestApp, method, path, cookie string, form url.Val
 		body = form.Encode()
 	}
 	// Browsers never send the client-side fragment in the HTTP request target.
-	requestPath := strings.SplitN(path, "#", 2)[0]
+	requestPath, _, _ := strings.Cut(path, "#")
 	r := httptest.NewRequest(method, "http://koito.test"+requestPath, strings.NewReader(body))
 	if form != nil {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")

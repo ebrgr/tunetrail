@@ -51,7 +51,7 @@ func legacyFixture(t *testing.T) (dir string, before map[string]tableDigest) {
 		CREATE TABLE wal_fixture (value TEXT);
 		INSERT INTO wal_fixture VALUES ('committed');`)
 	require.NoError(t, err)
-	for i := 0; i < 200; i++ {
+	for i := range 200 {
 		_, err = store.db.Exec(`INSERT INTO listens(track_id,listened_at,user_id,client) VALUES(1,?,1,'legacy-player')`, 1700000000+i)
 		require.NoError(t, err)
 	}

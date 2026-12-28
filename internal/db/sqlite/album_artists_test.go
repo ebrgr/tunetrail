@@ -105,7 +105,7 @@ func TestParticipationDoesNotDeleteLastAlbumOrHistory(t *testing.T) {
 func TestIngestedCreditsAndAlbumMergeFollowTracks(t *testing.T) {
 	s := mergeFixture(t)
 	ctx := context.Background()
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		require.NoError(t, s.AddArtistsToAlbum(ctx, db.AddArtistsToAlbumOpts{Derived: true, AlbumID: 1, ArtistIDs: []int32{2}}))
 	}
 	require.NoError(t, s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, AddArtists: []int32{2}}))

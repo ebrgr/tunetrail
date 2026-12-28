@@ -50,7 +50,7 @@ func TestOrdinaryLoginKeepsAdminRoutesClosed(t *testing.T) {
 // TestMalformedLoginAttemptsShareGlobalBudget proves HTML preserves the original ten-attempt budget.
 func TestMalformedLoginAttemptsShareGlobalBudget(t *testing.T) {
 	a := newProfileTestApp(t)
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		path := "/admin/login"
 		// Invalid bodies count before authentication, across accounts and client addresses.
 		r := httptest.NewRequest("POST", "http://koito.test"+path, strings.NewReader(`{}`))
@@ -167,7 +167,7 @@ func TestDeniedUserRequestsPreserveOtherSessionTickets(t *testing.T) {
 	page := taskRequest139(a, "GET", "/account", a.cookie, nil, nil)
 	require.Equal(t, 200, page.Code)
 	form := url.Values{"csrf_token": {taskField139(t, page, "csrf_token")}, "submission_token": {taskField139(t, page, "submission_token")}, "profile_slug": {"default"}, "display_name": {"Default"}, "slug": {"default"}}
-	for i := 0; i < 500; i++ {
+	for range 500 {
 		forbidden := taskRequest139(a, "GET", "/admin", session.ID.String(), nil, nil)
 		require.Equal(t, 403, forbidden.Code)
 		require.Contains(t, forbidden.Body.String(), `href="/admin/sign-out?return=%2Fadmin"`)

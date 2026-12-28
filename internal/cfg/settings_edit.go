@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -191,13 +192,7 @@ func editSettingsDocument(raw []byte, updates map[string]string) ([]byte, error)
 				if !simpleName(name) || (tail != "" && !strings.HasPrefix(tail, "#")) {
 					return nil, ErrUnsupportedSettingsFormat
 				}
-				valid := false
-				for _, candidate := range settingSections {
-					if name == candidate {
-						valid = true
-						break
-					}
-				}
+				valid := slices.Contains(settingSections, name)
 				if !valid {
 					return nil, ErrUnsupportedSettingsFormat
 				}

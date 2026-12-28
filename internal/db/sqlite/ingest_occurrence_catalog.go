@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,9 +47,7 @@ func fileArtistDeclarations(snapshot ingest.Snapshot) map[string]uuid.UUID {
 			result[credit.Name] = id
 		}
 	}
-	for name, id := range occurrenceArtistDeclarations(snapshot) {
-		result[name] = id
-	}
+	maps.Copy(result, occurrenceArtistDeclarations(snapshot))
 	return result
 }
 

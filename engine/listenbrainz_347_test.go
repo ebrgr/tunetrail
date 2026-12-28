@@ -114,7 +114,7 @@ func TestListenBrainz347Contract(t *testing.T) {
 func TestListenBrainz347Budget(t *testing.T) {
 	a := newProfileTestApp(t)
 	paths := []string{"/apis/listenbrainz/1/stats/user/default/releases", "/apis/listenbrainz/1/stats/user/default/listening-activity"}
-	for i := 0; i < 32; i++ {
+	for i := range 32 {
 		path := paths[i%2]
 		preflight := httptest.NewRecorder()
 		a.router.ServeHTTP(preflight, httptest.NewRequest("OPTIONS", path, nil))

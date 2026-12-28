@@ -41,7 +41,7 @@ func TestAdvisor217RelistenRestoresNavAndRelease(t *testing.T) {
 	defer server.Close()
 	snap := ingest.Snapshot{Title: "Back", Artist: "BackArtist", Release: "BackAlbum", ReleaseMBID: correctionRelease}
 	var receipts []string
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		p, err := enrichment.NewSubsonic(server.URL, "", "test", time.Second, time.Nanosecond)
 		require.NoError(t, err)
 		r := enrichment.NewRegistry()
@@ -128,7 +128,7 @@ func TestAdvisor217EmptyMarkersSurviveDeletion(t *testing.T) {
 	}))
 	defer server.Close()
 	snap := ingest.Snapshot{Title: "No data", Artist: "No data artist", Release: "No data album", Recording: fixtureRecording, ReleaseMBID: correctionRelease, ArtistMBIDs: []string{"33333333-3333-4333-8333-333333333333"}}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		p, err := enrichment.NewSubsonic(server.URL, "", "test", time.Second, time.Nanosecond)
 		require.NoError(t, err)
 		r := enrichment.NewRegistry()
@@ -202,7 +202,7 @@ func TestAdvisor217RelistenRestoresRecordingAndArtist(t *testing.T) {
 	artistID := "33333333-3333-4333-8333-333333333333"
 	snap := ingest.Snapshot{Title: "Artist return", Artist: "Artist return artist", Release: "Album", Recording: fixtureRecording, ArtistMBIDs: []string{artistID}}
 	var receipts []string
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		r := enrichment.NewRegistry()
 		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 		require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))

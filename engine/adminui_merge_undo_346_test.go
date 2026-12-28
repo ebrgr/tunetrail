@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -127,9 +128,7 @@ func TestMergeUndoAdmin346(t *testing.T) {
 	require.Equal(t, 403, call("GET", "/second/manage/track/60/merge", nil, member.ID.String()).Code)
 	require.Equal(t, 403, call("POST", action, values, member.ID.String()).Code)
 	bad := url.Values{}
-	for k, v := range values {
-		bad[k] = v
-	}
+	maps.Copy(bad, values)
 	bad.Set("csrf_token", "bad")
 	require.Equal(t, 403, call("POST", action, bad, a.cookie).Code)
 	// The listed pair must belong to the page that submits it.

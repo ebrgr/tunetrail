@@ -157,7 +157,7 @@ func TestListenOriginCheck(t *testing.T) {
 	list := regexp.MustCompile(`origin IN \(([^)]*)\)`).FindStringSubmatch(ddl)
 	require.Len(t, list, 2)
 	var accepted []string
-	for _, quoted := range strings.Split(list[1], ",") {
+	for quoted := range strings.SplitSeq(list[1], ",") {
 		accepted = append(accepted, strings.Trim(strings.TrimSpace(quoted), "'"))
 	}
 	require.ElementsMatch(t, registered, accepted)

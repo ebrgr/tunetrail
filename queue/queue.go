@@ -105,9 +105,7 @@ func (q *RequestQueue) Enqueue(job RequestFunc) <-chan RequestResult {
 // start selects foreground work again after waiting for a slot, so a historical request
 // cannot reserve the next slot ahead of a resolver or a newly received listen.
 func (q *RequestQueue) start() {
-	q.wg.Add(1)
-	go func() {
-		defer q.wg.Done()
+	q.wg.Go(func() {
 		var held *request
 		for {
 			var r *request
@@ -151,7 +149,7 @@ func (q *RequestQueue) start() {
 			stop := context.AfterFunc(q.ctx, cancel)
 			go func(r *request) { defer cancel(); defer stop(); q.finish(r, r.run(jobCtx, q.client)) }(r)
 		}
-	}()
+	})
 }
 
 // Shutdown refuses new work and resolves every pending waiter without closing a live channel.

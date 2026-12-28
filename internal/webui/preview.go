@@ -200,7 +200,7 @@ func makePage(r *http.Request) Page {
 		offset = (offset + 6) % 7
 	}
 	start := today.AddDate(0, 0, -offset-35*7)
-	for i := 0; i < 36*7; i++ {
+	for i := range 36 * 7 {
 		date := start.AddDate(0, 0, i)
 		count := activityCount(date)
 		if p.State == "empty" {

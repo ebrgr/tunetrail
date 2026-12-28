@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -70,9 +71,7 @@ func newSettingsStore(path string, getenv func(string) string, active map[string
 }
 func copySettings(source map[string]string) map[string]string {
 	out := make(map[string]string, len(source))
-	for k, v := range source {
-		out[k] = v
-	}
+	maps.Copy(out, source)
 	return out
 }
 

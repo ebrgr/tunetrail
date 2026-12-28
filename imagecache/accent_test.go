@@ -16,8 +16,8 @@ import (
 func savePlain366(t *testing.T, c color.NRGBA) uuid.UUID {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, 64, 64))
-	for y := 0; y < 64; y++ {
-		for x := 0; x < 64; x++ {
+	for y := range 64 {
+		for x := range 64 {
 			img.SetNRGBA(x, y, c)
 		}
 	}

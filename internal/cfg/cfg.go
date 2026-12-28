@@ -2,6 +2,7 @@ package cfg
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -187,12 +188,8 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	}
 	// Validate the new options even for installations without conf.toml.
 	validation := make(map[string]string, len(managedDefaults))
-	for k, v := range managedDefaults {
-		validation[k] = v
-	}
-	for k, v := range cfg.enrichment {
-		validation[k] = v
-	}
+	maps.Copy(validation, managedDefaults)
+	maps.Copy(validation, cfg.enrichment)
 	if err := validateManaged(validation); err != nil {
 		return nil, fmt.Errorf("invalid enrichment configuration: %w", err)
 	}

@@ -211,8 +211,8 @@ func componentFromFile(file, fn string) string {
 // keeps a short import path (net/http, goose/v3).
 func componentFrom(fn string) string {
 	rest := fn
-	if strings.HasPrefix(fn, modulePrefix) {
-		rest = strings.TrimPrefix(fn, modulePrefix)
+	if after, ok := strings.CutPrefix(fn, modulePrefix); ok {
+		rest = after
 		if i := strings.Index(rest, "."); i >= 0 {
 			rest = rest[:i]
 		}

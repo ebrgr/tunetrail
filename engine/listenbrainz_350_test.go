@@ -25,7 +25,7 @@ func occurrenceIDs350(t *testing.T, a *profileTestApp, profile int32) []int64 {
 	total, err := a.store.Count(`SELECT count(*) FROM listens WHERE profile_id=?`, profile)
 	require.NoError(t, err)
 	var ids []int64
-	for i := 0; i < total; i++ {
+	for i := range total {
 		var id int64
 		require.NoError(t, a.store.QueryRow(`SELECT track_id FROM listens WHERE profile_id=? ORDER BY listened_at LIMIT 1 OFFSET ?`, profile, i).Scan(&id))
 		ids = append(ids, id)
@@ -412,7 +412,7 @@ func TestListenBrainz350EvolutionBounds(t *testing.T) {
 func TestListenBrainz350Budget(t *testing.T) {
 	a := newProfileTestApp(t)
 	paths := []string{"/apis/listenbrainz/1/stats/user/default/releases", "/apis/listenbrainz/1/stats/user/default/listening-activity", "/apis/listenbrainz/1/stats/user/default/daily-activity", "/apis/listenbrainz/1/stats/user/default/genre-activity"}
-	for i := 0; i < 32; i++ {
+	for i := range 32 {
 		path := paths[i%len(paths)]
 		preflight := httptest.NewRecorder()
 		a.router.ServeHTTP(preflight, httptest.NewRequest("OPTIONS", path, nil))

@@ -139,7 +139,7 @@ func TestHomeDistributionScale(t *testing.T) {
 			tf := db.Timeframe{Period: period, From: from, To: to, Timezone: time.UTC, Resolved: true}
 			for _, charts := range []bool{false, true} {
 				var samples []float64
-				for i := 0; i < 6; i++ {
+				for i := range 6 {
 					start := time.Now()
 					values, _, count, _, err := homeValues(ctx, s, tf, charts)
 					if err != nil || count == 0 || math.Abs(values[0]-float64(count)*3) > 0.001 {

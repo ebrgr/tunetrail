@@ -117,7 +117,7 @@ func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt t
 	if !requestedAt.IsZero() && !requestedAt.After(receivedAt.Add(futureTolerance)) && !requestedAt.Before(receivedAt.Add(-duration)) {
 		startedAt = requestedAt
 	}
-	sameTrack := func(value interface{}) bool {
+	sameTrack := func(value any) bool {
 		previous, ok := value.(listening.NowPlayingEntry)
 		return ok && previous.TrackID == track.ID
 	}

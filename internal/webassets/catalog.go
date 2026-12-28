@@ -137,10 +137,10 @@ func (s *Snapshot) cssURL(cssName, raw string) (string, error) {
 		return "", fmt.Errorf("CSS asset query must be generated: %q", raw)
 	}
 	name := u.Path
-	if strings.HasPrefix(name, "/web-assets/") {
-		name = strings.TrimPrefix(name, "/web-assets/")
-	} else if strings.HasPrefix(name, "/preview-assets/") {
-		name = strings.TrimPrefix(name, "/preview-assets/")
+	if after, ok := strings.CutPrefix(name, "/web-assets/"); ok {
+		name = after
+	} else if after, ok := strings.CutPrefix(name, "/preview-assets/"); ok {
+		name = after
 	} else if strings.HasPrefix(name, "/") {
 		return "", fmt.Errorf("CSS URL outside public assets: %q", raw)
 	} else {

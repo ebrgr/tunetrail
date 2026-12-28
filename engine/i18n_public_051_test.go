@@ -69,7 +69,7 @@ func TestPublicTranslationsKeepMediaAndProtocolStable(t *testing.T) {
 	require.NotContains(t, escaped, "<script>alert(1)</script>")
 	var wg sync.WaitGroup
 	failures := make(chan string, 20)
-	for n := 0; n < 20; n++ {
+	for n := range 20 {
 		wg.Add(1)
 		go func(n int) {
 			defer wg.Done()

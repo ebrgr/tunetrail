@@ -569,7 +569,7 @@ func TestDescriptiveRepeatedAndMissingValues(t *testing.T) {
 		return enrichment.Result{Status: enrichment.Found, Declarations: []enrichment.Declaration{{Entity: "recording", Field: "genre", Value: value, Source: "source", ObservedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}}}
 	}}))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		id := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Repeat", Artist: "Repeat artist", Release: "Repeat album"}, 1700004000+int64(i), fmt.Sprintf("repeat-%d", i))
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 		if i == 2 {
@@ -636,7 +636,7 @@ func TestReviewerSubsonicSkipsCompleteMetadata(t *testing.T) {
 	require.NoError(t, registry.Register(enrichment.SubsonicDescriptor, provider))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 	snap := ingest.Snapshot{Title: "Complete", Artist: "Artist", Release: "Album", Recording: fixtureRecording, ArtistMBIDs: []string{"33333333-3333-4333-8333-333333333333"}}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		admitOccurrenceFixture(t, s, snap, 1700005000+int64(i), fmt.Sprintf("complete-%d", i))
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 		_, err = s.ResolveNextEnrichmentChain(t.Context(), registry)
@@ -685,7 +685,7 @@ func TestReviewerPartialDetailFailureRetriesOnNextListen(t *testing.T) {
 	require.NoError(t, registry.Register(enrichment.SubsonicDescriptor, provider))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 	snap := ingest.Snapshot{Title: "Retry", Artist: "Artist", Release: "Album", Recording: fixtureRecording, ArtistMBIDs: []string{"33333333-3333-4333-8333-333333333333"}}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		admitOccurrenceFixture(t, s, snap, 1700005100+int64(i), fmt.Sprintf("retry-%d", i))
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 		_, err = s.ResolveNextEnrichmentChain(t.Context(), registry)
@@ -722,7 +722,7 @@ func TestSubsonicAlbumDivergenceDoesNotRetry(t *testing.T) {
 	require.NoError(t, registry.Register(enrichment.SubsonicDescriptor, provider))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 	snap := ingest.Snapshot{Title: "Div", Artist: "Artist", Release: "Album", Recording: fixtureRecording, ArtistMBIDs: []string{"33333333-3333-4333-8333-333333333333"}}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		admitOccurrenceFixture(t, s, snap, 1700005200+int64(i), fmt.Sprintf("div-%d", i))
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 		_, err = s.ResolveNextEnrichmentChain(t.Context(), registry)
@@ -758,7 +758,7 @@ func TestSubsonicDivergenceClearsPreviousRetry(t *testing.T) {
 	require.NoError(t, registry.Register(enrichment.SubsonicDescriptor, provider))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 	snap := ingest.Snapshot{Title: "Div", Artist: "Artist", Release: "Album", Recording: fixtureRecording, ArtistMBIDs: []string{"33333333-3333-4333-8333-333333333333"}}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		admitOccurrenceFixture(t, s, snap, 1700005300+int64(i), fmt.Sprintf("div-retry-%d", i))
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 		_, err = s.ResolveNextEnrichmentChain(t.Context(), registry)

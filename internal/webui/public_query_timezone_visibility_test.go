@@ -77,13 +77,7 @@ func stripInvisibleZoneCarriers(body string) string {
 }
 
 func excerpt(s string, i int) string {
-	from := i - 60
-	if from < 0 {
-		from = 0
-	}
-	to := i + 80
-	if to > len(s) {
-		to = len(s)
-	}
+	from := max(i-60, 0)
+	to := min(i+80, len(s))
 	return s[from:to]
 }

@@ -41,7 +41,7 @@ func TestReviewerSubsonicPartialIdentityRetries(t *testing.T) {
 			p, err := NewSubsonic(srv.URL, "", "test", time.Second, time.Nanosecond)
 			require.NoError(t, err)
 			req := Request{Chain: ChainIdentity, Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}}
-			for i := 0; i < 2; i++ {
+			for range 2 {
 				result := p.Lookup(t.Context(), req)
 				require.Equal(t, Found, result.Status)
 				require.NotEmpty(t, result.Declarations)

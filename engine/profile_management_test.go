@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -29,9 +30,7 @@ func (a *profileTestApp) adminUpload(t *testing.T, method, url string, fields ma
 		require.NoError(t, err)
 		page := taskRequest139(a, "GET", "/account/history", a.cookie, nil, nil)
 		copied := map[string]string{}
-		for k, v := range fields {
-			copied[k] = v
-		}
+		maps.Copy(copied, fields)
 		copied["csrf_token"] = taskField139(t, page, "csrf_token")
 		copied["submission_token"] = taskField139(t, page, "submission_token")
 		copied["profile_slug"] = p.Slug

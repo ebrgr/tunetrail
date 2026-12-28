@@ -40,7 +40,7 @@ func TestAlbumOnlyRelisten(t *testing.T) {
 	defer server.Close()
 	snap := ingest.Snapshot{Title: "Back", Artist: "BackArtist", Release: "BackAlbum", ReleaseMBID: correctionRelease}
 	var receipts []string
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		p, err := enrichment.NewSubsonic(server.URL, "", "test", time.Second, time.Nanosecond)
 		require.NoError(t, err)
 		r := enrichment.NewRegistry()

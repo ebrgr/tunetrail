@@ -77,7 +77,7 @@ func TestIdentityPartialRequiresAnotherLookup(t *testing.T) {
 		return enrichment.Result{Status: enrichment.Absent, IdentityAbsent: true}
 	}}))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Partial", Artist: "Partial artist", Release: "Partial album"}, 1700050000+int64(i*100), fmt.Sprintf("partial-%d", i))
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 		_, err := s.ResolveNextEnrichmentChain(t.Context(), registry)

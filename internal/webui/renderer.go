@@ -68,7 +68,7 @@ func loadTemplates(prefix string) (*template.Template, error) {
 			if len(items) == 0 {
 				return out
 			}
-			for i := 0; i < 28; i++ {
+			for i := range 28 {
 				out = append(out, items[i%len(items)])
 			}
 			return out

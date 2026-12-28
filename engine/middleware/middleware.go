@@ -24,7 +24,7 @@ const base62Chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvw
 func GenerateRequestID() string {
 	const length = 8 // ~0.23% chance of collision in 1M requests
 	id := make([]byte, length)
-	for i := 0; i < length; i++ {
+	for i := range length {
 		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(base62Chars))))
 		id[i] = base62Chars[n.Int64()]
 	}

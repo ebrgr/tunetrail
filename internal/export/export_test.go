@@ -54,7 +54,7 @@ func TestExportNegativeDatesAndWriterFailures(t *testing.T) {
 	require.Equal(t, p.DisplayName, doc.User)
 	require.Len(t, doc.Listens, 2)
 	require.Equal(t, int64(-100), doc.Listens[0].ListenedAt.Unix())
-	for i := 0; i < 7; i++ {
+	for i := range 7 {
 		err := export.ExportData(context.Background(), p, &pages{}, &failWriter{left: i})
 		require.ErrorIs(t, err, io.ErrClosedPipe)
 	}

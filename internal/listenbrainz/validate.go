@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -274,10 +275,8 @@ func containsNull(value any) bool {
 			}
 		}
 	case []any:
-		for _, x := range v {
-			if containsNull(x) {
-				return true
-			}
+		if slices.ContainsFunc(v, containsNull) {
+			return true
 		}
 	}
 	return false

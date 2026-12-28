@@ -200,10 +200,9 @@ func ResolveDayCount(tf Timeframe, now time.Time, firstUnix int64, hasFirst bool
 	// Unsigned subtraction is exact for ordered int64 Unix seconds, even when
 	// the duration exceeds time.Duration's approximately 290-year range.
 	seconds := uint64(to.Unix()) - uint64(from.Unix()) //nolint:gosec // modular subtraction is exact for ordered times
-	days := int64(seconds / 86400)                     //nolint:gosec // the quotient always fits in int64
-	if days < 1 {
-		days = 1
-	}
+	days := max(
+		//nolint:gosec // the quotient always fits in int64
+		int64(seconds/86400), 1)
 	return tf, days, nil
 }
 

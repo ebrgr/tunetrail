@@ -333,9 +333,7 @@ func (s *Sqlite) startRediscovery(profile int32, e *rediscoveryEntry, version in
 	c.running = true
 	done := make(chan struct{})
 	e.done = done
-	c.wg.Add(1)
-	go func() {
-		defer c.wg.Done()
+	c.wg.Go(func() {
 		defer close(done)
 		ctx, cancel := context.WithTimeout(db.WithProfile(c.ctx, profile), rediscoveryTimeout)
 		defer cancel()
@@ -365,7 +363,7 @@ func (s *Sqlite) startRediscovery(profile int32, e *rediscoveryEntry, version in
 		// The version read before the scan is kept, so a write made during it scans again.
 		e.artistIDs = artistIDs
 		e.scanned, e.ids, e.version, e.cutoff, e.checkedValid = true, ids, version, cutoff.Unix(), false
-	}()
+	})
 }
 
 // GetRediscovery returns up to five much played recordings not heard since cutoff, and up to five

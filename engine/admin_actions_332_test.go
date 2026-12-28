@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"html"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,9 +22,7 @@ func profileForm332(t *testing.T, a *profileTestApp, cookie string, id int32, va
 	require.NoError(t, err)
 	page := taskRequest139(a, "GET", "/account", cookie, nil, nil)
 	form := url.Values{"csrf_token": {taskField139(t, page, "csrf_token")}, "submission_token": {taskField139(t, page, "submission_token")}, "profile_slug": {p.Slug}, "display_name": {p.DisplayName}, "slug": {p.Slug}}
-	for k, v := range values {
-		form[k] = v
-	}
+	maps.Copy(form, values)
 	return taskRequest139(a, "POST", fmt.Sprintf("/admin/profile/%d/save", id), cookie, form, nil)
 }
 
@@ -46,9 +45,7 @@ func mediaForm332(t *testing.T, a *profileTestApp, cookie, slug, kind string, id
 	page := taskRequest139(a, "GET", base+"/"+task, cookie, nil, nil)
 	require.Equal(t, 200, page.Code, page.Body.String())
 	form := url.Values{"csrf_token": {taskField139(t, page, "csrf_token")}, "submission_token": {taskField139(t, page, "submission_token")}, "profile_slug": {slug}, "profile_id": {fmt.Sprint(p.ID)}}
-	for k, v := range values {
-		form[k] = v
-	}
+	maps.Copy(form, values)
 	return taskRequest139(a, "POST", base+"/"+action, cookie, form, nil)
 }
 

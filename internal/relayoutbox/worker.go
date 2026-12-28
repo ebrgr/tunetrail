@@ -130,8 +130,7 @@ func process(ctx context.Context, store Store, batch relay.Batch, now func() tim
 	if err != nil {
 		if ctx.Err() == nil && errors.Is(err, relay.ErrConfigInvalid) {
 			diagnostic := relay.Describe(base, "config_invalid", "")
-			var validation *relay.ValidationError
-			if errors.As(err, &validation) {
+			if validation, ok := errors.AsType[*relay.ValidationError](err); ok {
 				diagnostic = validation.Diagnostic
 			}
 			relay.LogDiagnostic(ctx, batch.Profile, diagnostic, now())

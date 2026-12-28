@@ -110,15 +110,13 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 	var workers sync.WaitGroup
 	workers.Add(1)
 	if history, ok := store.(enrichmentHistorian); ok {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 			// The historical pass keeps its pace of one step per pause while it has work.
 			historyCtx := logger.WithWorker(ctx, func(w *logger.Workers) *logger.Worker { return &w.HistoricalEnrichment })
 			runEnrichmentLoop(historyCtx, func(ctx context.Context) (bool, error) {
 				return history.StepHistoricalEnrichment(ctx, registry)
 			}, "Historical enrichment could not be stored", enrichmentPause, resolver.EnrichmentWake(true), history.NextHistoricalEnrichmentWork, history.HistoricalEnrichmentChanged)
-		}()
+		})
 	}
 	go func() { workers.Wait(); close(done) }()
 	go func() {

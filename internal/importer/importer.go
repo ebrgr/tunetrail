@@ -223,8 +223,7 @@ func streamValueError(ctx context.Context, budget *io.LimitedReader, err error) 
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	var disk *os.PathError
-	if errors.As(err, &disk) {
+	if _, ok := errors.AsType[*os.PathError](err); ok {
 		return err
 	}
 	return invalidFile(err)

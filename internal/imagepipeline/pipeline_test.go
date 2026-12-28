@@ -22,8 +22,8 @@ import (
 func fixture(t *testing.T, w, h int) []byte {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			img.SetNRGBA(x, y, color.NRGBA{uint8(x * 7), uint8(y * 9), 120, uint8(50 + x%200)})
 		}
 	}
@@ -164,8 +164,8 @@ func TestAdmission(t *testing.T) {
 // TestJPEGOrientations checks all EXIF mappings through the public pipeline.
 func TestJPEGOrientations(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 40, 24))
-	for y := 0; y < 24; y++ {
-		for x := 0; x < 40; x++ {
+	for y := range 24 {
+		for x := range 40 {
 			img.SetNRGBA(x, y, color.NRGBA{uint8(x * 6), uint8(y * 10), 0, 255})
 		}
 	}

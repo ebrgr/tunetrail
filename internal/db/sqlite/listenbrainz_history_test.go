@@ -40,7 +40,7 @@ func TestListenBrainz338History(t *testing.T) {
 	// Distinct tracks expose stable ordering when timestamps tie.
 	execSQL(t, s, `UPDATE occurrences SET presented_title='Two' WHERE id=2`)
 	max := int64(1700000001)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		tied, err := s.ListenBrainzHistory(ctx, nil, &max, 2)
 		require.NoError(t, err)
 		require.Equal(t, "Two", tied.Listens[0]["track_metadata"].(map[string]any)["track_name"])

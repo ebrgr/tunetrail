@@ -33,7 +33,7 @@ func TestReleaseAlternatingGroup217(t *testing.T) {
 	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 	base := ingest.Snapshot{Title: "Alt song", Artist: "Alt artist", Release: "Alt album"}
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		snap := base
 		if i%2 == 1 {
 			snap.ReleaseGroupMBID = correctionGroup
@@ -60,7 +60,7 @@ func TestReleaseAlternatingIdentifiers217(t *testing.T) {
 				require.NoError(t, s.db.QueryRow(`SELECT occurrence_id FROM ingest_events WHERE receipt_id=?`, receipt).Scan(&occurrence))
 				claim := enrichmentClaim{profile: 1, occurrence: occurrence}
 				var calls int
-				for i := 0; i < 6; i++ {
+				for i := range 6 {
 					snap := ingest.Snapshot{}
 					if (i%2 == 0) == groupFirst {
 						snap.ReleaseGroupMBID = correctionGroup
@@ -120,7 +120,7 @@ func TestRecordingDirectPersistence217(t *testing.T) {
 				fmt.Fprintf(w, `{"id":%q,"first-release-date":%q}`, fixtureRecording, tc.date)
 			}))
 			defer server.Close()
-			for i := 0; i < 2; i++ {
+			for i := range 2 {
 				r := enrichment.NewRegistry()
 				require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 				require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))

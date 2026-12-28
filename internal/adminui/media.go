@@ -599,8 +599,7 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			v.Error = "This local time occurs twice. Specify the UTC offset."
 		}
 		// A corrected MBID owned by another recording becomes a reviewed merge offer (ISSUE-243).
-		var taken *db.RecordingMBIDTakenError
-		if errors.As(actionErr, &taken) {
+		if taken, ok := errors.AsType[*db.RecordingMBIDTakenError](actionErr); ok {
 			v.MergeOffer = taken.Occurrence
 			v.Error = "This MusicBrainz ID already belongs to another recording. Review a merge into it instead."
 		} else if action == "recording-mbid" && errors.Is(actionErr, db.ErrConflict) {

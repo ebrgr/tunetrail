@@ -51,7 +51,7 @@ func releaseNews(source, current string) News {
 		}
 		text := source[heading[0]:end]
 		visible := false
-		for _, line := range strings.Split(text, "\n") {
+		for line := range strings.SplitSeq(text, "\n") {
 			if strings.HasPrefix(line, "- ") && !strings.Contains(line, "No user-visible changes") {
 				visible = true
 				break
