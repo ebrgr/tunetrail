@@ -37,12 +37,12 @@ class Fail(Exception):
     pass
 
 
-def run(*cmd, capture=True, check=True, cwd=None):
+def run(*cmd, capture=True, check=True, cwd=None, env=None):
     # External commands run from the repository root unless told otherwise (an Orca
     # worktree, ISSUE-129); failures stop the flow.
     # Output is only shown or compared; undecodable bytes (e.g. a merge summary with
     # binary evidence names) must not abort a merge halfway (seen in ISSUE-107).
-    result = subprocess.run(cmd, cwd=cwd or ROOT, capture_output=capture, text=True, errors="replace")
+    result = subprocess.run(cmd, cwd=cwd or ROOT, capture_output=capture, text=True, errors="replace", env=env)
     if check and result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip() if capture else ""
         raise Fail(f"falhou: {' '.join(cmd)}" + (f"\n{detail}" if detail else ""))
@@ -51,6 +51,14 @@ def run(*cmd, capture=True, check=True, cwd=None):
 
 def git(*args, **kw):
     return run("git", *args, **kw)
+
+
+def check_env(path):
+    # The Makefile exports the asset and language folders of the checkout it runs in. The check of
+    # a linked worktree must resolve them again, or it tests the task against the files of main.
+    if not path:
+        return None
+    return {k: v for k, v in os.environ.items() if k not in ("TUNETRAIL_WEB_DIR", "TUNETRAIL_LANGS_DIR")}
 
 
 def orca_bin():
@@ -377,7 +385,7 @@ def cmd_merge(args):
             git("checkout", branch)
         git("rebase", MAIN, cwd=where)
         print(f"$ {CHECK_CMD}")
-        run(*shlex.split(CHECK_CMD), capture=False, cwd=where)
+        run(*shlex.split(CHECK_CMD), capture=False, cwd=where, env=check_env(path))
         if git("status", "--porcelain", "--untracked-files=no", cwd=where):
             raise Fail(f"{CHECK_CMD} alterou arquivos versionados")
         git("checkout", MAIN)

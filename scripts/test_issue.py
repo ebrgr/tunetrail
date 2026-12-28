@@ -272,7 +272,9 @@ print("{}")
         self.assertNotEqual(self.merge(CHECK_CMD="false").returncode, 0)
         self.assertEqual(self.state(), before)
         self.assertTrue(Path(wt).exists())
-        result = self.merge()
+        # The check must use the files of the worktree, not the folders make exported for main.
+        probe = "import os,sys; sys.exit(any(k in os.environ for k in ('TUNETRAIL_WEB_DIR', 'TUNETRAIL_LANGS_DIR')))"
+        result = self.merge(CHECK_CMD=f'{sys.executable} -c "{probe}"', TUNETRAIL_WEB_DIR="/main/assets", TUNETRAIL_LANGS_DIR="/main/langs")
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertFalse(Path(wt).exists())
         self.assertEqual(self.git("log", "-1", "--format=%s"), "#1: Corrige teste")
