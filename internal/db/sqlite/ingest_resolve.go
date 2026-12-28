@@ -32,7 +32,7 @@ type claimedReceipt struct {
 	received *ingest.Snapshot
 	// caseFolded marks a receipt joined to existing spellings by the casefold-v1 rule (ISSUE-136).
 	caseFolded bool
-	// recheck fences a decided receipt to an existing release and occurrence.
+	// recheck fences a decided receipt to an existing release.
 	recheck bool
 }
 

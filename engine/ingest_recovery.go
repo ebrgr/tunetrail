@@ -58,6 +58,9 @@ func startIngestRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCal
 	return done
 }
 
+// Leave time for catalog and ingest work between full passes, even during continuous enrichment.
+const pendingIdentityRecoveryInterval = 5 * time.Second
+
 type pendingIdentityResolver interface {
 	PendingIdentityWake() <-chan struct{}
 	RecheckPendingIdentity(context.Context, mbz.MusicBrainzCaller) error
@@ -65,7 +68,7 @@ type pendingIdentityResolver interface {
 
 // startPendingIdentityRecovery runs one startup pass, then waits for a catalog change.
 // It is separate from new receipts so its MusicBrainz lookups run outside their worker.
-func startPendingIdentityRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller) <-chan struct{} {
+func startPendingIdentityRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller, interval time.Duration) <-chan struct{} {
 	done := make(chan struct{})
 	resolver, ok := store.(pendingIdentityResolver)
 	if !ok {
@@ -76,6 +79,8 @@ func startPendingIdentityRecovery(ctx context.Context, store any, mbzc mbz.Music
 	go func() {
 		defer close(done)
 		wake := resolver.PendingIdentityWake()
+		timer := time.NewTimer(interval)
+		defer timer.Stop()
 		// The startup pass already includes catalog changes made before this worker started.
 		select {
 		case <-wake:
@@ -84,6 +89,14 @@ func startPendingIdentityRecovery(ctx context.Context, store any, mbzc mbz.Music
 		for ctx.Err() == nil {
 			if err := resolver.RecheckPendingIdentity(ctx, mbzc); err != nil && ctx.Err() == nil {
 				logger.FromContext(ctx).Warn().Err(err).Msg("Pending identity recheck failed")
+			}
+			// Keep the wake buffered during the interval. The next pass then settles all
+			// catalog commits so far, including the last one in a burst.
+			timer.Reset(interval)
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
 			}
 			select {
 			case <-ctx.Done():

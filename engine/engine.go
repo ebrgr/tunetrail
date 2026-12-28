@@ -314,7 +314,7 @@ func Run(
 	defer stopIngest()
 	enrichmentDone := startEnrichment(ingestCtx, store, mbzC)
 	ingestDone := startIngestRecovery(ingestCtx, store, mbzC)
-	pendingIdentityDone := startPendingIdentityRecovery(ingestCtx, store, mbzC)
+	pendingIdentityDone := startPendingIdentityRecovery(ingestCtx, store, mbzC, pendingIdentityRecoveryInterval)
 	// Confirmed reconciliation work resumes independently of requests and metadata enrichment.
 	reconciliationDone := startReconciliation(ingestCtx, store)
 	serveErr := make(chan error, 1)

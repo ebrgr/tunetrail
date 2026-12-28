@@ -63,15 +63,19 @@ func TestPendingIdentityRecheck(t *testing.T) {
 	}
 	requireReceiptState(t, s, accepted, "accepted")
 	requireReceiptState(t, s, duplicate, "duplicate")
+	requireReceiptState(t, s, missingTrack, "accepted")
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events e JOIN occurrences o ON o.id=e.occurrence_id
+		JOIN track_aliases a ON a.track_id=o.id
+		WHERE e.receipt_id=? AND e.resolution_version=2 AND o.release_id=? AND a.alias='Unheard'`, missingTrack, editionA))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events e JOIN occurrences o ON o.id=e.occurrence_id
 		WHERE e.receipt_id=? AND e.original_snapshot=? AND e.resolution_version=2 AND o.release_id=?`, accepted, snapshot, editionA))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_revisions WHERE receipt_id=? AND resolution_version=1
 		AND reason_codes='["ambiguous_occurrence"]'`, accepted))
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM listens WHERE profile_id=1 AND listened_at=100"))
 	require.Zero(t, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE receipt_id=?", discarded))
-	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id IN (?,?,?)
-		AND state='pending_identity' AND resolution_version=1`, missingTrack, stillTied, otherReason))
-	require.Zero(t, scalar(t, s, "SELECT count(*) FROM track_aliases WHERE alias='Unheard'"))
+	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id IN (?,?)
+		AND state='pending_identity' AND resolution_version=1`, stillTied, otherReason))
+	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM track_aliases WHERE alias='Unheard'"))
 	require.NoError(t, checkIntegrity(s.db))
 }
 
@@ -122,4 +126,82 @@ func TestPendingIdentityRecheckReleaseMBID(t *testing.T) {
 	require.NoError(t, s.RecheckPendingIdentity(ctx, client))
 	requireReceiptState(t, s, id, "accepted")
 	require.Equal(t, second, scalar(t, s, `SELECT o.release_id FROM ingest_events e JOIN occurrences o ON o.id=e.occurrence_id WHERE e.receipt_id=?`, id))
+}
+
+// TestPendingIdentityRecheckAfterAlbumMerge covers existing, missing and still ambiguous tracks.
+func TestPendingIdentityRecheckAfterAlbumMerge(t *testing.T) {
+	ctx := t.Context()
+	s, err := NewInMemory()
+	require.NoError(t, err)
+	t.Cleanup(func() { s.Close(ctx) })
+	seedIdentityHistory(t, s)
+	require.NoError(t, s.SetIngestReview(ctx, 1, false))
+
+	album := db.SaveAlbumOpts{Title: "Duplicate Album", ArtistIDs: []int32{1}}
+	to, err := s.SaveAlbum(ctx, album)
+	require.NoError(t, err)
+	from, err := s.SaveAlbum(ctx, album)
+	require.NoError(t, err)
+	for _, item := range []struct {
+		album int32
+		title string
+	}{{from.ID, "Known track"}, {from.ID, "Repeated track"}, {to.ID, "Repeated track"}} {
+		_, err := s.SaveTrack(ctx, db.SaveTrackOpts{AlbumID: item.album, Title: item.title, ArtistIDs: []int32{1}})
+		require.NoError(t, err)
+	}
+	album.Title = "Removed Album"
+	removedA, err := s.SaveAlbum(ctx, album)
+	require.NoError(t, err)
+	removedB, err := s.SaveAlbum(ctx, album)
+	require.NoError(t, err)
+
+	receipts := make(map[string]string)
+	for i, title := range []string{"Known track", "New track", "Repeated track", "Removed track"} {
+		item := ingest.Snapshot{Title: title, Artist: "Artist", Release: "Duplicate Album"}
+		if title == "New track" {
+			item.DiscNumber, item.TrackNumber = 1, 2
+		}
+		if title == "Removed track" {
+			item.Release = album.Title
+		}
+		id := admitOccurrenceFixture(t, s, item, int64(1100+i*100), "")
+		resolveOccurrenceFixture(t, s, nil)
+		requireReceiptState(t, s, id, "pending_identity")
+		receipts[title] = id
+	}
+
+	require.NoError(t, s.DeleteAlbum(ctx, removedA.ID))
+	require.NoError(t, s.DeleteAlbum(ctx, removedB.ID))
+	select {
+	case <-s.PendingIdentityWake():
+	default:
+	}
+	require.NoError(t, s.MergeAlbums(ctx, from.ID, to.ID, false))
+	select {
+	case <-s.PendingIdentityWake():
+	default:
+		t.Fatal("album merge did not schedule a recheck")
+	}
+	require.NoError(t, s.RecheckPendingIdentity(ctx, nil))
+	select {
+	case <-s.PendingIdentityWake():
+		t.Fatal("the new track alone scheduled another pass")
+	default:
+	}
+	require.NoError(t, s.RecheckPendingIdentity(ctx, nil))
+
+	for _, title := range []string{"Known track", "New track"} {
+		id := receipts[title]
+		requireReceiptState(t, s, id, "accepted")
+		require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events e JOIN occurrences o ON o.id=e.occurrence_id
+			WHERE e.receipt_id=? AND e.resolution_version=2 AND o.release_id=?`, id, to.ID))
+	}
+	for _, title := range []string{"Repeated track", "Removed track"} {
+		id := receipts[title]
+		requireReceiptState(t, s, id, "pending_identity")
+		require.Equal(t, 1, scalar(t, s, "SELECT resolution_version FROM ingest_events WHERE receipt_id=?", id))
+	}
+	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM track_aliases WHERE alias='New track'"))
+	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM releases WHERE id IN (?,?)", from.ID, to.ID))
+	require.Zero(t, scalar(t, s, "SELECT count(*) FROM release_aliases WHERE alias='Removed Album'"))
 }

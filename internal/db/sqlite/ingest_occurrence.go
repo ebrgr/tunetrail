@@ -280,7 +280,7 @@ func occurrenceOrigin(r claimedReceipt) string {
 }
 
 // finishOccurrence revalidates ownership before making any catalog writes.
-// A recheck must still have the same ambiguous decision and may only attach to an existing album and track.
+// A recheck must still have the same ambiguous decision and must resolve to an existing album.
 func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof occurrenceProof) error {
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		var precision, admissionReason string
@@ -328,8 +328,8 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		if err != nil {
 			return err
 		}
-		if r.recheck && (identity.reason != "" || identity.match.release == 0 || identity.match.id == 0) {
-			// A tie, missing match or conflicting identity keeps the original review intact.
+		if r.recheck && (identity.reason != "" || identity.match.release == 0) {
+			// A track may be created in the matched album. A tie or missing album keeps the original review.
 			return nil
 		}
 		if receivedUsed || (r.recheck && r.received != nil) {
