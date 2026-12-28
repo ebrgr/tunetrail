@@ -9,6 +9,7 @@
 - After a large import, MusicBrainz is asked for an album together with its tracks instead of for each track: the album is taken from the Navidrome tags, or found by its title when only one album fits, and is kept for the next imports (#85).
 - After a large import, a track gets its MusicBrainz recording from the track list of its album, matched by title, artist and length; only the tracks an album does not single out are still searched one by one (#85).
 - The server closes a connection that takes more than 10 seconds to send its request headers, or that stays idle for 3 minutes; live updates, imports and downloads have no time limit (#91).
+- The data, import and cover folders that the server creates are now private to its own account; existing folders keep their permissions (#91).
 
 ### Fixed
 

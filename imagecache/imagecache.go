@@ -239,8 +239,8 @@ func saveImageContext(ctx context.Context, imgid uuid.UUID, size ImageSize, data
 	}
 	imagePath := BuildImagePath(imgid, size)
 
-	// Ensure the cache directory exists
-	err := os.MkdirAll(path.Dir(imagePath), 0744)
+	// Ensure the cache directory exists; new folders are private and existing ones keep their mode (#91).
+	err := os.MkdirAll(path.Dir(imagePath), 0700)
 	if err != nil {
 		return fmt.Errorf("saveImage: failed to create full image cache directory: %w", err)
 	}

@@ -293,7 +293,7 @@ func MigrateImageCache(ctx context.Context, store db.ImageStore) error {
 			alreadyMigrated, isUploaded := migrated[imageid]
 			if isUploaded && !alreadyMigrated {
 				destPath := imagecache.BuildImagePath(imageid, imagecache.ImageSizeSource)
-				if err := os.MkdirAll(filepath.Dir(destPath), 0755); err != nil {
+				if err := os.MkdirAll(filepath.Dir(destPath), 0700); err != nil {
 					l.Err(err).Msgf("MigrateImageCache: failed to create destination dir for %s", destPath)
 				} else if err := os.Rename(filePath, destPath); err != nil {
 					l.Err(err).Msgf("MigrateImageCache: failed to migrate image %s to %s", filePath, destPath)

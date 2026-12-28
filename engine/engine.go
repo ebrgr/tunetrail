@@ -140,11 +140,12 @@ func Run(
 
 	l.Debug().Msg("Engine: Starting application initialization")
 
+	// New data folders are private to the server account; an existing one keeps its mode (#91).
 	l.Debug().Msgf("Engine: Checking config directory: %s", cfg.ConfigDir())
 	_, err = os.Stat(cfg.ConfigDir())
 	if err != nil {
 		l.Info().Msgf("Engine: Creating config directory: %s", cfg.ConfigDir())
-		err = os.MkdirAll(cfg.ConfigDir(), 0744)
+		err = os.MkdirAll(cfg.ConfigDir(), 0700)
 		if err != nil {
 			l.Fatal().Err(err).Msg("Engine: Failed to create config directory")
 			return err
@@ -167,7 +168,7 @@ func Run(
 	_, err = os.Stat(path.Join(cfg.ConfigDir(), "import"))
 	if err != nil {
 		l.Info().Msgf("Engine: Creating import directory: %s", path.Join(cfg.ConfigDir(), "import"))
-		err = os.Mkdir(path.Join(cfg.ConfigDir(), "import"), 0744)
+		err = os.Mkdir(path.Join(cfg.ConfigDir(), "import"), 0700)
 		if err != nil {
 			l.Fatal().Err(err).Msg("Engine: Failed to create import directory")
 			return err
