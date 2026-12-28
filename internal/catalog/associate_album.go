@@ -71,17 +71,35 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 		return matchAlbumByTitle(ctx, d, opts)
 	}
 	release, err := opts.Mbzc.GetRelease(ctx, opts.ReleaseMbzID)
-	if err != nil {
+	if err != nil || release == nil {
 		l.Warn().Msg("createOrUpdateAlbumWithMbzReleaseID: MusicBrainz unreachable, falling back to release title matching")
 		return matchAlbumByTitle(ctx, d, opts)
 	}
 
-	var album *models.Album
+	canonicalID, err := uuid.Parse(release.ID)
+	if err != nil || canonicalID == uuid.Nil {
+		return matchAlbumByTitle(ctx, d, opts)
+	}
+	if opts.ReleaseName != "" && release.Title != opts.ReleaseName {
+		// As with listens, a different MusicBrainz title does not displace an existing match for the submitted name.
+		album, err := findAlbumByTitles(ctx, d, opts.Artists, []string{opts.ReleaseName}, false)
+		if !errors.Is(err, db.ErrNotFound) {
+			return album, err
+		}
+	} else if canonicalID != opts.ReleaseMbzID {
+		// MusicBrainz can redirect an obsolete ID to one the catalog already knows.
+		album, err := d.GetAlbum(ctx, db.GetAlbumOpts{MusicBrainzID: canonicalID})
+		if !errors.Is(err, db.ErrNotFound) {
+			return album, err
+		}
+	}
+	opts.ReleaseMbzID = canonicalID
+
 	titles := []string{release.Title, opts.ReleaseName}
 	utils.Unique(&titles)
 
-	// Check both titles across all credited artists before attaching the received release ID.
-	album, err = findAlbumByTitles(ctx, d, opts, titles)
+	// A confirmed release can reuse an unbound album or create a separate edition.
+	album, err := findAlbumByTitles(ctx, d, opts.Artists, titles, true)
 	if err == nil {
 		l.Debug().Msgf("Found album %s, updating with MusicBrainz Release ID...", album.Title)
 		err := d.UpdateAlbum(ctx, db.UpdateAlbumOpts{
@@ -184,8 +202,8 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 		releaseName = opts.TrackName
 	}
 
-	// Only a missing album allows creation. Ties and inconsistent MBIDs are shown unlinked.
-	a, err := findAlbumByTitles(ctx, d, opts, []string{releaseName})
+	// An unconfirmed release ID does not disqualify an existing name match.
+	a, err := findAlbumByTitles(ctx, d, opts.Artists, []string{releaseName}, false)
 	if err == nil {
 		l.Debug().Msgf("Found album '%s' by artist and title", a.Title)
 		if a.MbzID == nil && opts.ReleaseMbzID != uuid.Nil {
@@ -235,14 +253,9 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 	}, nil
 }
 
-// findAlbumByTitles checks name evidence after a received release MBID has missed.
-func findAlbumByTitles(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts, titles []string) (*models.Album, error) {
-	album, err := d.GetAlbum(ctx, db.GetAlbumOpts{ArtistIDs: utils.FlattenArtistIDs(opts.Artists), Titles: titles})
-	if err != nil {
-		return nil, err
-	}
-	if opts.ReleaseMbzID != uuid.Nil && album.MbzID != nil && *album.MbzID != opts.ReleaseMbzID {
-		return nil, fmt.Errorf("album %d has a different release MBID: %w", album.ID, db.ErrUncertainAlbum)
-	}
-	return album, nil
+// findAlbumByTitles resolves aliases and credits with the appropriate release-ID filter.
+func findAlbumByTitles(ctx context.Context, d db.AlbumStore, artists []*models.Artist, titles []string, unboundOnly bool) (*models.Album, error) {
+	return d.GetAlbum(ctx, db.GetAlbumOpts{
+		ArtistIDs: utils.FlattenArtistIDs(artists), Titles: titles, WithoutReleaseMBID: unboundOnly,
+	})
 }

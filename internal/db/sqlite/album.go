@@ -31,7 +31,7 @@ func (s *Sqlite) GetAlbum(ctx context.Context, opts db.GetAlbumOpts) (*models.Al
 		opts.ID = id
 	} else if len(opts.ArtistIDs) > 0 && len(opts.Titles) > 0 {
 		// Live association uses aliases and detects ties. Legacy title and ID lookups keep their contract.
-		id, err := s.releaseByAliasesAndCredits(ctx, opts.Titles, opts.ArtistIDs)
+		id, err := s.releaseByAliasesAndCredits(ctx, opts.Titles, opts.ArtistIDs, opts.WithoutReleaseMBID)
 		if err != nil {
 			return nil, fmt.Errorf("GetAlbum: by aliases and credits: %w", err)
 		}
@@ -135,7 +135,8 @@ func (s *Sqlite) getAlbumByID(ctx context.Context, id int32) (*models.Album, err
 }
 
 // releaseByAliasesAndCredits ranks eligible matches once per release, across all credits.
-func (s *Sqlite) releaseByAliasesAndCredits(ctx context.Context, titles []string, artists []int32) (int32, error) {
+// An incoming confirmed release ID can only be attached to an unbound candidate.
+func (s *Sqlite) releaseByAliasesAndCredits(ctx context.Context, titles []string, artists []int32, unboundOnly bool) (int32, error) {
 	names, err := json.Marshal(titles)
 	if err != nil {
 		return 0, err
@@ -147,9 +148,10 @@ func (s *Sqlite) releaseByAliasesAndCredits(ctx context.Context, titles []string
 	// Keep the credit checks correlated to the matching releases so unrelated albums are not scanned.
 	rows, err := s.queryContext(ctx, `
 		SELECT ra.release_id, max(ra.is_primary) AS primary_match
-		FROM release_aliases ra
+		FROM release_aliases ra JOIN releases r ON r.id=ra.release_id
 		WHERE ra.alias IN (SELECT value FROM json_each(?))
 			AND (ra.source NOT LIKE 'ProfileImport:%' OR ra.source=?)
+			AND (NOT ? OR r.musicbrainz_id IS NULL)
 			AND EXISTS (
 				SELECT 1 FROM artist_releases ar
 				WHERE ar.release_id=ra.release_id AND ar.artist_id IN (SELECT value FROM json_each(?))
@@ -158,7 +160,7 @@ func (s *Sqlite) releaseByAliasesAndCredits(ctx context.Context, titles []string
 				WHERE t.release_id=ra.release_id AND at.artist_id IN (SELECT value FROM json_each(?))
 			)
 		GROUP BY ra.release_id ORDER BY primary_match DESC LIMIT 2`,
-		string(names), db.CatalogAliasSource(ctx), string(credits), string(credits))
+		string(names), db.CatalogAliasSource(ctx), unboundOnly, string(credits), string(credits))
 	if err != nil {
 		return 0, err
 	}

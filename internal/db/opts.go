@@ -8,13 +8,14 @@ import (
 )
 
 type GetAlbumOpts struct {
-	ID            int32
-	MusicBrainzID uuid.UUID
-	ArtistID      int32
-	ArtistIDs     []int32 // Match aliases for any of these credits, using Titles.
-	Title         string
-	Titles        []string
-	Image         uuid.UUID
+	ID                 int32
+	MusicBrainzID      uuid.UUID
+	ArtistID           int32
+	ArtistIDs          []int32 // Match aliases for any of these credits, using Titles.
+	WithoutReleaseMBID bool    // Limit the alias lookup to albums without a release MBID.
+	Title              string
+	Titles             []string
+	Image              uuid.UUID
 }
 
 type GetArtistOpts struct {

@@ -3,12 +3,14 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/ebrgr/tunetrail/internal/memkv"
@@ -327,11 +329,125 @@ func TestNowPlayingCatalog_MatchAllMbzIDs(t *testing.T) {
 	assert.Equal(t, 1, count, "duplicate artist created")
 }
 
+// TestNowPlayingCatalog_ReleaseMBIDDisagreement88 compares live and durable album association.
+func TestNowPlayingCatalog_ReleaseMBIDDisagreement88(t *testing.T) {
+	for _, tc := range []struct {
+		name, returnedTitle string
+		wantAlbum           int32
+	}{
+		{"unconfirmed ID", "", 1},
+		{"confirmed same-title edition", "AG! Calling", 2},
+		{"confirmed different title", "Different Album", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := db.WithProfile(t.Context(), 1)
+			store := newTestDB()
+			t.Cleanup(func() { store.Close(context.Background()) })
+			const cacheKey = "now-playing:1"
+			memkv.Store.Delete(cacheKey)
+			t.Cleanup(func() { memkv.Store.Delete(cacheKey) })
+			setupTestDataWithMbzIDs(store, t)
+			cover := uuid.NewString()
+			require.NoError(t, store.Exec("UPDATE releases SET image=? WHERE id=1", cover))
+			received := uuid.New()
+			client := &mbz.MbzMockCaller{}
+			if tc.returnedTitle != "" {
+				client.Releases = map[uuid.UUID]*mbz.MusicBrainzRelease{
+					received: {ID: received.String(), Title: tc.returnedTitle},
+				}
+			}
+			for i, song := range []string{"Tokyo Calling", "Next Song"} {
+				at := time.Unix(1700000000+int64(i)*200, 0)
+				opts := catalog.SubmitListenOpts{
+					MbzCaller: client, Artist: "ATARASHII GAKKO!", ProfileID: 1,
+					TrackTitle: song, ReleaseTitle: "AG! Calling", ReleaseMbzID: received, Duration: 180,
+				}
+				require.NoError(t, catalog.PublishNowPlaying(ctx, store, opts))
+				playing, err := listening.ReadNowPlaying(ctx, store)
+				require.NoError(t, err)
+				require.True(t, playing.CurrentlyPlaying)
+
+				receipts, err := store.AdmitOccurrence(ctx, ingest.Batch{
+					ProfileID: 1, Source: ingest.ShadowSourceListenBrainz, Operation: "single",
+					ClientKey: fmt.Sprintf("release-disagreement-%d", i), ReceivedAt: time.Now(),
+					Items: []ingest.Item{{ListenedAt: at, Snapshot: ingest.Snapshot{
+						Artist: opts.Artist, Title: song, Release: opts.ReleaseTitle, ReleaseMBID: received.String(),
+					}}},
+				})
+				require.NoError(t, err)
+				require.Len(t, receipts, 1)
+				resolved, err := store.ResolveNextIngest(ctx, client)
+				require.NoError(t, err)
+				require.True(t, resolved)
+				var state string
+				var albumID int32
+				require.NoError(t, store.QueryRow(`SELECT e.state, o.release_id FROM ingest_events e
+					JOIN listens l ON l.event_id=e.event_id JOIN occurrences o ON o.id=l.track_id
+					WHERE e.receipt_id=?`, receipts[0].ReceiptID).Scan(&state, &albumID))
+				require.Equal(t, "accepted", state)
+				require.Equal(t, tc.wantAlbum, albumID)
+				assert.NotZero(t, playing.Track.ID)
+				assert.Equal(t, albumID, playing.Track.AlbumID, song)
+				if tc.wantAlbum == 1 {
+					assert.Contains(t, playing.Track.Image.Small, cover)
+				}
+			}
+			count, err := store.Count("SELECT count(*) FROM releases")
+			require.NoError(t, err)
+			require.EqualValues(t, tc.wantAlbum, count)
+			var stored string
+			require.NoError(t, store.QueryRow("SELECT musicbrainz_id FROM releases WHERE id=1").Scan(&stored))
+			require.Equal(t, "00000000-0000-0000-0000-000000000101", stored)
+			if tc.wantAlbum == 2 {
+				require.NoError(t, store.QueryRow("SELECT musicbrainz_id FROM releases WHERE id=2").Scan(&stored))
+				require.Equal(t, received.String(), stored)
+			}
+		})
+	}
+}
+
+// TestNowPlayingCatalog_ReleaseMBIDTie88 keeps equally eligible albums unlinked.
+func TestNowPlayingCatalog_ReleaseMBIDTie88(t *testing.T) {
+	ctx := db.WithProfile(t.Context(), 1)
+	store := newTestDB()
+	t.Cleanup(func() { store.Close(context.Background()) })
+	memkv.Store.Delete("now-playing:1")
+	t.Cleanup(func() { memkv.Store.Delete("now-playing:1") })
+	setupTestDataSansMbzIDs(store, t)
+	_, err := store.SaveAlbum(db.WithoutProfile(ctx), db.SaveAlbumOpts{Title: "AG! Calling", ArtistIDs: []int32{1}})
+	require.NoError(t, err)
+
+	received := uuid.New()
+	for _, client := range []*mbz.MbzMockCaller{
+		{},
+		{Releases: map[uuid.UUID]*mbz.MusicBrainzRelease{received: {ID: received.String(), Title: "AG! Calling"}}},
+	} {
+		opts := catalog.SubmitListenOpts{
+			MbzCaller: client, Artist: "ATARASHII GAKKO!", ProfileID: 1,
+			TrackTitle: "Tokyo Calling", ReleaseTitle: "AG! Calling", ReleaseMbzID: received,
+		}
+		require.NoError(t, catalog.PublishNowPlaying(ctx, store, opts))
+		playing, err := listening.ReadNowPlaying(ctx, store)
+		require.NoError(t, err)
+		require.True(t, playing.CurrentlyPlaying)
+		require.Zero(t, playing.Track.ID)
+	}
+	count, err := store.Count("SELECT count(*) FROM releases WHERE musicbrainz_id IS NOT NULL")
+	require.NoError(t, err)
+	require.Zero(t, count)
+	count, err = store.Count("SELECT count(*) FROM releases")
+	require.NoError(t, err)
+	require.Equal(t, 2, count)
+	count, err = store.Count("SELECT count(*) FROM tracks")
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
+}
+
 func TestNowPlayingCatalog_DoNotOverwriteMbzIDs(t *testing.T) {
 	store := newTestDB()
 	setupTestDataWithMbzIDs(store, t)
 
-	// A conflicting album identity leaves playback visible without changing stored IDs.
+	// An unconfirmed release ID falls back to the existing album, where the recording mismatch is still rejected.
 
 	ctx := context.Background()
 	mbzc := &mbz.MbzMockCaller{
@@ -358,24 +474,17 @@ func TestNowPlayingCatalog_DoNotOverwriteMbzIDs(t *testing.T) {
 		UserID:         1,
 	}
 
-	opts.ProfileID = 1
-	t.Cleanup(func() { memkv.Store.Delete("now-playing:1") })
-	require.NoError(t, catalog.PublishNowPlaying(ctx, store, opts))
-	playing, err := listening.ReadNowPlaying(db.WithProfile(ctx, 1), store)
-	require.NoError(t, err)
-	require.True(t, playing.CurrentlyPlaying)
-	require.Zero(t, playing.Track.ID)
-	require.Equal(t, opts.TrackTitle, playing.Track.Title)
-	require.Equal(t, opts.ReleaseTitle, playing.Track.AlbumTitle)
+	err := publishCatalogFixture(t, ctx, store, opts)
+	require.ErrorIs(t, err, db.ErrTrackIdentityConflict)
 
-	// The playback must leave history and catalog identities untouched.
+	// Rejecting the recording mismatch leaves history and catalog IDs untouched.
 	exists, err := store.RowExists(`
     SELECT EXISTS (
       SELECT 1 FROM listens
       WHERE track_id = $1
     )`, 1)
 	require.NoError(t, err)
-	assert.False(t, exists, "unlinked playback must not be saved")
+	assert.False(t, exists, "conflicting recording must not be saved")
 
 	// verify that track, release group, and artist are existing ones and not duplicates
 	count, err := store.Count(`
