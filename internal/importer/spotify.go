@@ -114,7 +114,8 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 			snapshot.OriginalTime = item.rawTimestamp
 			// Keep the completed-play duration as the legacy catalog estimate.
 			if item.MsPlayed != nil {
-				snapshot.DurationMS = int64(*item.MsPlayed)
+				// A time below zero is unknown, like a missing one (#91).
+				snapshot.DurationMS = int64(max(*item.MsPlayed, 0))
 				snapshot.DurationPlayed = ingest.PlayedSeconds(float64(*item.MsPlayed) / 1000)
 			}
 			snapshot.TimeSemantics = "end"

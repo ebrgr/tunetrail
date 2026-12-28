@@ -15,7 +15,7 @@
 
 - Album merge reviews explain when listens received through the ListenBrainz API prevent a merge, and offer the other direction when it works (#73).
 - Startup tasks that fail, such as the search for missing covers, now leave an error in the server log instead of ending silently (#86).
-- A track length from MusicBrainz that is negative or too large to store is now treated as unknown instead of being saved as a wrong value (#91).
+- A track length that is negative or too large, in an imported file or in a MusicBrainz answer, is now treated as unknown instead of being saved as a wrong value (#91).
 
 ## [0.1.19] - 2026-12-23
 

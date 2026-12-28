@@ -15,7 +15,7 @@ func ListenBrainzSnapshot(meta listenbrainz.LbzTrackMeta) Snapshot {
 	info := meta.AdditionalInfo
 	s := Snapshot{Artist: meta.ArtistName, Title: meta.TrackName, Release: meta.ReleaseName,
 		// A comma-joined credit splits only when Spotify artist IDs confirm the count (ISSUE-299).
-		ArtistNames: meta.InferredArtistNames(), DurationMS: int64(info.DurationMs), Client: info.SubmissionClient,
+		ArtistNames: meta.InferredArtistNames(), DurationMS: int64(max(info.DurationMs, 0)), Client: info.SubmissionClient,
 		ClientVersion: info.SubmissionClientVersion,
 		MediaPlayer:   info.MediaPlayer, SubmissionClient: info.SubmissionClient,
 		MusicService: info.MusicService, MusicServiceName: info.MusicServiceName,
@@ -42,7 +42,8 @@ func ListenBrainzSnapshot(meta listenbrainz.LbzTrackMeta) Snapshot {
 	if id, err := uuid.Parse(info.ReleaseGroupMBID); err == nil {
 		s.ReleaseGroupMBID = id.String()
 	}
-	if info.Duration != 0 {
+	// A length below zero in a file is unknown, like a missing one; the API refuses it earlier (#91).
+	if info.Duration > 0 {
 		s.DurationMS = int64(info.Duration) * 1000
 	}
 	// Preserve the historical client grouping while retaining both source declarations.
