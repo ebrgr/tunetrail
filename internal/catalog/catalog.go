@@ -214,6 +214,7 @@ func resolveListenAssociation(ctx context.Context, store listenCatalogStore, opt
 			if err != nil {
 				l.Err(err).Msg("Failed to make request to MusicBrainz")
 			} else {
+				// An unusable length is 0, which leaves the track without one (#91).
 				duration := mbztrack.DurationSeconds()
 				err = store.UpdateTrack(ctx, db.UpdateTrackOpts{
 					ID:       track.ID,
