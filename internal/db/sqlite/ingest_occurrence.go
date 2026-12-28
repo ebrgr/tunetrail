@@ -115,7 +115,7 @@ func verifyOccurrence(ctx context.Context, snapshot ingest.Snapshot, client mbz.
 		ReleaseTitle: release.Title, DeclaredReleaseTitle: snapshot.Release, TrackDeclared: snapshot.TrackMBID,
 	}
 	if release.Title != snapshot.Release {
-		// Different presented titles leave identity to the catalog's metadata comparison.
+		// Compare the presented title first and retain the redirect as fallback evidence.
 		evidence.ReleaseTitleDiffers = true
 		return occurrenceProof{evidence: evidence}
 	}

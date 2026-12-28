@@ -86,8 +86,9 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 		if !errors.Is(err, db.ErrNotFound) {
 			return album, err
 		}
-	} else if canonicalID != opts.ReleaseMbzID {
-		// MusicBrainz can redirect an obsolete ID to one the catalog already knows.
+	}
+	if canonicalID != opts.ReleaseMbzID {
+		// Reuse an existing redirect target even when the submitted title did not match.
 		album, err := d.GetAlbum(ctx, db.GetAlbumOpts{MusicBrainzID: canonicalID})
 		if !errors.Is(err, db.ErrNotFound) {
 			return album, err

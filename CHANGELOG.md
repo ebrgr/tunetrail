@@ -16,7 +16,6 @@
 - Featured artists with "and" inside the name, such as Timbaland, Brandy or Ariana Grande, are no longer split into wrong artists (#70).
 - Searching for an artist or album lists the exact name first, then alternative names and names that start with the text; the search page and the merge screens now show up to 50 of each instead of 8, and `%` and `_` are matched literally (#68).
 - Now Playing finds renamed or merged albums and recognizes any credited artist, while Now Playing and listens prefer a unique primary name when aliases overlap (#88).
-- Now Playing keeps its album link when a player sends an unconfirmed release ID that differs from the catalog (#88).
 - Album merge reviews explain when listens received through the ListenBrainz API prevent a merge, and offer the other direction when it works (#73).
 - Startup tasks that fail, such as the search for missing covers, now leave an error in the server log instead of ending silently (#86).
 - A negative track length in an imported file, or an invalid one in a MusicBrainz answer, is now treated as unknown instead of being saved as a wrong value (#91).

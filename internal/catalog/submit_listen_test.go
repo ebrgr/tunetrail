@@ -331,13 +331,16 @@ func TestNowPlayingCatalog_MatchAllMbzIDs(t *testing.T) {
 
 // TestNowPlayingCatalog_ReleaseMBIDDisagreement88 compares live and durable album association.
 func TestNowPlayingCatalog_ReleaseMBIDDisagreement88(t *testing.T) {
+	const storedReleaseMBID = "00000000-0000-0000-0000-000000000101"
 	for _, tc := range []struct {
-		name, returnedTitle string
-		wantAlbum           int32
+		name, submittedTitle, returnedTitle string
+		redirect                            bool
+		wantAlbum                           int32
 	}{
-		{"unconfirmed ID", "", 1},
-		{"confirmed same-title edition", "AG! Calling", 2},
-		{"confirmed different title", "Different Album", 1},
+		{"unconfirmed ID", "AG! Calling", "", false, 1},
+		{"confirmed same-title edition", "AG! Calling", "AG! Calling", false, 2},
+		{"confirmed different title", "AG! Calling", "Different Album", false, 1},
+		{"canonical redirect without matching title", "Player's album label", "AG! Calling", true, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := db.WithProfile(t.Context(), 1)
@@ -352,15 +355,19 @@ func TestNowPlayingCatalog_ReleaseMBIDDisagreement88(t *testing.T) {
 			received := uuid.New()
 			client := &mbz.MbzMockCaller{}
 			if tc.returnedTitle != "" {
+				canonical := received.String()
+				if tc.redirect {
+					canonical = storedReleaseMBID
+				}
 				client.Releases = map[uuid.UUID]*mbz.MusicBrainzRelease{
-					received: {ID: received.String(), Title: tc.returnedTitle},
+					received: {ID: canonical, Title: tc.returnedTitle},
 				}
 			}
 			for i, song := range []string{"Tokyo Calling", "Next Song"} {
 				at := time.Unix(1700000000+int64(i)*200, 0)
 				opts := catalog.SubmitListenOpts{
 					MbzCaller: client, Artist: "ATARASHII GAKKO!", ProfileID: 1,
-					TrackTitle: song, ReleaseTitle: "AG! Calling", ReleaseMbzID: received, Duration: 180,
+					TrackTitle: song, ReleaseTitle: tc.submittedTitle, ReleaseMbzID: received, Duration: 180,
 				}
 				require.NoError(t, catalog.PublishNowPlaying(ctx, store, opts))
 				playing, err := listening.ReadNowPlaying(ctx, store)
@@ -397,7 +404,7 @@ func TestNowPlayingCatalog_ReleaseMBIDDisagreement88(t *testing.T) {
 			require.EqualValues(t, tc.wantAlbum, count)
 			var stored string
 			require.NoError(t, store.QueryRow("SELECT musicbrainz_id FROM releases WHERE id=1").Scan(&stored))
-			require.Equal(t, "00000000-0000-0000-0000-000000000101", stored)
+			require.Equal(t, storedReleaseMBID, stored)
 			if tc.wantAlbum == 2 {
 				require.NoError(t, store.QueryRow("SELECT musicbrainz_id FROM releases WHERE id=2").Scan(&stored))
 				require.Equal(t, received.String(), stored)

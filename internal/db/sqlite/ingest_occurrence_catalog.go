@@ -115,7 +115,7 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 	}
 	var match occurrenceMatch
 	if proof.evidence != nil && proof.evidence.ReleaseTitleDiffers {
-		// Match the presented metadata without reusing IDs from the mismatched release.
+		// Match tracks by the presented metadata when the release title differs.
 		snapshot.TrackMBID, snapshot.Recording, snapshot.MappedRecording = "", "", ""
 	}
 	credits, err := occurrenceCreditJSON(snapshot, proof.artists)
@@ -126,7 +126,7 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 	if proof.track != "" {
 		track = proof.track
 	}
-	releases, err := occurrenceReleaseCandidates(ctx, tx, snapshot.Release, proof.release, string(credits), proof.fileDeclared, track)
+	releases, err := occurrenceReleaseCandidates(ctx, tx, snapshot.Release, string(credits), proof, track)
 	if err != nil {
 		return match, nil, err
 	}
@@ -384,11 +384,12 @@ func standaloneRecordingMBID(snapshot ingest.Snapshot) string {
 }
 
 // occurrenceReleaseCandidates prefers known IDs and then a unique primary title.
-func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, mbid, credits string, declared bool, trackMBID string) ([]string, error) {
+func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, credits string, proof occurrenceProof, trackMBID string) ([]string, error) {
 	if title == "" {
 		return nil, nil
 	}
-	if declared && mbid != "" {
+	mbid := proof.release
+	if proof.fileDeclared && mbid != "" {
 		var first, last string
 		var count int
 		if err := tx.QueryRowContext(ctx, `SELECT coalesce(min(id),0),coalesce(max(id),0),count(*)
@@ -402,17 +403,13 @@ func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, mbid,
 			return []string{first}, nil
 		}
 	} else if mbid != "" {
-		var id string
-		err := tx.QueryRowContext(ctx, `SELECT id FROM releases WHERE musicbrainz_id=?`, mbid).Scan(&id)
-		if err == nil {
-			return []string{id}, nil
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
+		releases, err := storedOccurrenceRelease(ctx, tx, mbid)
+		if len(releases) > 0 || err != nil {
+			return releases, err
 		}
 	}
 	// An offline declaration must not split an existing name match with a different ID.
-	if declared {
+	if proof.fileDeclared {
 		mbid = ""
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT r.id,ra.is_primary FROM release_aliases ra JOIN releases r ON r.id=ra.release_id
@@ -445,6 +442,11 @@ func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, mbid,
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	// A verified redirect can reuse an existing album after the submitted name misses.
+	if evidence := proof.evidence; len(releases) == 0 && proof.release == "" &&
+		evidence != nil && evidence.ReleaseTitleDiffers && evidence.ReleaseReturned != evidence.ReleaseRequested {
+		return storedOccurrenceRelease(ctx, tx, evidence.ReleaseReturned)
+	}
 	releases, err = preferOccurrenceTrackRelease(ctx, tx, releases, trackMBID)
 	if err != nil {
 		return nil, err
@@ -453,6 +455,19 @@ func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, mbid,
 		return releases[:1], nil
 	}
 	return releases, nil
+}
+
+// storedOccurrenceRelease only returns a release already present under the given MBID.
+func storedOccurrenceRelease(ctx context.Context, tx *sql.Conn, mbid string) ([]string, error) {
+	var id string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM releases WHERE musicbrainz_id=?`, mbid).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return []string{id}, nil
 }
 
 // preferOccurrenceTrackRelease lets a stored release-track identity resolve a release tie.
