@@ -214,16 +214,17 @@ func resolveListenAssociation(ctx context.Context, store listenCatalogStore, opt
 			if err != nil {
 				l.Err(err).Msg("Failed to make request to MusicBrainz")
 			} else {
+				duration := mbztrack.DurationSeconds()
 				err = store.UpdateTrack(ctx, db.UpdateTrackOpts{
 					ID:       track.ID,
-					Duration: int32(mbztrack.LengthMs / 1000),
+					Duration: duration,
 				})
 				if err != nil {
 					l.Err(err).Msgf("Failed to update duration for track %d", track.ID)
 				} else {
-					l.Debug().Msgf("Duration updated to %d for track '%s'", mbztrack.LengthMs/1000, track.Title)
+					l.Debug().Msgf("Duration updated to %d for track '%s'", duration, track.Title)
 					// Now-playing expiry must see the duration that later reads report (ISSUE-393).
-					track.Duration = int32(mbztrack.LengthMs / 1000)
+					track.Duration = duration
 				}
 			}
 		}

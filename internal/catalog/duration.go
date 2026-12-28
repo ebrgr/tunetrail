@@ -45,14 +45,14 @@ func BackfillTrackDurationsFromMusicBrainz(
 			return
 		}
 
-		if mbzTrack.LengthMs <= 0 {
+		// Zero also covers a length that the catalog cannot store.
+		durationSeconds := mbzTrack.DurationSeconds()
+		if durationSeconds == 0 {
 			l.Debug().
 				Str("title", track.Title).
 				Msg("BackfillTrackDurationsFromMusicBrainz: MusicBrainz track has no duration")
 			return
 		}
-
-		durationSeconds := int32(mbzTrack.LengthMs / 1000)
 
 		err = store.UpdateTrack(ctx, db.UpdateTrackOpts{
 			ID:       track.ID,
