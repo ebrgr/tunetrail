@@ -28,6 +28,7 @@ type historyLibrary struct {
 	byTitle map[string]*historyTrack
 	bySong  map[string]*historyTrack
 	albums  map[string]*historyTrack // Any track of the album, by Navidrome album ID.
+	byAlbum map[int][]*historyTrack  // The tracks of each album.
 	artists map[string]*historyTrack // Any track of the artist, by Navidrome artist ID.
 	byMBID  map[string]string        // MusicBrainz entity kind by ID.
 
@@ -51,6 +52,12 @@ func (t historyTrack) albumID() string       { return fmt.Sprintf("al-%d", t.alb
 func (t historyTrack) artistID() string      { return fmt.Sprintf("ar-%d", t.artist) }
 func (t historyTrack) recordingMBID() string { return historyMBID("recording", t.id) }
 func (t historyTrack) artistMBID() string    { return historyMBID("artist", t.artist) }
+func (t historyTrack) albumMBID() string     { return historyMBID("release", t.album) }
+
+// credit is the artist credit MusicBrainz gives for the track and for its album.
+func (t historyTrack) credit() []map[string]any {
+	return []map[string]any{{"name": t.artistName(), "artist": map[string]any{"id": t.artistMBID(), "name": t.artistName()}}}
+}
 
 func historyMBID(kind string, id int) string {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(kind+":"+strconv.Itoa(id))).String()
@@ -59,9 +66,10 @@ func historyMBID(kind string, id int) string {
 // newHistoryLibrary lays out albums the way the issue describes a real history: about two thirds of
 // the albums are long and hold nine tenths of the tracks, and the rest have three tracks each. Track
 // IDs are shuffled, because first listens do not arrive album by album. One album in five is missing
-// from the Navidrome library.
+// from the Navidrome library, and one in seven of the others has no album ID in its tags. MusicBrainz
+// does not know one artist in four, and has two editions with the same title for one album in three.
 func newHistoryLibrary(tracks, albums int) *historyLibrary {
-	lib := &historyLibrary{byTitle: map[string]*historyTrack{}, bySong: map[string]*historyTrack{}, albums: map[string]*historyTrack{},
+	lib := &historyLibrary{byTitle: map[string]*historyTrack{}, bySong: map[string]*historyTrack{}, albums: map[string]*historyTrack{}, byAlbum: map[int][]*historyTrack{},
 		artists: map[string]*historyTrack{}, byMBID: map[string]string{}, requests: map[string]int{}}
 	ids := rand.New(rand.NewSource(85)).Perm(tracks)
 	short := albums - albums*68/100
@@ -81,7 +89,8 @@ func newHistoryLibrary(tracks, albums int) *historyLibrary {
 		t := &lib.tracks[i]
 		lib.byTitle[t.title()], lib.bySong[t.songID()] = t, t
 		lib.albums[t.albumID()], lib.artists[t.artistID()] = t, t
-		lib.byMBID[t.recordingMBID()], lib.byMBID[t.artistMBID()] = "recording", "artist"
+		lib.byAlbum[t.album] = append(lib.byAlbum[t.album], t)
+		lib.byMBID[t.recordingMBID()], lib.byMBID[t.artistMBID()], lib.byMBID[t.albumMBID()] = "recording", "artist", "release"
 	}
 	return lib
 }
@@ -156,7 +165,11 @@ func (lib *historyLibrary) navidrome(w http.ResponseWriter, r *http.Request) {
 		}
 	case "getAlbum":
 		if t := lib.albums[r.Form.Get("id")]; t != nil {
-			body["album"] = map[string]any{"id": t.albumID(), "name": t.albumTitle(), "genres": []map[string]any{{"name": "Rock"}}, "releaseDate": map[string]any{"year": 2001}}
+			album := map[string]any{"id": t.albumID(), "name": t.albumTitle(), "genres": []map[string]any{{"name": "Rock"}}, "releaseDate": map[string]any{"year": 2001}}
+			if t.album%7 != 0 {
+				album["musicBrainzId"] = t.albumMBID()
+			}
+			body["album"] = album
 		}
 	case "getArtist":
 		if t := lib.artists[r.Form.Get("id")]; t != nil {
@@ -171,19 +184,36 @@ func (lib *historyLibrary) navidrome(w http.ResponseWriter, r *http.Request) {
 }
 
 var historyRecordingQuery = regexp.MustCompile(`^recording:"(.*)" AND artist:"`)
+var historyReleaseQuery = regexp.MustCompile(`^release:"Album (\d+)" AND artist:"`)
 
-// musicBrainz answers the recording search and the lookups by ID.
+// musicBrainz answers the recording and release searches and the lookups by ID. A release comes
+// with its track list, as the real server sends it when asked for the recordings.
 func (lib *historyLibrary) musicBrainz(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/ws/2/"), "/")
 	if len(parts) == 1 {
 		lib.count("musicbrainz " + parts[0] + " search")
+		if parts[0] == "release" {
+			releases := []map[string]any{}
+			album := 0
+			if m := historyReleaseQuery.FindStringSubmatch(r.URL.Query().Get("query")); m != nil {
+				album, _ = strconv.Atoi(m[1])
+			}
+			if len(lib.byAlbum[album]) > 0 && lib.byAlbum[album][0].artist%4 != 0 {
+				t := lib.byAlbum[album][0]
+				releases = append(releases, map[string]any{"id": t.albumMBID(), "score": 100, "title": t.albumTitle(), "artist-credit": t.credit()})
+				if album%3 == 0 {
+					releases = append(releases, map[string]any{"id": historyMBID("edition", album), "score": 100, "title": t.albumTitle(), "artist-credit": t.credit()})
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"count": len(releases), "releases": releases})
+			return
+		}
 		recordings := []map[string]any{}
 		// The artists that Navidrome cannot identify are unknown here as well.
 		if m := historyRecordingQuery.FindStringSubmatch(r.URL.Query().Get("query")); m != nil && lib.byTitle[m[1]] != nil && lib.byTitle[m[1]].artist%4 != 0 {
 			t := lib.byTitle[m[1]]
 			recordings = append(recordings, map[string]any{"id": t.recordingMBID(), "score": 100, "length": 200000,
-				"artist-credit": []map[string]any{{"name": t.artistName(), "artist": map[string]any{"id": t.artistMBID(), "name": t.artistName()}}},
-				"releases":      []map[string]any{{"title": t.albumTitle()}}})
+				"artist-credit": t.credit(), "releases": []map[string]any{{"title": t.albumTitle()}}})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"count": len(recordings), "recordings": recordings})
 		return
@@ -193,7 +223,20 @@ func (lib *historyLibrary) musicBrainz(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"id": parts[1], "genres": []map[string]any{{"name": "rock", "count": 2}}, "first-release-date": "2001-05-01", "country": "GB"})
+	body := map[string]any{"id": parts[1], "genres": []map[string]any{{"name": "rock", "count": 2}}, "first-release-date": "2001-05-01", "country": "GB"}
+	if parts[0] == "release" {
+		var tracks []map[string]any
+		for _, t := range lib.tracks {
+			if t.albumMBID() != parts[1] {
+				continue
+			}
+			tracks = append(tracks, map[string]any{"title": t.title(), "length": 200000, "artist-credit": t.credit(), "recording": map[string]any{
+				"id": t.recordingMBID(), "title": t.title(), "length": 200000, "artist-credit": t.credit(),
+				"genres": []map[string]any{{"name": "rock", "count": 2}}, "first-release-date": "2001-05-01"}})
+		}
+		body["date"], body["media"] = "2001-05-01", []map[string]any{{"tracks": tracks}}
+	}
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 // run drains the history of the seeded profile with the production providers and worker step.
@@ -277,6 +320,11 @@ func TestHistoricalEnrichmentRequestsPerAlbum(t *testing.T) {
 	require.Equal(t, inLibrary, lib.requests["navidrome getSong"])
 	require.Equal(t, len(albums), lib.requests["navidrome getAlbum"])
 	require.LessOrEqual(t, lib.requests["navidrome getArtist"], len(artists))
+	// MusicBrainz is asked for an album with its tracks at most once, and no longer for each recording.
+	require.LessOrEqual(t, lib.requests["musicbrainz release lookup"], 8)
+	require.LessOrEqual(t, lib.requests["musicbrainz release search"], 8)
+	require.Less(t, lib.requests["musicbrainz recording lookup"], 20)
+	require.Equal(t, 0, scalar(t, s, `SELECT count(*) FROM releases WHERE musicbrainz_id IS NOT NULL`))
 }
 
 // historyOrder drains the history with a fixed source and returns the profile and album of each

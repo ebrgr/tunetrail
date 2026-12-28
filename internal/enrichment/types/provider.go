@@ -67,6 +67,13 @@ type Request struct {
 	// BypassCache skips a provider's in-memory answer so a user-requested reconsult reaches the
 	// external source; the fresh answer still replaces the cached one for the other listens.
 	BypassCache bool `json:"-"`
+	// ReleaseMBID is the album ID a lookup may rely on (#85): the shared catalog's, else the one the
+	// listen carried, else the single ID declared for this profile. Empty when none is known.
+	ReleaseMBID string `json:"-"`
+	// ByAlbum asks a provider to resolve the album first and to answer for the track from it, so
+	// the tracks of an album share the requests (#85). It is set for historical work only: a new
+	// listen arrives alone, and an album search for it would cost more than it saves.
+	ByAlbum bool `json:"-"`
 	// Prior holds the MusicBrainz IDs that other sources already stored for this listen's
 	// recording and artists (Entity, Name, Field, Value and Source only). A provider reads it to
 	// leave alone the fields that are already resolved: the chain stops per field, not per receipt.

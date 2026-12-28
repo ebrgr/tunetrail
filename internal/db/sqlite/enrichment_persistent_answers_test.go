@@ -194,8 +194,11 @@ func TestMusicBrainzMetadataIsReusedAfterRestart(t *testing.T) {
 	execSQL(t, s, `UPDATE recordings SET musicbrainz_id=? WHERE id=(SELECT recording_id FROM ingest_events WHERE receipt_id=?)`, "55555555-5555-4555-8555-555555555555", third)
 	_, err = s.ResolveNextEnrichmentChain(t.Context(), r)
 	require.NoError(t, err)
-	require.Equal(t, 4, calls)
-	require.Equal(t, "/ws/2/recording/55555555-5555-4555-8555-555555555555", paths[3])
+	// #85: a new provider first asks for the known album with its tracks; this recording is not on
+	// it, so it is then asked on its own.
+	require.Equal(t, 5, calls)
+	require.Equal(t, "/ws/2/release/22222222-2222-4222-8222-222222222222", paths[3])
+	require.Equal(t, "/ws/2/recording/55555555-5555-4555-8555-555555555555", paths[4])
 	otherRegistry := func() *enrichment.Registry {
 		other := enrichment.NewRegistry()
 		require.NoError(t, other.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL+"/other", "test", chainMusicBrainzBudget{client: server.Client()})))
@@ -210,7 +213,7 @@ func TestMusicBrainzMetadataIsReusedAfterRestart(t *testing.T) {
 		_, err = s.ResolveNextEnrichmentChain(t.Context(), other)
 		require.NoError(t, err)
 	}
-	require.Equal(t, 7, calls)
+	require.Equal(t, 8, calls)
 	require.Equal(t, beforeOther, scalar(t, s, `SELECT count(*) FROM descriptive_metadata`))
 	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM enrichment_absences a JOIN metadata_sources src ON src.id=a.source_id WHERE instance_key(src.instance)=?`, enrichment.InstanceKey(server.URL+"/other")))
 }

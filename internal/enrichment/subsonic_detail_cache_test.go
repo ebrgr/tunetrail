@@ -46,7 +46,7 @@ func newAlbumServer(t *testing.T) *albumServer {
 		case "getSong":
 			_, _ = w.Write([]byte(`{"subsonic-response":{"status":"ok","song":` + song + `}}`))
 		case "getAlbum":
-			_, _ = w.Write([]byte(`{"subsonic-response":{"status":"ok","album":{"id":"album-1","name":"Album","genres":[{"name":"Indie"}]}}}`))
+			_, _ = w.Write([]byte(`{"subsonic-response":{"status":"ok","album":{"id":"album-1","name":"Album","musicBrainzId":"AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA","genres":[{"name":"Indie"}]}}}`))
 		case "getArtist":
 			_, _ = w.Write([]byte(`{"subsonic-response":{"status":"ok","artist":{"id":"artist-1","name":"Artist"}}}`))
 		}
@@ -81,6 +81,8 @@ func TestSubsonicAlbumAndArtistAreRequestedOncePerAlbum(t *testing.T) {
 		require.Equal(t, Found, result.Status, title)
 		// Every track still gets the album data, from the server or from the kept answer.
 		require.Contains(t, result.Declarations, Declaration{Entity: "release", Field: "genre", Value: "Indie", Source: sourceSubsonic, ObservedAt: result.Declarations[0].ObservedAt}, title)
+		// The album ID of the server's tags is declared with each track (#85).
+		require.Contains(t, result.Declarations, Declaration{Entity: "release", Field: "musicbrainz_id", Value: albumA, Source: sourceSubsonic, ObservedAt: result.Declarations[0].ObservedAt}, title)
 	}
 	require.Equal(t, 3, server.count("search3"))
 	require.Equal(t, 3, server.count("getSong"))

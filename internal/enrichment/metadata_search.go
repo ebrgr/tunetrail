@@ -54,7 +54,7 @@ func (m *MusicBrainz) SearchMetadata(ctx context.Context, req Request, text stri
 	}
 	target.MBID = matches[0].ID
 	target.GroupMBID = ""
-	return m.lookupMetadata(ctx, []MetadataTarget{target})
+	return m.lookupMetadata(ctx, Request{ProfileID: req.ProfileID, MetadataTargets: []MetadataTarget{target}, BypassCache: true})
 }
 
 // SupportsMetadataSearch keeps Navidrome's song matching scoped to a track.

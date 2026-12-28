@@ -225,6 +225,13 @@ func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enri
 		return enrichmentTarget{}, err
 	}
 	request := enrichtypes.Request{ProfileID: c.profile, Snapshot: snapshot, Chain: chain, Prior: prior, MetadataPresent: metadataPresent}
+	// #85: every source may use the album ID already known; only the history is resolved by album.
+	if _, release, err := b.s.knownRelease(ctx, *c, snapshot); err != nil {
+		return enrichmentTarget{}, err
+	} else if release != uuid.Nil {
+		request.ReleaseMBID = release.String()
+	}
+	request.ByAlbum = chain == enrichtypes.ChainIdentity && ingest.IsHistoricalEnrichment(ctx)
 	if d.ID == enrichtypes.MusicBrainzDescriptor.ID && chain == enrichtypes.ChainMetadata {
 		request.MetadataTargets, err = b.s.metadataTargets(ctx, *c, snapshot, prior, d.Source, instance)
 		if err != nil {
@@ -701,7 +708,8 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		if chain == enrichtypes.ChainIdentity && !result.Retryable && status != enrichtypes.Failed && status != enrichtypes.Disabled && status != enrichtypes.Ambiguous {
 			identityFound := false
 			for _, declaration := range declarations {
-				if declaration.Source == d.Source && declaration.Field == "musicbrainz_id" {
+				// An album ID is not one of the fields an identity miss is about (#85).
+				if declaration.Source == d.Source && declaration.Field == "musicbrainz_id" && declaration.Entity != "release" {
 					identityFound = true
 				}
 			}
@@ -913,8 +921,11 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 	return err
 }
 
-// writeMBIDDeclaration stores one declared MusicBrainz ID for the recording or for exactly one
-// linked artist. Descriptive fields are stored separately by writeDescriptiveDeclaration.
+// writeMBIDDeclaration stores one declared MusicBrainz ID for the recording, for exactly one
+// linked artist or for the album. Descriptive fields are stored separately by writeDescriptiveDeclaration.
+// An album ID (#85) is a declaration of this profile only: it is never written to the shared
+// releases row, never stored when the catalog or the listen already has an album ID, and stored
+// once per album, source and value, whichever track brought it.
 // The instance is stored exactly as the caller passes it: the credential-free key for MusicBrainz,
 // the service's own value for the other sources (ISSUE-226).
 func writeMBIDDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, event string, original ingest.Snapshot,
@@ -932,6 +943,15 @@ func writeMBIDDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, 
 		_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_values(profile_id,recording_id,occurrence_id,event_id,kind,instance,value,source,observed_at)
 			SELECT ?,r.id,o.id,?,'mbid',?,?,?,? FROM occurrences o JOIN recordings r ON r.id=o.recording_id
 			WHERE o.id=? AND r.id=? AND r.musicbrainz_id IS NULL`, c.profile, event, instance, id.String(), declaration.Source, at, c.occurrence, c.recording)
+	case "release":
+		if uuidFromSnapshot(original.ReleaseMBID, original.MappedReleaseMBID) != uuid.Nil {
+			return nil
+		}
+		_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_values(profile_id,release_id,event_id,kind,instance,value,source,observed_at)
+			SELECT ?1,o.release_id,?2,'mbid',?3,?4,?5,?6 FROM occurrences o JOIN releases r ON r.id=o.release_id
+			WHERE o.id=?7 AND r.musicbrainz_id IS NULL AND NOT EXISTS(SELECT 1 FROM metadata_values m
+			 WHERE m.profile_id=?1 AND m.release_id=o.release_id AND m.kind='mbid' AND m.instance=?3 AND m.value=?4 AND m.source=?5)`,
+			c.profile, event, instance, id.String(), declaration.Source, at, c.occurrence)
 	case "artist":
 		if !slices.Contains(missingArtists, declaration.Name) {
 			return nil

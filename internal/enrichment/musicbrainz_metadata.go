@@ -80,12 +80,16 @@ func validMetadataDate(s string) bool {
 	return false
 }
 
-// lookupMetadata resolves at most four entities without using search by title or artist.
-func (m *MusicBrainz) lookupMetadata(ctx context.Context, targets []MetadataTarget) Result {
+// lookupMetadata resolves the targets of a request with at most four requests, without using search
+// by title or artist. An album is fetched with its track list, so the recordings of a known album
+// are answered by the request that answered the album (#85).
+func (m *MusicBrainz) lookupMetadata(ctx context.Context, req Request) Result {
 	result := Result{Status: Absent}
 	calls := 0
 	otherFailure := false
-	for _, target := range targets {
+	// A reconsult reads the album again once, not once per target.
+	fresh := req.BypassCache
+	for _, target := range req.MetadataTargets {
 		if calls >= metadataCallLimit {
 			result.Retryable = true
 			break
@@ -99,8 +103,20 @@ func (m *MusicBrainz) lookupMetadata(ctx context.Context, targets []MetadataTarg
 			inc += "+release-groups"
 		}
 		var response mbMetadata
-		calls++
-		answered, err := m.metadataCall(ctx, "/ws/2/"+target.Entity+"/"+id.String(), url.Values{"fmt": {"json"}, "inc": {inc}}, &response)
+		var answered string
+		fromAlbum, asked, err := m.albumMetadata(ctx, req, target, id, fresh, &response)
+		calls += asked
+		if asked > 0 {
+			fresh = false
+		}
+		if !fromAlbum && err == nil {
+			if calls >= metadataCallLimit {
+				result.Retryable = true
+				break
+			}
+			calls++
+			answered, err = m.metadataCall(ctx, "/ws/2/"+target.Entity+"/"+id.String(), url.Values{"fmt": {"json"}, "inc": {inc}}, &response)
+		}
 		if errors.Is(err, errMetadataNotFound) {
 			result.MetadataOutcomes = append(result.MetadataOutcomes, MetadataOutcome{Target: target, Empty: true})
 			continue
@@ -119,8 +135,9 @@ func (m *MusicBrainz) lookupMetadata(ctx context.Context, targets []MetadataTarg
 			result.Retryable, result.Failure, otherFailure = true, "invalid_response", true
 			continue
 		}
-		// A merged identifier answers from the entity it was merged into (ISSUE-402).
-		if responseID != id && !strings.EqualFold(answered, "/ws/2/"+target.Entity+"/"+responseID.String()) {
+		// A merged identifier answers from the entity it was merged into (ISSUE-402). An answer taken
+		// from an album already has the ID that was asked for.
+		if !fromAlbum && responseID != id && !strings.EqualFold(answered, "/ws/2/"+target.Entity+"/"+responseID.String()) {
 			result.MetadataOutcomes = append(result.MetadataOutcomes, MetadataOutcome{Target: target, Empty: true})
 			continue
 		}

@@ -50,6 +50,9 @@ type MusicBrainz struct {
 	budget                        Budget
 	mu                            sync.Mutex
 	cache                         map[string]cachedResult
+	// releases holds albums fetched with their track lists and albums the IDs found by search (#85).
+	releases map[releaseKey]cachedRelease
+	albums   map[albumKey]cachedAlbum
 	// busyStreak counts consecutive refused calls and busyUntil ends the pause they ask for (ISSUE-402).
 	busyStreak int
 	busyUntil  time.Time
@@ -66,7 +69,8 @@ func NewMusicBrainz(endpoint, userAgent string, budget Budget) (*MusicBrainz, er
 		return nil, errors.New("invalid MusicBrainz configuration")
 	}
 	return &MusicBrainz{endpoint: strings.TrimRight(endpoint, "/"), instance: InstanceKey(endpoint), userAgent: userAgent,
-		budget: budget, cache: make(map[string]cachedResult), wait: sleepContext}, nil
+		budget: budget, cache: make(map[string]cachedResult), releases: make(map[releaseKey]cachedRelease),
+		albums: make(map[albumKey]cachedAlbum), wait: sleepContext}, nil
 }
 
 // Instance identifies the configured MusicBrainz server without retaining its URL: the value is a
@@ -220,11 +224,36 @@ func (r mbRecording) supportsKnownArtists(s ingest.Snapshot, prior []Declaration
 	return true
 }
 
-// Lookup returns only missing declarations and caches bounded successful answers.
+// Lookup returns only missing declarations and caches bounded successful answers. For historical
+// work it first singles out the album of the track (#85): an unambiguous album is declared, so the
+// tracks of the album share one request for their metadata.
 func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 	if req.Chain == ChainMetadata {
-		return m.lookupMetadata(ctx, req.MetadataTargets)
+		return m.lookupMetadata(ctx, req)
 	}
+	if !req.ByAlbum {
+		return m.lookupTrack(ctx, req)
+	}
+	album, found, err := m.albumOf(ctx, req)
+	if err != nil {
+		return Result{Status: Failed, Failure: failureCode(err), BusyUntil: m.overloadedUntil(err)}
+	}
+	if !found {
+		return m.lookupTrack(ctx, req)
+	}
+	req.ReleaseMBID = album
+	result := m.lookupTrack(ctx, req)
+	// The cached result shares its slice, so the album declaration goes on a copy.
+	result.Declarations = append(slices.Clone(result.Declarations), Declaration{Entity: "release", Field: "musicbrainz_id", Value: album, Source: musicBrainzSource, ObservedAt: time.Now().UTC()})
+	if result.Status == Absent {
+		result.Status = Found
+	}
+	return result
+}
+
+// openIdentity reports whether the recording ID is still missing and which artist names are, after
+// what the listen carried and what other sources already stored.
+func openIdentity(req Request) (bool, []string) {
 	s := req.Snapshot
 	missingRecording := !validUUID(s.Recording) && !validUUID(s.MappedRecording)
 	names := MissingArtistNames(s)
@@ -245,6 +274,13 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 			names = filtered
 		}
 	}
+	return missingRecording, names
+}
+
+// lookupTrack looks one track up by its ISRCs and then by title, artist and album.
+func (m *MusicBrainz) lookupTrack(ctx context.Context, req Request) Result {
+	s := req.Snapshot
+	missingRecording, names := openIdentity(req)
 	if (!missingRecording && len(names) == 0) || !hasWordCharacter(s.Title) || strings.TrimSpace(s.Artist) == "" || strings.TrimSpace(s.Release) == "" || s.TruncatedFields > 0 {
 		return Result{Status: Absent}
 	}
@@ -254,7 +290,10 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 		Recording bool
 		Names     []string
 		Prior     []Declaration
-	}{req.ProfileID, ingest.Snapshot{Title: s.Title, Artist: s.Artist, Release: s.Release, DurationMS: s.DurationMS, Recording: s.Recording, MappedRecording: s.MappedRecording, ArtistNames: s.ArtistNames, ArtistMBIDs: s.ArtistMBIDs, MappedArtistMBIDs: s.MappedArtistMBIDs, ArtistMbidMappings: s.ArtistMbidMappings}, missingRecording, names, req.Prior})
+		// The album a historical lookup starts from changes its answer (#85).
+		Release string
+		ByAlbum bool
+	}{req.ProfileID, ingest.Snapshot{Title: s.Title, Artist: s.Artist, Release: s.Release, DurationMS: s.DurationMS, Recording: s.Recording, MappedRecording: s.MappedRecording, ArtistNames: s.ArtistNames, ArtistMBIDs: s.ArtistMBIDs, MappedArtistMBIDs: s.MappedArtistMBIDs, ArtistMbidMappings: s.ArtistMbidMappings}, missingRecording, names, req.Prior, req.ReleaseMBID, req.ByAlbum})
 	if err != nil {
 		return Result{Status: Failed}
 	}

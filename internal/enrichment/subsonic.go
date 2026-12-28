@@ -135,6 +135,7 @@ func (d subsonicDate) format() string {
 type subsonicAlbum struct {
 	ID                  string          `json:"id"`
 	Name                string          `json:"name"`
+	MBID                string          `json:"musicBrainzId"`
 	Genres              []subsonicGenre `json:"genres"`
 	ReleaseDate         subsonicDate    `json:"releaseDate"`
 	OriginalReleaseDate subsonicDate    `json:"originalReleaseDate"`
@@ -572,6 +573,10 @@ func (c *Subsonic) lookupQuery(ctx context.Context, s ingest.Snapshot, recording
 			if a.ID != full.AlbumID || !equalSubsonicMetadata(a.Name, s.Release) {
 				return partial(Ambiguous, false)
 			}
+			// The album of the uniquely matched song names its own ID (#85).
+			if validUUID(a.MBID) {
+				add("release", "musicbrainz_id", uuid.MustParse(a.MBID).String())
+			}
 			for _, genre := range a.Genres {
 				add("release", "genre", genre.Name)
 			}
@@ -586,7 +591,8 @@ func (c *Subsonic) lookupQuery(ctx context.Context, s ingest.Snapshot, recording
 	// A complete unique match can lack all requested identifiers despite having metadata.
 	identityFound := false
 	for _, declaration := range result.Declarations {
-		if declaration.Field == "musicbrainz_id" {
+		// The album ID is not one of the requested identifiers (#85).
+		if declaration.Field == "musicbrainz_id" && declaration.Entity != "release" {
 			identityFound = true
 		}
 	}

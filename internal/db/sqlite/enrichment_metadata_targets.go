@@ -16,15 +16,19 @@ import (
 // metadataIdentityEvidence captures the per-profile identifier declarations used by a lookup.
 func metadataIdentityEvidence(ctx context.Context, q enrichmentReader, c enrichmentClaim) (string, error) {
 	var evidence string
+	// #85: the album ID declared for the profile is read by lookups too, so it is fenced with the rest.
 	err := q.QueryRowContext(ctx, `SELECT coalesce(json_group_array(json_array(recording_id,artist_id,value,source,instance)), '[]') FROM (
  SELECT recording_id,artist_id,value,source,instance FROM metadata_values
  WHERE profile_id=? AND kind='mbid' AND recording_id=?
+ UNION ALL
+ SELECT NULL,NULL,value,source,instance FROM metadata_values
+ WHERE profile_id=? AND kind='mbid' AND release_id=(SELECT release_id FROM occurrences WHERE id=?)
  UNION ALL
  SELECT recording_id,artist_id,value,source,instance FROM metadata_values
  WHERE profile_id=? AND kind='mbid' AND artist_id IN (
  SELECT artist_id FROM occurrence_credits WHERE occurrence_id=? AND artist_id IS NOT NULL
  UNION SELECT artist_id FROM artist_tracks WHERE track_id=?)
- ORDER BY recording_id,artist_id,value,source,instance)`, c.profile, c.recording, c.profile, c.occurrence, c.occurrence).Scan(&evidence)
+ ORDER BY recording_id,artist_id,value,source,instance)`, c.profile, c.recording, c.profile, c.occurrence, c.profile, c.occurrence, c.occurrence).Scan(&evidence)
 	return evidence, err
 }
 
@@ -37,7 +41,28 @@ func metadataLookupKey(target enrichtypes.MetadataTarget) ([]byte, error) {
 	return id[:], nil
 }
 
-// metadataTargets selects only bound entities that this source has not answered conclusively.
+// knownRelease returns the album of the receipt's occurrence and the album ID a lookup may rely on
+// (#85): the shared catalog's, else the one the listen carried, else the single ID declared for
+// this profile. Two different declared IDs are a conflict, and then none is used.
+func (s *Sqlite) knownRelease(ctx context.Context, c enrichmentClaim, snap ingest.Snapshot) (sql.NullInt64, uuid.UUID, error) {
+	var release sql.NullInt64
+	var catalog, declared sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT o.release_id,r.musicbrainz_id,(SELECT min(value) FROM metadata_values
+ WHERE profile_id=? AND release_id=o.release_id AND kind='mbid' HAVING count(DISTINCT value)=1)
+ FROM occurrences o LEFT JOIN releases r ON r.id=o.release_id WHERE o.id=?`, c.profile, c.occurrence).Scan(&release, &catalog, &declared)
+	if err != nil {
+		return release, uuid.Nil, err
+	}
+	for _, candidate := range []string{catalog.String, snap.ReleaseMBID, snap.MappedReleaseMBID, declared.String} {
+		if id := uuidFromSnapshot(candidate); id != uuid.Nil {
+			return release, id, nil
+		}
+	}
+	return release, uuid.Nil, nil
+}
+
+// metadataTargets selects only bound entities that this source has not answered conclusively. The
+// album ID comes from knownRelease, so an ID declared for the profile is looked up as well (#85).
 func (s *Sqlite) metadataTargets(ctx context.Context, c enrichmentClaim, snap ingest.Snapshot, prior []enrichtypes.Declaration, source, instance string) ([]enrichtypes.MetadataTarget, error) {
 	instance = enrichtypes.InstanceKey(instance)
 	var targets []enrichtypes.MetadataTarget
@@ -138,17 +163,13 @@ func (s *Sqlite) metadataTargets(ctx context.Context, c enrichmentClaim, snap in
 	if err := add("recording", "", c.occurrence, recording.String()); err != nil {
 		return nil, err
 	}
-	var releaseID sql.NullInt64
-	var releaseMBID sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT o.release_id,r.musicbrainz_id FROM occurrences o LEFT JOIN releases r ON r.id=o.release_id WHERE o.id=?`, c.occurrence).Scan(&releaseID, &releaseMBID); err != nil {
+	releaseID, releaseMBID, err := s.knownRelease(ctx, c, snap)
+	if err != nil {
 		return nil, err
 	}
-	if !releaseMBID.Valid || uuidFromSnapshot(releaseMBID.String) == uuid.Nil {
-		releaseMBID.String = uuidFromSnapshot(snap.ReleaseMBID, snap.MappedReleaseMBID).String()
-	}
 	if releaseID.Valid {
-		entity, id := "release", releaseMBID.String
-		if uuidFromSnapshot(id) == uuid.Nil {
+		entity, id := "release", releaseMBID.String()
+		if releaseMBID == uuid.Nil {
 			entity, id = "release-group", snap.ReleaseGroupMBID
 		}
 		if err := add(entity, "", releaseID.Int64, id); err != nil {

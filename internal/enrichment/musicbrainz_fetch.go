@@ -25,6 +25,9 @@ const (
 	mbPauseLimit = 5 * time.Minute
 )
 
+// errResponseTooLarge marks an answer over the size limit, which asking again would not change.
+var errResponseTooLarge = errors.New("MusicBrainz response too large")
+
 // busyError is a refusal by an overloaded or rate-limited server.
 type busyError struct {
 	status statusError
@@ -107,7 +110,7 @@ func (m *MusicBrainz) request(ctx context.Context, path string, query url.Values
 			return nil, err
 		}
 		if len(body) > 8<<20 {
-			return nil, errors.New("MusicBrainz response too large")
+			return nil, errResponseTooLarge
 		}
 		return body, nil
 	})
