@@ -276,10 +276,7 @@ func Run(
 	imageFetcher := catalog.NewImageFetcher(store, importer.PackageRestoreActive)
 	bindRoutes(mux, &ready, store, mbzC, imageFetcher, streamCtx)
 
-	httpServer := &http.Server{
-		Addr:    cfg.ListenAddr(),
-		Handler: mux,
-	}
+	httpServer := newHTTPServer(cfg.ListenAddr(), mux)
 	httpServer.RegisterOnShutdown(stopStreams)
 
 	// Lift startup-dependent relay pauses before any submission handler can observe the database.
