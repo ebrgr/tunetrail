@@ -90,7 +90,7 @@ func (h *Handler) mediaMetadata(w http.ResponseWriter, r *http.Request, parts []
 		}
 		err = h.store.SaveManualMetadata(r.Context(), profile.ID, item, edited)
 		if err == nil {
-			http.Redirect(w, r, back, http.StatusSeeOther)
+			http.Redirect(w, r, back, http.StatusSeeOther) //nolint:gosec // built from the profile slug and the validated item route
 			return
 		}
 		if !errors.Is(err, db.ErrInvalidInput) {

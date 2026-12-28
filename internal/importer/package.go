@@ -93,11 +93,11 @@ func openPackage(file *os.File) (*packageContent, error) {
 			if member.Method != zip.Store || member.CompressedSize64 != member.UncompressedSize64 {
 				return nil, invalidFile(fmt.Errorf("package images must be stored uncompressed"))
 			}
-			images += min(member.CompressedSize64, uint64(info.Size())+1)
+			images += min(member.CompressedSize64, uint64(info.Size())+1) //nolint:gosec // a file size is never negative
 		default:
 			return nil, invalidFile(fmt.Errorf("unexpected package member"))
 		}
-		if content.members[member.Name] != nil || !member.Mode().IsRegular() || member.UncompressedSize64 > limit || images > uint64(info.Size()) {
+		if content.members[member.Name] != nil || !member.Mode().IsRegular() || member.UncompressedSize64 > limit || images > uint64(info.Size()) { //nolint:gosec // a file size is never negative
 			return nil, invalidFile(fmt.Errorf("invalid package member"))
 		}
 		content.members[member.Name] = member

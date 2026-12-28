@@ -431,7 +431,7 @@ func (s *Sqlite) ReconsultEnrichmentAbsences(ctx context.Context, profile int32,
 				return err
 			}
 			// Identity marks are tied to occurrences, including occurrences of a release or artist.
-			if _, err := tx.ExecContext(ctx, `DELETE FROM identity_absences WHERE profile_id=? AND occurrence_id IN (SELECT l.track_id FROM listens l WHERE l.profile_id=? AND `+entity+`)`, profile, profile, item.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM identity_absences WHERE profile_id=? AND occurrence_id IN (SELECT l.track_id FROM listens l WHERE l.profile_id=? AND `+entity+`)`, profile, profile, item.ID); err != nil { //nolint:gosec // entity is constant text chosen by a switch
 				return err
 			}
 			if err := s.requeueAbsenceEntity(ctx, tx, profile, item); err != nil {

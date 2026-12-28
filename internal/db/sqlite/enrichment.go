@@ -922,7 +922,7 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 		case "artist":
 			column, entityID = "artist_id", artist
 		}
-		query += ` WHERE NOT EXISTS (SELECT 1 FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=? AND m.kind=? AND m.` + column + `=? AND m.value=?)`
+		query += ` WHERE NOT EXISTS (SELECT 1 FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=? AND m.kind=? AND m.` + column + `=? AND m.value=?)` //nolint:gosec // column is a constant chosen by the switch
 		args = append(args, c.profile, d.Source, d.Field, entityID, strings.TrimSpace(d.Value))
 	}
 	_, err := tx.ExecContext(ctx, query, args...)

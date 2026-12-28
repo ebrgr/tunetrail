@@ -250,7 +250,7 @@ func Get() *zerolog.Logger {
 
 		logLevel := cfg.LogLevel()
 
-		logger = *New(os.Stdout, zerolog.Level(logLevel))
+		logger = *New(os.Stdout, zerolog.Level(logLevel)) //nolint:gosec // the configuration accepts only levels from -1 to 4
 	})
 	return &logger
 }

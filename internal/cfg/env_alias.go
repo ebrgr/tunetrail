@@ -149,7 +149,7 @@ func readPrefixed(getenv func(string) string, name string) (prefixedValue, error
 	if filename == "" {
 		return prefixedValue{origin: OriginDefault}, nil
 	}
-	data, err := os.ReadFile(filename)
+	data, err := os.ReadFile(filename) //nolint:gosec // the operator names this file in the environment
 	if err != nil {
 		return prefixedValue{source: name + "_FILE", origin: OriginFile, present: true}, fmt.Errorf("cannot read %s_FILE: %w", name, err)
 	}

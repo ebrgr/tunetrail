@@ -40,7 +40,7 @@ func buildInterest(items []db.InterestBucket, loc *time.Location, id string) (*I
 			return nil, fmt.Errorf("invalid interest bucket")
 		}
 		last := i == len(items)-1
-		if i > 0 && !item.BucketStart.Equal(items[i-1].BucketEnd) {
+		if i > 0 && !item.BucketStart.Equal(items[i-1].BucketEnd) { //nolint:gosec // i > 0 is checked first
 			return nil, fmt.Errorf("discontinuous interest buckets")
 		}
 		if !last && item.BucketStart.Equal(item.BucketEnd) && item.ListenCount != 0 {

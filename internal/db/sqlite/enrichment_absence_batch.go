@@ -31,7 +31,7 @@ func absenceOwners(kind db.EnrichmentAbsenceKind) string {
 // release, each sorted by source name with the catalog identifier last.
 func (s *Sqlite) absenceValueSources(ctx context.Context, profile int32, kind db.EnrichmentAbsenceKind, ids []int64) (map[int64][]string, error) {
 	owned := `WITH owned AS MATERIALIZED (` + absenceOwners(kind) + `) `
-	query := owned + `SELECT owner,source FROM (`
+	query := owned + `SELECT owner,source FROM (` //nolint:gosec // kind is one of the three constants of absenceKindOrder
 	for i, level := range absenceKindOrder {
 		column, name := absenceKindColumn[level], "'"+string(level)+"'"
 		if i > 0 {

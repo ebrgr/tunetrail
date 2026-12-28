@@ -186,6 +186,7 @@ func reconciliationSameArtists(a, b ingest.Snapshot) bool {
 
 // reconciliationListenAt recognizes legacy and accepted history without depending on receipt or catalog resolution.
 func reconciliationListenAt(ctx context.Context, conn *sql.Conn, p int32, item ingest.Item, file string, used map[string]bool) (bool, error) {
+	//nolint:gosec // the subquery is built from constants
 	rows, err := conn.QueryContext(ctx, `SELECT l.event_id,
  COALESCE(o.presented_title,(SELECT alias FROM track_aliases WHERE track_id=o.legacy_track_id AND is_primary=1 ORDER BY alias LIMIT 1),''),
  (SELECT json_group_array(name) FROM `+occurrenceArtistNamesFor("o.id")+`),

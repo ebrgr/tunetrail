@@ -11,10 +11,12 @@ const occurrenceArtistRelations = `(SELECT artist_id,track_id FROM artist_tracks
 const occurrenceArtistCreditLegacy = `WITH credits AS (
  SELECT artist_id,NULL AS name,is_primary,0 AS position FROM artist_tracks WHERE track_id=`
 
+//nolint:gosec // SQL text about artist credits, not a credential
 const occurrenceArtistCreditReceived = `
  UNION ALL
  SELECT artist_id,name,position=0,position FROM occurrence_credits WHERE occurrence_id=`
 
+//nolint:gosec // SQL text about artist credits, not a credential
 const occurrenceArtistCreditGroups = `
 ), grouped AS (
  SELECT artist_id,MIN(name) AS received_name,MAX(is_primary) AS is_primary,MIN(position) AS position

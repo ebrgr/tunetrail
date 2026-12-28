@@ -125,7 +125,7 @@ func (c *CSRF) LoginToken(w http.ResponseWriter, r *http.Request) (string, error
 		n := base64.RawURLEncoding.EncodeToString(nonce[:])
 		expiry = c.now().Add(formTTL).Unix()
 		binding = n + "." + c.seal("preauth-cookie", n, expiry)
-		http.SetCookie(w, &http.Cookie{Name: preauthCookie, Value: binding, Path: "/", Expires: time.Unix(expiry, 0), MaxAge: int(formTTL / time.Second), HttpOnly: true, Secure: SecureRequest(r), SameSite: http.SameSiteStrictMode})
+		http.SetCookie(w, &http.Cookie{Name: preauthCookie, Value: binding, Path: "/", Expires: time.Unix(expiry, 0), MaxAge: int(formTTL / time.Second), HttpOnly: true, Secure: SecureRequest(r), SameSite: http.SameSiteStrictMode}) //nolint:gosec // Secure follows the connection, so sign-in also works over HTTP at home
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	return c.seal("login-form", binding, expiry), nil
@@ -135,7 +135,7 @@ func (c *CSRF) LoginToken(w http.ResponseWriter, r *http.Request) (string, error
 func ClearPreauth(w http.ResponseWriter, r *http.Request) {
 	for _, cookie := range r.Cookies() {
 		if cookie.Name == preauthCookie {
-			http.SetCookie(w, &http.Cookie{Name: preauthCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: SecureRequest(r), SameSite: http.SameSiteStrictMode})
+			http.SetCookie(w, &http.Cookie{Name: preauthCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: SecureRequest(r), SameSite: http.SameSiteStrictMode}) //nolint:gosec // the attributes match the cookie being removed
 			return
 		}
 	}

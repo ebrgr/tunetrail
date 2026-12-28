@@ -613,7 +613,7 @@ func (s *Sqlite) setPrimaryRelation(ctx context.Context, table, target string, i
 	}
 	defer tx.Rollback()
 	// Acquire the writer before transactional reads to avoid stale WAL snapshots.
-	if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET is_primary=is_primary WHERE 0`); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET is_primary=is_primary WHERE 0`); err != nil { //nolint:gosec // table is a constant of the two callers
 		return err
 	}
 	// An explicit album-primary selection turns existing track participation into an independent credit.
@@ -632,7 +632,7 @@ func (s *Sqlite) setPrimaryRelation(ctx context.Context, table, target string, i
 		return err
 	}
 	if value && current != 1 {
-		if _, err = tx.ExecContext(ctx, `UPDATE `+table+` SET is_primary=0 WHERE `+target+`=? AND is_primary=1`, id); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE `+table+` SET is_primary=0 WHERE `+target+`=? AND is_primary=1`, id); err != nil { //nolint:gosec // table and target are constants of the two callers
 			return err
 		}
 	}
@@ -640,7 +640,7 @@ func (s *Sqlite) setPrimaryRelation(ctx context.Context, table, target string, i
 	if value {
 		primary = 1
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE `+table+` SET is_primary=? WHERE `+target+`=? AND artist_id=?`, primary, id, artistID); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE `+table+` SET is_primary=? WHERE `+target+`=? AND artist_id=?`, primary, id, artistID); err != nil { //nolint:gosec // table and target are constants of the two callers
 		return err
 	}
 	return tx.Commit()

@@ -79,7 +79,7 @@ func TestRememberedExclusions087(t *testing.T) {
 		if d.IsDir() {
 			return os.MkdirAll(dest, 0700)
 		}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) //nolint:gosec // the test owns the temporary folder
 		if err != nil {
 			return err
 		}
@@ -153,7 +153,7 @@ func TestRememberedExclusions087(t *testing.T) {
 			return err
 		}
 		require.Equal(t, os.FileMode(0600), info.Mode().Perm())
-		raw, err := os.ReadFile(path)
+		raw, err := os.ReadFile(path) //nolint:gosec // the test owns the temporary folder
 		if err != nil {
 			return err
 		}

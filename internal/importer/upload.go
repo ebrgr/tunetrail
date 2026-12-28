@@ -147,7 +147,7 @@ func Upload(ctx context.Context, store UploadStore, mbzc mbz.MusicBrainzCaller, 
 		result.Errors++
 		return result, db.ErrInvalidInput
 	}
-	source, e := os.Open(stagedPath)
+	source, e := os.Open(stagedPath) //nolint:gosec // the temporary file that the form parser created
 	if e != nil {
 		result.Errors++
 		return result, e

@@ -314,6 +314,7 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
 // whose own receipts declared that recording MBID (ISSUE-243).
 func standaloneCandidates(ctx context.Context, tx *sql.Conn, credits string, profile int32, mbid string, recording int64, title, declaredBy string) (occurrenceMatch, []string, error) {
 	var match occurrenceMatch
+	//nolint:gosec // the condition is built from constants
 	rows, err := tx.QueryContext(ctx, `
 		WITH credits AS (SELECT key AS position,value->>'name' AS name,value->>'id' AS artist_id FROM json_each(?))
 		SELECT o.id,o.recording_id,EXISTS(SELECT 1 FROM listens own WHERE own.track_id=o.id AND own.profile_id=?) AS heard

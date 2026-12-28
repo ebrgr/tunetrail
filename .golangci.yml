@@ -12,12 +12,17 @@ linters:
     - bodyclose
     - errcheck
     - errorlint
+    - gosec
     - govet
     - ineffassign
     - rowserrcheck
     - staticcheck
     - unused
   settings:
+    gosec:
+      excludes:
+        # Unhandled errors: errcheck reports every one of them, and more (compared line by line in #91).
+        - G104
     staticcheck:
       # Only the correctness rules; the style ones (S, ST, QF) stay off.
       checks: ["SA*"]
@@ -40,6 +45,46 @@ linters:
         path: '_test\.go$'
         text: 'Error return value of `(fmt\.Fprintf?|io\.WriteString|w\.Write)` is not checked'
         source: '(Fprintf?|WriteString)\(w, |w\.Write\('
+      # gosec (#91). A rule is excluded only where all of its warnings were read; every other rule stays on.
+      # A single exception goes in the code: //nolint:gosec // reason.
+      #
+      # Tests: fictional credentials, request cookies built by hand (Secure and HttpOnly mean nothing
+      # there), files in t.TempDir or testdata with any mode, the test binary running itself, small
+      # constant numbers, seeded random data, and local servers that write JSON.
+      - linters: [gosec]
+        path: '_test\.go$'
+        text: '^(G101|G115|G124|G202|G204|G301|G302|G304|G306|G404|G602|G702|G703|G705):'
+      # Test support and the generator of demo covers, run by hand on a disposable folder.
+      - linters: [gosec]
+        path: '^(internal/testfixtures|cmd/demo-covers)/'
+        text: '^(G115|G404|G703):'
+      # These helpers build the whole path from constants, numeric IDs and checked return addresses.
+      - linters: [gosec]
+        text: '^G710:'
+        source: 'http\.Redirect\(w, r, (webassets\.AccountTabURL|profilePath|h\.loginDestination)\('
+      # The database path comes from the configured data folder; the others are names that
+      # os.CreateTemp returned in that same folder.
+      - linters: [gosec]
+        path: '^internal/db/sqlite/(backup|bootstrap)\.go$'
+        text: '^(G304|G703):'
+      # The file name is a UUID inside the image cache.
+      - linters: [gosec]
+        path: '^imagecache/(accent|color)\.go$'
+        text: '^G304:'
+      # internal/webquery bounds the page and the limit, and their product, to 32 bits.
+      - linters: [gosec]
+        text: '^G115:'
+        source: 'int32\((opts|p\.Options)\.(Limit|Page)\)'
+      # Row IDs that SQLite numbers in sequence, in tables whose IDs are int32 everywhere.
+      - linters: [gosec]
+        path: '^internal/db/sqlite/'
+        text: '^G115:'
+        source: 'int32\(id(64)?\)'
+      # Profile and catalog IDs that were int32 (or parsed with 32 bits) before the page model widened them.
+      - linters: [gosec]
+        path: '^internal/webui/'
+        text: '^G115:'
+        source: 'int32\((p\.Profile\.ID|profile|o\.(Artist|Album|Track)ID)\)'
 
 formatters:
   enable:

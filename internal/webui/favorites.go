@@ -103,7 +103,7 @@ func (h *Pages) favoriteAction(w http.ResponseWriter, r *http.Request) {
 			if destination == "" {
 				destination = mediaURL(profile.Slug, "track", int32(id))
 			}
-			http.Redirect(w, r, destination, http.StatusSeeOther)
+			http.Redirect(w, r, destination, http.StatusSeeOther) //nolint:gosec // SafeReturn accepts only known local pages, here inside the profile
 			return
 		}
 	}

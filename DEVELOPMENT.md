@@ -122,6 +122,8 @@ The schema was frozen on 29 November 2026 (decision-017) and unfrozen on 17 Dece
 
 An exception in the code names the linter and the reason: `//nolint:errcheck // the client is gone`. Patterns that are harmless everywhere, such as an unchecked `Close`, are excluded in `.golangci.yml`, each with its reason.
 
+`gosec` looks for security problems. Follow the value to where it comes from (request, imported file, provider, database or constant) before you call a warning harmless: check the value if it comes from outside, or state in the exception what makes it safe. In `.golangci.yml`, a rule is excluded only for tests or for a repeated pattern whose warnings were all read; the other rules stay on in tests too. When the statement continues inside a raw string, put the `//nolint:gosec` comment on the line above it.
+
 ### Demo server
 
 `make demo` starts the real server on fictional data: three profiles (`ana`, `bruno` and `carla`), listens spread over 13 months and generated covers. It uses a temporary folder and port 14180 and makes no external calls. Sign in at `/admin` as `ana` with the password `validation-password`. `make demo.stop` stops it and deletes the folder. `scripts/README.md` has the details, and `scripts/test_demo.py` tests the tool.

@@ -210,6 +210,7 @@ func (s *Sqlite) ListenProvenance(ctx context.Context, profile, track int32, at 
 	// The origin guard keeps a receipted listen's origin equal to its source, so it is read as stored.
 	archiveJoin := `LEFT JOIN archive_events a ON (a.profile_id,a.event_id)=(l.profile_id,l.event_id)`
 	// Archived receipts are historical evidence and cannot enter the live processing queue.
+	//nolint:gosec // the fragments are constants
 	rows, err := s.db.QueryContext(ctx, `SELECT
 		coalesce(a.origin,l.origin),
 		coalesce(e.received_at,CAST(json_extract(a.provenance,'$[0].received_at') AS INTEGER)),coalesce(e.time_precision,json_extract(a.provenance,'$[0].time_precision'),''),

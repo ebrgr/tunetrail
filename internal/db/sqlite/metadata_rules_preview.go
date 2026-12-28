@@ -199,7 +199,7 @@ func previewEffect(ctx context.Context, conn *sql.Conn, r claimedReceipt, own st
 	if err != nil {
 		return effect, err
 	}
-	rows, err := conn.QueryContext(ctx, `SELECT name FROM `+occurrenceArtistNamesFor("?"), identity.match.id, identity.match.id)
+	rows, err := conn.QueryContext(ctx, `SELECT name FROM `+occurrenceArtistNamesFor("?"), identity.match.id, identity.match.id) //nolint:gosec // the subquery is built from constants
 	if err != nil {
 		return effect, err
 	}

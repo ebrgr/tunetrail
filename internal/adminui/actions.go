@@ -239,7 +239,7 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 			return
 		}
 		h.putNoticeData(identity.SessionID, id, summaryKey, importSummary, values)
-		http.Redirect(w, r, target, http.StatusSeeOther)
+		http.Redirect(w, r, target, http.StatusSeeOther) //nolint:gosec // AccountTabURL built the target
 		return
 	case "delete":
 		if !fields(f, "profile_slug", "display_name", "listen_count", "confirm") || f.SingleValue("confirm") != "1" {
@@ -351,5 +351,5 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 			return
 		}
 	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
+	http.Redirect(w, r, target, http.StatusSeeOther) //nolint:gosec // AccountTabURL built the target
 }

@@ -23,8 +23,8 @@ func saveNativeOccurrenceAliases(ctx context.Context, tx *sql.Conn, profile int3
 		if id == 0 {
 			return nil
 		}
-		query := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s WHERE alias=? AND %s<>?)`, table, key)
-		insert := fmt.Sprintf(`INSERT INTO %s(%s,alias,source,is_primary) VALUES(?,?,?,0) ON CONFLICT(%s,alias) DO NOTHING`, table, key, key)
+		query := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s WHERE alias=? AND %s<>?)`, table, key)                                           //nolint:gosec // table and key are constants of the callers below
+		insert := fmt.Sprintf(`INSERT INTO %s(%s,alias,source,is_primary) VALUES(?,?,?,0) ON CONFLICT(%s,alias) DO NOTHING`, table, key, key) //nolint:gosec // table and key are constants of the callers below
 		for _, alias := range slices.Compact(slices.Sorted(slices.Values(names))) {
 			var ownedElsewhere bool
 			if err := tx.QueryRowContext(ctx, query, alias, id).Scan(&ownedElsewhere); err != nil {

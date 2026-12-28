@@ -339,7 +339,7 @@ func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request, id admin.
 		if r.URL.RawQuery != "" {
 			target += "?" + r.URL.RawQuery
 		}
-		http.Redirect(w, r, target+"#settings-time", http.StatusSeeOther)
+		http.Redirect(w, r, target+"#settings-time", http.StatusSeeOther) //nolint:gosec // the path is constant; only the checked query is carried
 		return
 	}
 	if h.settings == nil {
@@ -555,7 +555,7 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 			notice = "Configuration saved. Restart TuneTrail to apply effective changes."
 		}
 		h.putNotice(id.SessionID, 0, notice)
-		http.Redirect(w, r, "/admin/settings/"+tab, http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/settings/"+tab, http.StatusSeeOther) //nolint:gosec // SettingsTab accepted the tab, one of a fixed list
 		return
 	}
 	if errors.Is(err, settings.ErrSettingsDurability) {

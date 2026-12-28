@@ -129,7 +129,7 @@ func Load(dir string) (*Catalog, error) {
 			return nil, fmt.Errorf("invalid language catalog %s", path)
 		}
 		// Nonblocking open and no symlink following also protect against replacement races.
-		f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+		f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0) //nolint:gosec // a constant file name in the installed language folder
 		if err != nil {
 			return nil, fmt.Errorf("language catalog %s: %w", path, err)
 		}
@@ -294,13 +294,13 @@ func (c *Catalog) SetLanguage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid return", http.StatusBadRequest)
 		return
 	}
-	cookie := &http.Cookie{Name: cookieName, Value: choice, Path: "/", HttpOnly: true, Secure: httpx.SecureRequest(r), SameSite: http.SameSiteLaxMode, MaxAge: 31536000}
+	cookie := &http.Cookie{Name: cookieName, Value: choice, Path: "/", HttpOnly: true, Secure: httpx.SecureRequest(r), SameSite: http.SameSiteLaxMode, MaxAge: 31536000} //nolint:gosec // Secure follows the connection; the value is only the language
 	if choice == "auto" {
 		cookie.Value = ""
 		cookie.MaxAge = -1
 	}
 	http.SetCookie(w, cookie)
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	http.Redirect(w, r, next, http.StatusSeeOther) //nolint:gosec // SafeLanguageReturn accepts only known local pages
 }
 
 // Wrap associates a locale with one response without changing shared templates.

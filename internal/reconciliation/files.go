@@ -35,7 +35,7 @@ func WithProfile(ctx context.Context, root string, profile int32, fn func(string
 	if err := privateDir(dir); err != nil {
 		return err
 	}
-	lock, err := os.OpenFile(filepath.Join(dir, strconv.Itoa(int(profile))+".lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	lock, err := os.OpenFile(filepath.Join(dir, strconv.Itoa(int(profile))+".lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600) //nolint:gosec // a numeric profile ID inside the data folder
 	if err != nil {
 		return err
 	}
@@ -95,12 +95,12 @@ func privateDir(dir string) error {
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return errors.New("unsafe reconciliation directory")
 	}
-	return os.Chmod(dir, 0700)
+	return os.Chmod(dir, 0700) //nolint:gosec // a folder needs the execute bit; only the owner has access
 }
 
 // ReadJSON refuses oversized or linked state; a missing file is the only empty-state case.
 func ReadJSON(path string, value any) error {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0) //nolint:gosec // callers join constant or hashed names to the private profile folder
 	if err != nil {
 		return err
 	}

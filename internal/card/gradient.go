@@ -50,5 +50,5 @@ func parseHex(s string) color.RGBA {
 		return color.RGBA{A: 255}
 	}
 	n, _ := strconv.ParseUint(s[1:], 16, 32)
-	return color.RGBA{uint8(n >> 16), uint8(n >> 8), uint8(n), 255}
+	return color.RGBA{uint8(n >> 16), uint8(n >> 8), uint8(n), 255} //nolint:gosec // each byte of the color is taken on purpose
 }

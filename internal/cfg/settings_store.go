@@ -542,7 +542,7 @@ func (s *SettingsStore) Save(ctx context.Context, expectedRevision string, updat
 
 // syncSettingsDir persists the directory entry after atomic replacement.
 func syncSettingsDir(dir string) error {
-	f, err := os.Open(dir)
+	f, err := os.Open(dir) //nolint:gosec // the folder of the configuration file
 	if err != nil {
 		return err
 	}

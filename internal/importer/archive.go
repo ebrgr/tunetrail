@@ -129,7 +129,7 @@ func archiveExportItem(l *export.KoitoListen) (*db.ExportItem, error) {
 		TrackNumber: l.Track.TrackNumber, MBIDSource: l.Track.MBIDSource,
 		MBIDDeclaredAt:        l.Track.MBIDDeclaredAt,
 		RecordingDeclarations: l.Track.MBIDDeclarations,
-		DurationPlayed:        l.DurationPlayed, TrackDuration: int32(l.Track.Duration), TrackAliases: l.Track.Aliases,
+		DurationPlayed:        l.DurationPlayed, TrackDuration: int32(l.Track.Duration), TrackAliases: l.Track.Aliases, //nolint:gosec // validateArchiveListen bounds the duration to 32 bits
 		ReleaseMbid: l.Album.MBID, VariousArtists: l.Album.VariousArtists, ReleaseAliases: l.Album.Aliases,
 		ReleaseImageSource: imagefetch.PublicSource(l.Album.ImageUrl),
 		TrackMetadata:      l.Track.Metadata, ReleaseMetadata: l.Album.Metadata,

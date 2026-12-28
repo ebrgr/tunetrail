@@ -27,7 +27,7 @@ func MoveFile(src, dst string) error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("move %s: not a regular file", src)
 	}
-	in, err := os.Open(src)
+	in, err := os.Open(src) //nolint:gosec // callers pass names listed from the import folder
 	if err != nil {
 		return err
 	}

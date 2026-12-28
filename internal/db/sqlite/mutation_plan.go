@@ -155,7 +155,7 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		}
 	}
 	getAliases := func(id int32) ([]string, error) {
-		rows, e := tx.QueryContext(ctx, `SELECT alias FROM `+aliases+` WHERE `+foreign+`=? ORDER BY is_primary DESC,alias`, id)
+		rows, e := tx.QueryContext(ctx, `SELECT alias FROM `+aliases+` WHERE `+foreign+`=? ORDER BY is_primary DESC,alias`, id) //nolint:gosec // aliases and foreign are constants chosen by the switch
 		if e != nil {
 			return nil, e
 		}
@@ -189,7 +189,7 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		} else {
 			return nil, nil
 		}
-		query := `SELECT r.artist_id,COALESCE((SELECT alias FROM artist_aliases WHERE artist_id=r.artist_id AND is_primary=1 LIMIT 1),''),r.is_primary FROM ` + rel + ` r WHERE r.` + col + `=? ORDER BY r.artist_id`
+		query := `SELECT r.artist_id,COALESCE((SELECT alias FROM artist_aliases WHERE artist_id=r.artist_id AND is_primary=1 LIMIT 1),''),r.is_primary FROM ` + rel + ` r WHERE r.` + col + `=? ORDER BY r.artist_id` //nolint:gosec // rel and col are constants chosen by the kind
 		args := []any{id}
 		if p.Kind == "track" {
 			query = occurrenceArtistCredits
@@ -250,7 +250,7 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		e := tx.QueryRowContext(ctx, q, a...).Scan(&n)
 		return n, e
 	}
-	trackRows, e := tx.QueryContext(ctx, `SELECT id FROM occurrences WHERE id IN (`+tracks+`) ORDER BY id`, args...)
+	trackRows, e := tx.QueryContext(ctx, `SELECT id FROM occurrences WHERE id IN (`+tracks+`) ORDER BY id`, args...) //nolint:gosec // tracks is constant text chosen by the kind
 	if e != nil {
 		return p, e
 	}
@@ -286,7 +286,7 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 	if err != nil {
 		return p, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.display_name,COUNT(*) FROM listens l JOIN listening_profiles p ON p.id=l.profile_id WHERE l.track_id IN (`+tracks+`) GROUP BY p.id,p.display_name ORDER BY p.id`, args...)
+	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.display_name,COUNT(*) FROM listens l JOIN listening_profiles p ON p.id=l.profile_id WHERE l.track_id IN (`+tracks+`) GROUP BY p.id,p.display_name ORDER BY p.id`, args...) //nolint:gosec // tracks is constant text chosen by the kind
 	if err != nil {
 		return p, err
 	}
@@ -322,7 +322,7 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 				destArgs = []any{p.From, p.From}
 			}
 		}
-		destRows, e := tx.QueryContext(ctx, `SELECT p.id,p.display_name,COUNT(*) FROM listens l JOIN listening_profiles p ON p.id=l.profile_id WHERE l.track_id IN (`+destinationTracks+`) GROUP BY p.id,p.display_name ORDER BY p.id`, destArgs...)
+		destRows, e := tx.QueryContext(ctx, `SELECT p.id,p.display_name,COUNT(*) FROM listens l JOIN listening_profiles p ON p.id=l.profile_id WHERE l.track_id IN (`+destinationTracks+`) GROUP BY p.id,p.display_name ORDER BY p.id`, destArgs...) //nolint:gosec // destinationTracks is constant text chosen by the kind
 		if e != nil {
 			return p, e
 		}

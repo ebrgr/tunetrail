@@ -67,6 +67,7 @@ func init() {
 // foldedSpellings lists the distinct stored spellings, other than the received one, that share its
 // casefold-v1 key. The query is only reached after the exact pass found nothing (ISSUE-136).
 func foldedSpellings(ctx context.Context, tx *sql.Conn, query, received string, args ...any) ([]string, error) {
+	//nolint:gosec // query is constant text of the two callers
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT spelling FROM (`+query+`)
 		WHERE spelling<>?1 AND tt_fold(spelling)=tt_fold(?1) ORDER BY spelling LIMIT 33`, append([]any{received}, args...)...)
 	if err != nil {
@@ -88,6 +89,7 @@ func foldedSpellings(ctx context.Context, tx *sql.Conn, query, received string, 
 // by MBID is never folded, and a stored spelling counts only when it names one artist exactly, so the
 // exact resolver run on the substituted name finds that artist (ISSUE-136).
 func foldArtist(ctx context.Context, tx *sql.Conn, profile int32, name string) (string, []string, error) {
+	//nolint:gosec // the condition is built from constants
 	rows, err := tx.QueryContext(ctx, `SELECT a.artist_id,a.alias FROM artist_aliases a
 		WHERE tt_fold(a.alias)=tt_fold(?1) AND a.alias<>?1
 		  AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%')

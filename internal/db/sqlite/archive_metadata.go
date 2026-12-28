@@ -26,6 +26,7 @@ func applyExportMetadata(ctx context.Context, tx *sql.Tx, profile int32, items [
 			return values, nil
 		}
 		// column is one of the three constants below, never input.
+		//nolint:gosec // column is one of three constants
 		rows, err := tx.QueryContext(ctx, `SELECT m.kind,m.value,s.source,min(m.observed_at) FROM descriptive_metadata m
 			JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND m.`+column+`=?
 			GROUP BY m.kind,m.value,s.source ORDER BY m.kind,m.value,s.source`, profile, id)

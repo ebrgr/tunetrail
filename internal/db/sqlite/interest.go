@@ -85,12 +85,12 @@ func buildInterestBuckets(ctx context.Context, timestamps []int64, count int, no
 	}
 	// Unsigned subtraction and quotient/remainder avoid overflow for ancient
 	// timestamps without multiplying the entire time span by the bucket count.
-	span := uint64(now) - uint64(start)
-	n := uint64(count)
+	span := uint64(now) - uint64(start) //nolint:gosec // modular subtraction is exact because start <= now
+	n := uint64(count)                  //nolint:gosec // count is a small positive number
 	boundaries := make([]int64, count+1)
 	for i := range boundaries {
 		k := uint64(i)
-		boundaries[i] = int64(uint64(start) + (span/n)*k + (span%n)*k/n)
+		boundaries[i] = int64(uint64(start) + (span/n)*k + (span%n)*k/n) //nolint:gosec // modular sum: the result lies between start and now
 	}
 	buckets := make([]db.InterestBucket, count)
 	for i := range buckets {

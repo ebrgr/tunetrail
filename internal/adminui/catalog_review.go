@@ -252,7 +252,7 @@ func (h *Handler) confirmCatalog(w http.ResponseWriter, r *http.Request, identit
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
+	http.Redirect(w, r, target, http.StatusSeeOther) //nolint:gosec // the target is built from the profile slug and a numeric ID
 }
 
 // returnTask names the editor task a cancelled review returns to; a split starts from the editor.

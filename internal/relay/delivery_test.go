@@ -106,7 +106,7 @@ func TestDeliverTransportFailures(t *testing.T) {
 	delivery := NewDeliverer(allow, nil)
 	require.Equal(t, TLS, delivery.Deliver(t.Context(), server.URL, fixtureToken, nil).Class)
 	oldTLS := httptest.NewUnstartedServer(server.Config.Handler)
-	oldTLS.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11}
+	oldTLS.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11} //nolint:gosec // the test needs a server with old TLS versions
 	oldTLS.StartTLS()
 	defer oldTLS.Close()
 	require.Equal(t, TLS, delivery.Deliver(t.Context(), oldTLS.URL, fixtureToken, nil).Class)

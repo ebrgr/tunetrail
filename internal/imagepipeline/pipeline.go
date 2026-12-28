@@ -195,7 +195,7 @@ func hasPNGAnimation(data []byte) bool {
 		if next > uint64(len(data)) {
 			return false
 		}
-		offset = int(next)
+		offset = int(next) //nolint:gosec // next is at most len(data)
 	}
 	return false
 }

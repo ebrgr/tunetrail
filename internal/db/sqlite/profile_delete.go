@@ -104,7 +104,7 @@ func profileDeleteIn(ctx context.Context, tx *sql.Tx, profile int32, kind string
 	}
 	// A change to the reviewed credit set also requires a fresh confirmation.
 	if kind != "artist" {
-		creditQuery := `SELECT DISTINCT name FROM ` + occurrenceArtistNamesFor("?") + ` ORDER BY name COLLATE BINARY`
+		creditQuery := `SELECT DISTINCT name FROM ` + occurrenceArtistNamesFor("?") + ` ORDER BY name COLLATE BINARY` //nolint:gosec // the subquery is built from constants
 		creditArgs := []any{id, id}
 		if kind == "album" {
 			creditQuery = `SELECT DISTINCT a.name FROM ` + albumArtistRelations + ` c JOIN artists_with_name a ON a.id=c.artist_id WHERE c.release_id=? ORDER BY a.name COLLATE BINARY`
@@ -193,7 +193,7 @@ func (s *Sqlite) ApplyProfileDelete(ctx context.Context, expected db.ProfileDele
 		}
 	}
 	// Event cascades discard receipts and relay work in this transaction.
-	result, err := tx.ExecContext(ctx, `DELETE FROM listens WHERE profile_id=? AND rowid IN (SELECT rowid FROM (`+selection+`))`, append([]any{expected.ProfileID}, args...)...)
+	result, err := tx.ExecContext(ctx, `DELETE FROM listens WHERE profile_id=? AND rowid IN (SELECT rowid FROM (`+selection+`))`, append([]any{expected.ProfileID}, args...)...) //nolint:gosec // selection is constant text chosen by the kind
 	if err != nil {
 		return 0, staleWriteConflict(fmt.Errorf("delete profile listens: %w", err))
 	}

@@ -86,7 +86,7 @@ func (s *Sqlite) DeleteListensByRecordingMSID(ctx context.Context, msid string, 
 	for _, id := range events {
 		args = append(args, id)
 	}
-	result, err := tx.ExecContext(ctx, `DELETE FROM listens WHERE profile_id=? AND event_id IN (`+inMarks(len(events))+`)`, args...)
+	result, err := tx.ExecContext(ctx, `DELETE FROM listens WHERE profile_id=? AND event_id IN (`+inMarks(len(events))+`)`, args...) //nolint:gosec // inMarks returns only question marks
 	if err != nil {
 		return 0, err
 	}
@@ -101,6 +101,7 @@ func (s *Sqlite) DeleteListensByRecordingMSID(ctx context.Context, msid string, 
 	for _, id := range tracks {
 		args = append(args, id)
 	}
+	//nolint:gosec // inMarks returns only question marks
 	if _, err = tx.ExecContext(ctx, `DELETE FROM ingest_events WHERE profile_id=? AND event_id IS NULL
 		AND state='pending_duplicate' AND listened_at=? AND occurrence_id IN (`+inMarks(len(tracks))+`)`, args...); err != nil {
 		return 0, err

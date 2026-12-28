@@ -21,12 +21,12 @@ const SessionCookie = "tunetrail_session"
 
 // SetSessionCookie uses the expiration actually committed by the authentication store.
 func SetSessionCookie(w http.ResponseWriter, r *http.Request, s *models.Session) {
-	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: s.ID.String(), Expires: s.ExpiresAt, Path: "/", HttpOnly: true, Secure: SecureRequest(r), SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: s.ID.String(), Expires: s.ExpiresAt, Path: "/", HttpOnly: true, Secure: SecureRequest(r), SameSite: http.SameSiteStrictMode}) //nolint:gosec // Secure follows the connection, so sign-in also works over HTTP at home
 }
 
 // ClearSessionCookie mirrors the session cookie's security attributes.
 func ClearSessionCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: SecureRequest(r), SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: SecureRequest(r), SameSite: http.SameSiteStrictMode, MaxAge: -1}) //nolint:gosec // the attributes match the cookie being removed
 }
 
 // SessionIdentity rejects ambiguous cookies and resolves the actor again on every request.

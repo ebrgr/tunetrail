@@ -38,7 +38,7 @@ func Icon(name string) template.HTML {
 	if err != nil {
 		return ""
 	}
-	return template.HTML(data)
+	return template.HTML(data) //nolint:gosec // an icon of the installed assets, never catalog or user text
 }
 
 // AvatarIcon maps a stored avatar icon to its bundled SVG name; unknown values show initials.

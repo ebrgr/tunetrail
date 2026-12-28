@@ -74,6 +74,7 @@ func (s *Sqlite) LinkOccurrenceCredit(ctx context.Context, occurrence int32, pos
 	if occurrence <= 0 || position < 0 || name == "" || artist <= 0 {
 		return db.ErrInvalidInput
 	}
+	//nolint:gosec // the condition is built from constants
 	result, err := s.db.ExecContext(ctx, `UPDATE occurrence_credits AS c SET artist_id=?
  WHERE c.occurrence_id=? AND c.position=? AND c.name=? COLLATE BINARY AND c.artist_id IS NULL
  AND EXISTS (SELECT 1 FROM occurrences o WHERE o.id=c.occurrence_id AND o.release_id IS NULL)
@@ -113,13 +114,14 @@ func relinkMergedStandaloneCredits(ctx context.Context, tx *sql.Tx, from, to int
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='occurrence_credits')`).Scan(&available); err != nil || !available {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE occurrence_credits SET artist_id=? WHERE (occurrence_id,position) IN (`+mergedStandaloneCredits()+`)`, to, from, to, from, to)
+	_, err := tx.ExecContext(ctx, `UPDATE occurrence_credits SET artist_id=? WHERE (occurrence_id,position) IN (`+mergedStandaloneCredits()+`)`, to, from, to, from, to) //nolint:gosec // the subquery is built from constants
 	return err
 }
 
 // createUnknownStandaloneCredits also handles an accepted reuse of an old unresolved occurrence.
 // Known or ambiguous names are left for the explicit editor or an artist merge.
 func createUnknownStandaloneCredits(ctx context.Context, tx *sql.Conn, occurrence int64, proof occurrenceProof, images map[string]string) error {
+	//nolint:gosec // the subquery is built from constants
 	rows, err := tx.QueryContext(ctx, `SELECT c.position,c.name FROM occurrence_credits c WHERE c.occurrence_id=? AND c.artist_id IS NULL
  AND NOT EXISTS (`+standaloneArtistCandidates("c.name", "?")+`)`, occurrence, proof.profile, proof.profile)
 	if err != nil {

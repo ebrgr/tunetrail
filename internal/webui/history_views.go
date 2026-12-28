@@ -257,7 +257,7 @@ func (h *Pages) loadSessionList(ctx context.Context, p *LivePage, path, order st
 	page := max(p.Options.Page, 1)
 	start := min((page-1)*sessionsPerPage, len(cards))
 	end := min(start+sessionsPerPage, len(cards))
-	p.Pager = pageInfo(int32(page), int64(len(cards)), end < len(cards))
+	p.Pager = pageInfo(int32(page), int64(len(cards)), end < len(cards)) //nolint:gosec // internal/webquery bounds the page to 32 bits
 	view.Empty = len(cards) == 0
 	for i, s := range cards[start:end] {
 		card, err := h.sessionCard(ctx, p, all, s, now, loc)

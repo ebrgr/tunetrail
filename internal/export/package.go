@@ -159,11 +159,11 @@ func writePackageImages(ctx context.Context, archive *zip.Writer, store db.Expor
 				return err
 			}
 			path := imagecache.BuildImagePath(image.Image, imagecache.ImageSizeSource)
-			data, err := os.ReadFile(path)
+			data, err := os.ReadFile(path) //nolint:gosec // BuildImagePath uses only a UUID inside the image cache
 			if os.IsNotExist(err) && image.Source != "" {
 				// Covers are fetched on first view, so some may not be on disk yet.
 				if err = downloadCover(ctx, image); err == nil {
-					data, err = os.ReadFile(path)
+					data, err = os.ReadFile(path) //nolint:gosec // BuildImagePath uses only a UUID inside the image cache
 				}
 			}
 			if err != nil || len(data) == 0 || len(data) > imagepipeline.MaxBytes {

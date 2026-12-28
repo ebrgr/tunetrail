@@ -290,7 +290,7 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 		return err
 	}
 	// Replace the old MBID-specific answer atomically when the identifier changes.
-	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO enrichment_absences(profile_id,source_id,`+column+`,mbid,partial) SELECT ?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance=?) DESC, id LIMIT 1),?,?,?`, c.profile, source, key, key, entityID, mbid, partial)
+	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO enrichment_absences(profile_id,source_id,`+column+`,mbid,partial) SELECT ?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance=?) DESC, id LIMIT 1),?,?,?`, c.profile, source, key, key, entityID, mbid, partial) //nolint:gosec // column is a constant chosen by the switch
 	return err
 }
 
@@ -331,7 +331,7 @@ func clearEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 	if id == 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM enrichment_absences WHERE profile_id=? AND `+column+`=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, c.profile, id, source, instance)
+	_, err := tx.ExecContext(ctx, `DELETE FROM enrichment_absences WHERE profile_id=? AND `+column+`=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, c.profile, id, source, instance) //nolint:gosec // column is a constant chosen by the switch
 	return err
 }
 

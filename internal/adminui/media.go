@@ -537,7 +537,7 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			task = "listens"
 		}
 		if task != "" {
-			http.Redirect(w, r, base+"/"+task+"?"+query.Encode(), http.StatusSeeOther)
+			http.Redirect(w, r, base+"/"+task+"?"+query.Encode(), http.StatusSeeOther) //nolint:gosec // the base has the profile slug and a numeric ID; the task is a constant
 			return
 		}
 	}
@@ -943,7 +943,7 @@ func (h *Handler) mediaAction(w http.ResponseWriter, r *http.Request, identity a
 			target = u.String()
 		}
 	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
+	http.Redirect(w, r, target, http.StatusSeeOther) //nolint:gosec // SafeReturn checked the address, or it is built from the slug and a numeric ID
 }
 
 // actionTask preserves old mutation endpoints while selecting their full-page destination.

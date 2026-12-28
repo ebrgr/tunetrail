@@ -64,6 +64,6 @@ func (h *Pages) RedirectLegacy(w http.ResponseWriter, r *http.Request) bool {
 		target = "/" + url.PathEscape(profiles[0].Slug) + destination
 	}
 	w.Header().Add("Vary", "Cookie")
-	http.Redirect(w, r, target, http.StatusFound)
+	http.Redirect(w, r, target, http.StatusFound) //nolint:gosec // safeNext accepts only the known legacy pages
 	return true
 }

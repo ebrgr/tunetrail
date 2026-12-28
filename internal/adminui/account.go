@@ -30,7 +30,7 @@ type accountState struct {
 
 // Fixed, non-secret card messages; their keys live in adminMessages.
 const (
-	msgPasswordInvalid  = "Use between 8 and 72 characters."
+	msgPasswordInvalid  = "Use between 8 and 72 characters." //nolint:gosec // messages of the password form, not a password
 	msgPasswordWrong    = "The current password is not correct."
 	msgPasswordMismatch = "The password and confirmation do not match."
 )

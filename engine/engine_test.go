@@ -24,7 +24,7 @@ func getTestGetenv() func(string) string {
 		panic(err)
 	}
 
-	listener, err := net.Listen("tcp", ":0")
+	listener, err := net.Listen("tcp", ":0") //nolint:gosec // it only finds a port that is free on every address
 	if err != nil {
 		panic(fmt.Errorf("failed to get an open port: %w", err))
 	}
