@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -18,7 +19,8 @@ import (
 )
 
 // Finds any images in all image_cache folders and deletes them if they are not associated with
-// an album or artist.
+// an album or artist. The first failed association check is returned with its image ID instead of
+// logged here, so the caller reports a failure once (#86).
 func PruneOrphanedImages(ctx context.Context, store db.ImageStore) error {
 	// A canceled collection must not remain blocked behind publication.
 	unlockPublication, err := imagecache.LockPublicationContext(ctx)
@@ -41,8 +43,9 @@ func PruneOrphanedImages(ctx context.Context, store db.ImageStore) error {
 		if !seen {
 			exists, err = store.ImageHasAssociation(ctx, imageID)
 			if err != nil {
-				l.Err(err).Msgf("PruneOrphanedImages: Failed to query image association for image with ID %s", imageID.String())
-				collectionErr = err
+				if collectionErr == nil {
+					collectionErr = fmt.Errorf("check association of image %s: %w", imageID, err)
+				}
 				return
 			}
 			memo[imageID] = exists
@@ -59,13 +62,7 @@ func PruneOrphanedImages(ctx context.Context, store db.ImageStore) error {
 	})
 
 	l.Info().Msgf("PruneOrphanedImages: Purged %d images", count)
-	if iterationErr != nil {
-		return iterationErr
-	}
-	if collectionErr != nil {
-		return fmt.Errorf("check image association: %w", collectionErr)
-	}
-	return nil
+	return errors.Join(iterationErr, collectionErr)
 }
 
 // The provider lookups are variables so tests can replace the network with fakes (ISSUE-307).
@@ -93,7 +90,7 @@ func FetchMissingArtistImages(ctx context.Context, store db.ArtistStore) error {
 	if err != nil {
 		return fmt.Errorf("FetchMissingArtistImages: failed to choose where to start: %w", err)
 	}
-	attempted, cut, err := startupBackfill(start,
+	attempted, cut, err := startupBackfill(ctx, start,
 		func(from int32) ([]*models.Artist, error) {
 			l.Debug().Int32("ID", from).Msg("Fetching artist images to backfill from ID")
 			return store.ArtistsWithoutImages(ctx, from)
@@ -144,6 +141,10 @@ func fetchArtistImage(ctx context.Context, store db.ArtistStore, artist *models.
 		Msg("FetchMissingArtistImages: Attempting to fetch missing artist image")
 
 	imgUrl, imgErr := lookupArtistImage(ctx, artistImageOpts(ctx, store, artist))
+	// A lookup ended by a shutdown is not a failure to report; one out of time is (#86).
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return false
+	}
 	if imgErr != nil || imgUrl == "" {
 		l.Err(imgErr).
 			Str("name", artist.Name).
@@ -176,7 +177,7 @@ func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore) error {
 	if err != nil {
 		return fmt.Errorf("FetchMissingAlbumImages: failed to choose where to start: %w", err)
 	}
-	attempted, cut, err := startupBackfill(start,
+	attempted, cut, err := startupBackfill(ctx, start,
 		func(from int32) ([]*models.Album, error) {
 			l.Debug().Int32("ID", from).Msg("Fetching album images to backfill from ID")
 			return store.AlbumsWithoutImages(ctx, from)
@@ -205,6 +206,10 @@ func fetchAlbumImage(ctx context.Context, store db.AlbumStore, album *models.Alb
 		Msg("FetchMissingAlbumImages: Attempting to fetch missing album image")
 
 	imgUrl, imgErr := lookupAlbumImage(ctx, albumImageOpts(album))
+	// A lookup ended by a shutdown is not a failure to report; one out of time is (#86).
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return false
+	}
 	if imgErr != nil || imgUrl == "" {
 		l.Err(imgErr).
 			Str("name", album.Title).

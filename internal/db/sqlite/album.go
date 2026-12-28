@@ -170,6 +170,7 @@ func (s *Sqlite) GetAlbumWithNoMbzIDByTitles(ctx context.Context, artistId int32
 }
 
 // SaveAlbum keeps owner-import identities out of the global MBID namespace.
+// A failure to save the extra aliases is returned, as SaveArtist does (#86).
 func (s *Sqlite) SaveAlbum(ctx context.Context, opts db.SaveAlbumOpts) (*models.Album, error) {
 	if db.ImportedCatalogProfile(ctx) > 0 {
 		opts.MusicBrainzID = uuid.Nil
@@ -225,7 +226,9 @@ func (s *Sqlite) SaveAlbum(ctx context.Context, opts db.SaveAlbumOpts) (*models.
 	}
 
 	if len(opts.Aliases) > 0 {
-		s.SaveAlbumAliases(ctx, id, opts.Aliases, "MusicBrainz")
+		if err := s.SaveAlbumAliases(ctx, id, opts.Aliases, "MusicBrainz"); err != nil {
+			return nil, fmt.Errorf("SaveAlbum: SaveAlbumAliases: %w", err)
+		}
 	}
 
 	ret := &models.Album{
@@ -245,6 +248,7 @@ func (s *Sqlite) SaveAlbum(ctx context.Context, opts db.SaveAlbumOpts) (*models.
 }
 
 // SaveAlbumAliases retains owner-import provenance for every alias.
+// A failed read of the existing aliases stops before anything is written (#86).
 func (s *Sqlite) SaveAlbumAliases(ctx context.Context, id int32, aliases []string, source string) error {
 	source = db.ImportedAliasSource(ctx, source)
 	if id == 0 {
@@ -273,10 +277,17 @@ func (s *Sqlite) SaveAlbumAliases(ctx context.Context, id int32, aliases []strin
 	}
 	for rows.Next() {
 		var a string
-		rows.Scan(&a)
+		if err := rows.Scan(&a); err != nil {
+			rows.Close()
+			return fmt.Errorf("SaveAlbumAliases: scan existing: %w", err)
+		}
 		aliases = append(aliases, a)
 	}
+	// Close before writing on the same transaction.
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("SaveAlbumAliases: read existing: %w", err)
+	}
 
 	utils.Unique(&aliases)
 	for _, alias := range aliases {

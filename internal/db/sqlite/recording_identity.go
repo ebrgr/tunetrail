@@ -111,6 +111,10 @@ func separateUnprovenSiblings(ctx context.Context, w recordingWriter, recording,
 	if err := rows.Close(); err != nil {
 		return err
 	}
+	// Close does not report an interrupted read, and a partial list must not be moved (#86).
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	if len(siblings) == 0 {
 		return nil
 	}
@@ -146,6 +150,10 @@ func (s *Sqlite) requeueOccurrenceLookups(ctx context.Context, w recordingWriter
 		profiles = append(profiles, profile)
 	}
 	if err := rows.Close(); err != nil {
+		return err
+	}
+	// Close does not report an interrupted read, and a partial list must not be requeued (#86).
+	if err := rows.Err(); err != nil {
 		return err
 	}
 	for _, profile := range profiles {

@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/ebrgr/tunetrail/internal/db"
@@ -33,6 +34,10 @@ func BackfillTrackDurationsFromMusicBrainz(
 			Msg("BackfillTrackDurationsFromMusicBrainz: Backfilling duration from MusicBrainz")
 
 		mbzTrack, err := mbzCaller.GetTrack(ctx, *track.MbzID)
+		// A lookup ended by a shutdown is not a failure to report; one out of time is (#86).
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return
+		}
 		if err != nil {
 			l.Err(err).
 				Str("title", track.Title).
@@ -64,7 +69,7 @@ func BackfillTrackDurationsFromMusicBrainz(
 				Msg("BackfillTrackDurationsFromMusicBrainz: Track duration backfilled successfully")
 		}
 	}
-	attempted, cut, err := startupBackfill(start,
+	attempted, cut, err := startupBackfill(ctx, start,
 		func(from int32) ([]*models.Track, error) {
 			l.Debug().Int32("ID", from).Msg("Fetching tracks to backfill from ID")
 			return store.GetTracksWithNoDurationButHaveMbzID(ctx, from)

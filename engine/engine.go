@@ -113,6 +113,17 @@ func connectDB(l *zerolog.Logger) (db.DB, error) {
 	return store, nil
 }
 
+// runStartupTask runs one background task and logs its final error with its name, leaving the server
+// running. A task ended by the shutdown is not a failure (#86).
+func runStartupTask(ctx context.Context, name string, task func(context.Context) error) {
+	err := task(ctx)
+	// Drivers may report the interruption with an error of their own, so the context decides.
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	logger.FromContext(ctx).Error().Err(err).Str("task", name).Msg("Engine: Startup task failed")
+}
+
 func Run(
 	getenv func(string) string,
 	w io.Writer,
@@ -315,6 +326,9 @@ func Run(
 	}()
 
 	l.Info().Msg("Engine: Beginning startup tasks...")
+	// The shutdown cancels these tasks before the database closes (#86).
+	tasksCtx, stopTasks := context.WithCancel(ctx)
+	defer stopTasks()
 
 	l.Debug().Msg("Engine: Checking import configuration")
 	// The cover search starts after the folder import, so it cannot give a restored item a guessed
@@ -331,18 +345,28 @@ func Run(
 			return
 		}
 		l.Info().Msg("Engine: Attempting to fetch missing artist images")
-		go catalog.FetchMissingArtistImages(ctx, store)
+		go runStartupTask(tasksCtx, "missing artist images", func(ctx context.Context) error {
+			return catalog.FetchMissingArtistImages(ctx, store)
+		})
 		l.Info().Msg("Engine: Attempting to fetch missing album images")
-		go catalog.FetchMissingAlbumImages(ctx, store)
+		go runStartupTask(tasksCtx, "missing album images", func(ctx context.Context) error {
+			return catalog.FetchMissingAlbumImages(ctx, store)
+		})
 	}()
 
 	l.Info().Msg("Engine: Pruning orphaned images")
-	go catalog.PruneOrphanedImages(logger.NewContext(l), store)
+	go runStartupTask(tasksCtx, "orphaned images", func(ctx context.Context) error {
+		return catalog.PruneOrphanedImages(ctx, store)
+	})
 	l.Info().Msg("Engine: Checking image cache migration status")
-	go catalog.MigrateImageCache(logger.NewContext(l), store)
+	go runStartupTask(tasksCtx, "image cache migration", func(ctx context.Context) error {
+		return catalog.MigrateImageCache(ctx, store)
+	})
 	if cfg.BackfillMediaOnStartup() {
 		l.Info().Msg("Engine: Running duration backfill task")
-		go catalog.BackfillTrackDurationsFromMusicBrainz(ctx, store, mbzC)
+		go runStartupTask(tasksCtx, "track durations", func(ctx context.Context) error {
+			return catalog.BackfillTrackDurationsFromMusicBrainz(ctx, store, mbzC)
+		})
 	} else {
 		l.Info().Msg("Engine: Startup duration backfill is disabled")
 	}
@@ -366,6 +390,7 @@ func Run(
 	started := time.Now()
 	stopClaims()
 	stopIngest()
+	stopTasks()
 	grace := time.AfterFunc(time.Until(started.Add(4*time.Second)), cancelRelay)
 	defer grace.Stop()
 	admissionCtx, stopAdmission := context.WithDeadline(context.WithoutCancel(ctx), started.Add(4*time.Second))

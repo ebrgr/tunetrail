@@ -9,6 +9,7 @@
 ### Fixed
 
 - Album merge reviews explain when listens received through the ListenBrainz API prevent a merge, and offer the other direction when it works (#73).
+- Startup tasks that fail, such as the search for missing covers, now leave an error in the server log instead of ending silently (#86).
 
 ## [0.1.19] - 2026-12-23
 

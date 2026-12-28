@@ -41,43 +41,46 @@ func (s *Sqlite) GetImageSource(ctx context.Context, image uuid.UUID) (string, e
 	return src.String, nil
 }
 
+// GetUserUploadedImageIDs returns the complete list or an error, because the image cache migration
+// deletes every file that is not listed (#86).
 func (s *Sqlite) GetUserUploadedImageIDs(ctx context.Context) ([]uuid.UUID, error) {
 	ret := make([]uuid.UUID, 0)
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT image FROM artists WHERE image_source = 'User Upload' AND image IS NOT NULL`)
-	if err != nil {
-		return nil, fmt.Errorf("GetUserUploadedImageIDs: %w", err)
-	}
-	for rows.Next() {
-		var imgidstr string
-		err := rows.Scan(&imgidstr)
+	for _, query := range []string{
+		`SELECT image FROM artists WHERE image_source = 'User Upload' AND image IS NOT NULL`,
+		`SELECT image FROM releases WHERE image_source = 'User Upload' AND image IS NOT NULL`,
+	} {
+		ids, err := s.readImageIDs(ctx, query)
 		if err != nil {
-			return nil, fmt.Errorf("GetUserUploadedImageIDs: rows.Scan: %w", err)
+			return nil, fmt.Errorf("GetUserUploadedImageIDs: %w", err)
 		}
-		imgid, err := uuid.Parse(imgidstr)
-		if err != nil {
-			return nil, fmt.Errorf("GetUserUploadedImageIDs: uuid.Parse: %w", err)
-		}
-		ret = append(ret, imgid)
-	}
-	rows, err = s.db.QueryContext(ctx, `
-		SELECT image FROM releases WHERE image_source = 'User Upload' AND image IS NOT NULL`)
-	if err != nil {
-		return nil, fmt.Errorf("GetUserUploadedImageIDs: %w", err)
-	}
-	for rows.Next() {
-		var imgidstr string
-		err := rows.Scan(&imgidstr)
-		if err != nil {
-			return nil, fmt.Errorf("GetUserUploadedImageIDs: rows.Scan: %w", err)
-		}
-		imgid, err := uuid.Parse(imgidstr)
-		if err != nil {
-			return nil, fmt.Errorf("GetUserUploadedImageIDs: uuid.Parse: %w", err)
-		}
-		ret = append(ret, imgid)
+		ret = append(ret, ids...)
 	}
 	return ret, nil
+}
+
+// readImageIDs reads one column of image IDs and closes its rows on every path (#86).
+func (s *Sqlite) readImageIDs(ctx context.Context, query string) ([]uuid.UUID, error) {
+	rows, err := s.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []uuid.UUID
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, fmt.Errorf("rows.Scan: %w", err)
+		}
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return nil, fmt.Errorf("uuid.Parse: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows.Err: %w", err)
+	}
+	return ids, nil
 }
 
 // ListeningImageExists probes image-linked occurrences directly before checking the allowed profile.

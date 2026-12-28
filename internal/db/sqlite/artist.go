@@ -193,6 +193,7 @@ func (s *Sqlite) SaveArtist(ctx context.Context, opts db.SaveArtistOpts) (*model
 }
 
 // SaveArtistAliases retains owner-import provenance for every alias.
+// A failed read of the existing aliases stops before anything is written (#86).
 func (s *Sqlite) SaveArtistAliases(ctx context.Context, id int32, aliases []string, source string) error {
 	source = db.ImportedAliasSource(ctx, source)
 	if id == 0 {
@@ -221,10 +222,17 @@ func (s *Sqlite) SaveArtistAliases(ctx context.Context, id int32, aliases []stri
 	}
 	for rows.Next() {
 		var a string
-		rows.Scan(&a)
+		if err := rows.Scan(&a); err != nil {
+			rows.Close()
+			return fmt.Errorf("SaveArtistAliases: scan existing: %w", err)
+		}
 		aliases = append(aliases, a)
 	}
+	// Close before writing on the same transaction.
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("SaveArtistAliases: read existing: %w", err)
+	}
 
 	utils.Unique(&aliases)
 	for _, alias := range aliases {

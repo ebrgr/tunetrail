@@ -280,6 +280,7 @@ func attachBridgedRecording(ctx context.Context, tx bridgedTrackWriter, occurren
 }
 
 // SaveTrackAliases retains owner-import provenance for every alias.
+// A failed read of the existing aliases stops before anything is written (#86).
 func (s *Sqlite) SaveTrackAliases(ctx context.Context, id int32, aliases []string, source string) error {
 	source = db.ImportedAliasSource(ctx, source)
 	if id == 0 {
@@ -308,10 +309,17 @@ func (s *Sqlite) SaveTrackAliases(ctx context.Context, id int32, aliases []strin
 	}
 	for rows.Next() {
 		var a string
-		rows.Scan(&a)
+		if err := rows.Scan(&a); err != nil {
+			rows.Close()
+			return fmt.Errorf("SaveTrackAliases: scan existing: %w", err)
+		}
 		aliases = append(aliases, a)
 	}
+	// Close before writing on the same transaction.
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("SaveTrackAliases: read existing: %w", err)
+	}
 
 	utils.Unique(&aliases)
 	for _, alias := range aliases {
