@@ -58,11 +58,12 @@ func fuzzyScore(query, target string) float64 {
 // partial matches read first (#68). Any name of the entity can match, but each entity is one row with
 // its best rank: exact name, exact alternative name, name prefix, alternative prefix, then the rest;
 // shorter names, closer to the typed text, come first within a rank. A profile search ignores the
-// alternative names another profile imported. The arguments are constant SQL: the alias table, its
+// alternative names another profile imported. CROSS JOIN makes SQLite filter the names before reading
+// their entities, whatever the table statistics say. The arguments are constant SQL: the alias table, its
 // entity column, the view and name column to read, extra columns, and the heard-by-profile set.
 func catalogSearch(aliases, key, view, name, columns, heard string) string {
 	return `SELECT e.id, MIN(e.` + name + `) AS name, e.musicbrainz_id, e.image` + columns + `
-		FROM ` + aliases + ` n JOIN ` + view + ` e ON e.id = n.` + key + `
+		FROM ` + aliases + ` n CROSS JOIN ` + view + ` e ON e.id = n.` + key + `
 		WHERE n.alias GLOB ?
 		AND (? = 0 OR (n.is_primary = 1 OR n.source NOT LIKE '` + db.ImportedAliasPrefix + `%' OR n.source = ?)
 			AND e.id IN (` + heard + `))

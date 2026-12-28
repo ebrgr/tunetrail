@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"slices"
 	"testing"
@@ -81,17 +82,20 @@ func TestSearchScale68(t *testing.T) {
 				}
 				samples = samples[1:]
 				slices.Sort(samples)
-				t.Logf("%-8s profile=%d %-16q found=%2d median=%s max=%s", name, profile, q, found, samples[10], samples[19])
+				t.Logf("%-10s profile=%d %-16q found=%2d median=%s max=%s", name, profile, q, found, samples[10], samples[19])
 			}
 		}
 	}
-	measure("artists", func(ctx context.Context, q string) (int, error) {
-		r, err := s.SearchArtists(ctx, q, db.SearchLimit)
-		return len(r), err
-	})
-	measure("albums", func(ctx context.Context, q string) (int, error) {
-		r, err := s.SearchAlbums(ctx, q, db.SearchLimit)
-		return len(r), err
-	})
+	// The instant preview reads eight rows per keystroke; the page and the merge screens read the full limit.
+	for _, limit := range []int{8, db.SearchLimit} {
+		measure(fmt.Sprintf("artists/%d", limit), func(ctx context.Context, q string) (int, error) {
+			r, err := s.SearchArtists(ctx, q, limit)
+			return len(r), err
+		})
+		measure(fmt.Sprintf("albums/%d", limit), func(ctx context.Context, q string) (int, error) {
+			r, err := s.SearchAlbums(ctx, q, limit)
+			return len(r), err
+		})
+	}
 	measure("tracks", func(ctx context.Context, q string) (int, error) { r, err := s.SearchTracks(ctx, q); return len(r), err })
 }

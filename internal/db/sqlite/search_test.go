@@ -128,3 +128,17 @@ func TestSearchProfileScope68(t *testing.T) {
 		})
 	}
 }
+
+// TestTrackSearchUnicodeLimit68 keeps an accented exact title beyond fifty partial matches in another case.
+func TestTrackSearchUnicodeLimit68(t *testing.T) {
+	s := mergeFixture(t)
+	for i := 100; i < 180; i++ {
+		seedSearchEntry(t, s, i, 1, fmt.Sprintf("Entry %d", i))
+	}
+	execSQL(t, s, `UPDATE track_aliases SET alias='The Élan '||track_id WHERE track_id>=100;
+		UPDATE track_aliases SET alias='élan' WHERE track_id=179`)
+	tracks, err := s.SearchTracks(db.WithProfile(t.Context(), 1), "ÉLAN")
+	require.NoError(t, err)
+	require.Len(t, tracks, 8)
+	require.EqualValues(t, 179, tracks[0].ID)
+}
