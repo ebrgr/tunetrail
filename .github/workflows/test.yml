@@ -35,7 +35,8 @@ jobs:
         run: python3 scripts/version.py --check-not-lower
       - name: Validate language catalogs and localization
         run: go test ./internal/i18n ./internal/webui -run 'Test(Catalog|PresentationLocale|LocalizedRelativeTime)'
-      # make check includes the end-to-end journeys (scripts/e2e.py) and the
+      # make check includes golangci-lint (the version pinned in
+      # scripts/golangci-lint.sh), the end-to-end journeys (scripts/e2e.py) and the
       # unit tests of the version and issue workflow scripts.
       - run: make check
       - name: Verify static Linux builds

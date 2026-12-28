@@ -56,7 +56,7 @@ When the server starts on a database with an older schema, it logs one warning, 
 
 | Command | What it does |
 | --- | --- |
-| `make check` | The quality gate used locally, in CI and by the task targets: `api.vet`, `api.test`, `ui.assets.check` and `e2e` |
+| `make check` | The quality gate used locally, in CI and by the task targets: `api.vet`, `lint`, `api.test`, `ui.assets.check` and `e2e` |
 | `make api.vet` | Run `go vet` |
 | `make lint` | Run golangci-lint with the linters in `.golangci.yml`; the first run installs the pinned version in `.bin/` |
 | `make format` | Format the Go code with `gofmt` and `goimports`, using the same tool |

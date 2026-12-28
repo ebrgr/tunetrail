@@ -89,7 +89,8 @@ docs.dev:
 
 # check is the quality gate used locally, in CI and by issue.review, issue.merge and release.
 # The complete Go suite already covers the UI packages, so run their checks once.
-check: api.vet api.test ui.assets.check e2e
+# lint comes before the tests because it is quick; with -j they all run side by side.
+check: api.vet lint api.test ui.assets.check e2e
 
 # Starts isolated loopback servers on fictional data; never uses the database in .env.
 E2E_JOBS ?= 2
