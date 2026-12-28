@@ -10,6 +10,9 @@ import (
 	"github.com/google/uuid"
 )
 
+// SearchLimit bounds the artists and the albums listed by the search page and the merge screens.
+const SearchLimit = 50
+
 type ArtistStore interface {
 	GetArtist(ctx context.Context, opts GetArtistOpts) (*models.Artist, error)
 	GetArtistsForAlbum(ctx context.Context, id int32) ([]*models.Artist, error)
@@ -25,7 +28,7 @@ type ArtistStore interface {
 	DeleteArtist(ctx context.Context, id int32) error
 	DeleteArtistAlias(ctx context.Context, id int32, alias string) error
 	MergeArtists(ctx context.Context, fromId, toId int32, replaceImage bool) error
-	SearchArtists(ctx context.Context, q string) ([]*models.Artist, error)
+	SearchArtists(ctx context.Context, q string, limit int) ([]*models.Artist, error)
 	CountArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	NewArtistDiscovery(ctx context.Context, timeframe Timeframe) (Discovery, error)
@@ -49,7 +52,7 @@ type AlbumStore interface {
 	DeleteAlbum(ctx context.Context, id int32) error
 	DeleteAlbumAlias(ctx context.Context, id int32, alias string) error
 	MergeAlbums(ctx context.Context, fromId, toId int32, replaceImage bool) error
-	SearchAlbums(ctx context.Context, q string) ([]*models.Album, error)
+	SearchAlbums(ctx context.Context, q string, limit int) ([]*models.Album, error)
 	CountAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	NewAlbumDiscovery(ctx context.Context, timeframe Timeframe) (Discovery, error)

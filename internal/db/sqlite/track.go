@@ -940,9 +940,11 @@ func (s *Sqlite) CountNewTracks(ctx context.Context, timeframe db.Timeframe) (in
 }
 
 // SearchTracks bounds candidates by SQL relevance, then ranks each Unicode-aware group by similarity.
+// The typed text is literal and folds Unicode case in SQL too, as in catalogSearch (#68).
 func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, error) {
 	foldedQuery := strings.ToLower(q)
-	pattern := caseInsensitiveGlob(q)
+	exact := caseInsensitiveGlob(q)
+	pattern := "*" + exact + "*"
 	rows, err := s.queryContext(ctx, `
 		SELECT o.id, COALESCE(o.presented_title, (
             SELECT alias FROM track_aliases WHERE track_id=o.legacy_track_id AND is_primary=1 LIMIT 1
@@ -950,17 +952,17 @@ func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, e
         FROM occurrences o
         JOIN recordings rec ON rec.id=o.recording_id
         LEFT JOIN releases r ON o.release_id=r.id
-        WHERE (o.presented_title LIKE ? OR o.presented_title GLOB ? OR EXISTS (
-            SELECT 1 FROM track_aliases ta WHERE ta.track_id=o.legacy_track_id AND (ta.alias LIKE ? OR ta.alias GLOB ?)
+        WHERE (o.presented_title GLOB ? OR EXISTS (
+            SELECT 1 FROM track_aliases ta WHERE ta.track_id=o.legacy_track_id AND ta.alias GLOB ?
         ))
         AND (? = 0 OR EXISTS (SELECT 1 FROM listens l WHERE l.track_id=o.id))
         ORDER BY CASE
-            WHEN title = ? COLLATE NOCASE THEN 0
-            WHEN title LIKE ? THEN 1
+            WHEN title GLOB ? THEN 0
+            WHEN title GLOB ? THEN 1
             ELSE 2
         END, o.id
 		LIMIT 50`,
-		"%"+q+"%", pattern, "%"+q+"%", pattern, db.ProfileID(ctx), q, q+"%",
+		pattern, pattern, db.ProfileID(ctx), exact, exact+"*",
 	)
 	if err != nil {
 		return nil, fmt.Errorf("SearchTracks: %w", err)

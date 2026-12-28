@@ -16,7 +16,9 @@ type SearchResults struct {
 	Tracks  []*models.Track  `json:"tracks"`
 }
 
-func ReadSearch(ctx context.Context, s StatsStore, q string) (SearchResults, error) {
+// ReadSearch finds artists, albums and tracks by name, or by "id:N". The limit applies to artists and
+// to albums; the store keeps its own shorter limit for tracks.
+func ReadSearch(ctx context.Context, s StatsStore, q string, limit int) (SearchResults, error) {
 	result := SearchResults{Artists: []*models.Artist{}, Albums: []*models.Album{}, Tracks: []*models.Track{}}
 	if q == "" {
 		return result, nil
@@ -50,11 +52,11 @@ func ReadSearch(ctx context.Context, s StatsStore, q string) (SearchResults, err
 		return result, nil
 	}
 	var e error
-	result.Artists, e = s.SearchArtists(ctx, q)
+	result.Artists, e = s.SearchArtists(ctx, q, limit)
 	if e != nil {
 		return result, e
 	}
-	result.Albums, e = s.SearchAlbums(ctx, q)
+	result.Albums, e = s.SearchAlbums(ctx, q, limit)
 	if e != nil {
 		return result, e
 	}

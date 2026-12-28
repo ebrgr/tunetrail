@@ -10,12 +10,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/ebrgr/tunetrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/logger"
 )
 
+// search lists every kind of result for the full page.
 func (h *Pages) search(ctx context.Context, slug, q string) ([]Item, error) {
-	result, e := listening.ReadSearch(ctx, h.store, q)
+	result, e := listening.ReadSearch(ctx, h.store, q, db.SearchLimit)
 	if e != nil {
 		return nil, e
 	}
@@ -36,6 +38,7 @@ func (h *Pages) search(ctx context.Context, slug, q string) ([]Item, error) {
 // the user types. The full search page stays the no-JavaScript path and "see all" target.
 const (
 	searchPreviewLimit = 5 // items per kind in the fragment
+	searchPreviewRead  = 8 // artists and albums read per keystroke
 	searchMinRunes     = 2
 )
 
@@ -60,7 +63,7 @@ func (h *Pages) searchFragment(ctx context.Context, slug, q string) (SearchFragm
 		f.TooShort = true
 		return f, nil
 	}
-	result, err := listening.ReadSearch(ctx, h.store, q)
+	result, err := listening.ReadSearch(ctx, h.store, q, searchPreviewRead)
 	if err != nil {
 		return f, err
 	}

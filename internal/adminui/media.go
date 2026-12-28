@@ -421,7 +421,7 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 					switch kind {
 					case "artist":
 						var found []*models.Artist
-						found, err = h.store.SearchArtists(ctx, v.MergeQuery)
+						found, err = h.store.SearchArtists(ctx, v.MergeQuery, db.SearchLimit)
 						for _, x := range found {
 							if x.ID != id {
 								v.MergeCandidates = append(v.MergeCandidates, mergeCandidate{ID: x.ID, Name: x.Name, Image: x.Image.Small})
@@ -429,7 +429,7 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 						}
 					case "album":
 						var found []*models.Album
-						found, err = h.store.SearchAlbums(ctx, v.MergeQuery)
+						found, err = h.store.SearchAlbums(ctx, v.MergeQuery, db.SearchLimit)
 						for _, x := range found {
 							if x.ID != id {
 								v.MergeCandidates = append(v.MergeCandidates, mergeCandidate{ID: x.ID, Name: x.Title, Image: x.Image.Small, Artists: x.Artists})
@@ -498,10 +498,7 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			if err == nil {
 				v.ArtistQuery = strings.TrimSpace(q.Get("artist_query"))
 				if v.ArtistQuery != "" {
-					v.ArtistResults, err = h.store.SearchArtists(ctx, v.ArtistQuery)
-					if len(v.ArtistResults) > 50 {
-						v.ArtistResults = v.ArtistResults[:50]
-					}
+					v.ArtistResults, err = h.store.SearchArtists(ctx, v.ArtistQuery, db.SearchLimit)
 				}
 			}
 		}
