@@ -57,3 +57,28 @@ func TestRedownloadAfterMissingSource037(t *testing.T) {
 	_, err = os.Stat(info.Path)
 	require.NoError(t, err)
 }
+
+// TestViewingRemembersDeadAddress covers both routes that download a missing file again: an address
+// that answers 404 is remembered for the Images list, and an outage is not (#18).
+func TestViewingRemembersDeadAddress(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, cfg.Load(func(k string) string {
+		if k == cfg.CONFIG_DIR_ENV {
+			return dir
+		}
+		return ""
+	}, "test"))
+	logger := zerolog.New(io.Discard)
+	for code, want := range map[int]imagecache.FileState{404: imagecache.AddressGone, 503: imagecache.FileMissing} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
+		store := sourceStore037{source: server.URL}
+		page, display := uuid.New(), uuid.New()
+		_, err := imageHandlerRedownload(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), &logger, store, imagework.New(5, 30*time.Second), page, "64x64.webp")
+		require.Error(t, err)
+		_, err = displayImage(context.Background(), store, imagework.New(5, 30*time.Second), display)
+		require.Error(t, err)
+		server.Close()
+		require.Equal(t, want, imagecache.RecordedFileState(page), code)
+		require.Equal(t, want, imagecache.RecordedFileState(display), code)
+	}
+}
