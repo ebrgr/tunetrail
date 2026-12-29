@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
 This version changes how metadata is collected after an import (#85). The database schema does not change.
 
 **Before:** each track was looked up on its own, even when the whole album was in the import. For an album with 12 tracks, TuneTrail asked Navidrome for the same album 12 times and searched MusicBrainz at least once per track.
