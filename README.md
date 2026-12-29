@@ -80,7 +80,7 @@ Next:
 
 ## Installation
 
-The image is `ghcr.io/ebrgr/tunetrail`, for Linux amd64 and arm64. Use the `latest` tag to follow each release. It is the simplest way to stay up to date: pull the image and recreate the container when you want to upgrade. Use a version tag such as `0.2.0` instead when you want a fixed release, or a way back after an upgrade.
+The image is `ghcr.io/ebrgr/tunetrail`, for Linux amd64 and arm64. Use the `latest` tag: it always points to the newest release. To upgrade, pull the image and recreate the container. The [releases page](https://github.com/ebrgr/tunetrail/releases) lists what changed in each version.
 
 A minimal `compose.yaml`:
 
@@ -105,7 +105,7 @@ The repository also has a ready-made setup in `deploy/` that reads its settings 
 
 ```sh
 cp deploy/.env.example deploy/.env
-# Set TUNETRAIL_ADMIN_PASSWORD and TUNETRAIL_DATA_DIR, and TUNETRAIL_IMAGE_TAG=latest to follow the latest release.
+# Set TUNETRAIL_ADMIN_PASSWORD and TUNETRAIL_DATA_DIR, and TUNETRAIL_IMAGE_TAG=latest.
 docker compose --env-file deploy/.env -f deploy/compose.yaml pull
 docker compose --env-file deploy/.env -f deploy/compose.yaml up -d
 ```
@@ -118,7 +118,7 @@ Bug reports and feature ideas are welcome as [GitHub issues](https://github.com/
 
 ## Development
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) and the [milestones](https://github.com/ebrgr/tunetrail/milestones). The current source version is **TuneTrail 0.2.0**; accepted tasks accumulate on `main`, and `make release` groups them into one version: a new minor number for a set of features (0.1.19 to 0.2.0) or a new patch number for fixes (0.2.0 to 0.2.1). `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
+See [DEVELOPMENT.md](DEVELOPMENT.md) and the [milestones](https://github.com/ebrgr/tunetrail/milestones). Accepted tasks accumulate on `main`, and `make release` groups them into one version: a new minor number for a set of features or a new patch number for fixes. `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
 
 ## Origin
 

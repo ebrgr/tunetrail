@@ -10,10 +10,6 @@ CURRENT = {
     "Dockerfile": ["ARG TUNETRAIL_VERSION={v}"],
     "deploy/compose.yaml": ["    image: ghcr.io/ebrgr/tunetrail:${{TUNETRAIL_IMAGE_TAG:-{v}}}"],
     "deploy/.env.example": ["TUNETRAIL_IMAGE_TAG={v}"],
-    "README.md": [
-        "Use a version tag such as `{v}` instead when you want a fixed release.",
-        "The current source version is **TuneTrail {v}**; the 0.0.N version advances.",
-    ],
     "DEPLOYMENT.md": [
         "**TuneTrail {v}**, a prerelease intended for testing.",
         "The target image is `ghcr.io/ebrgr/tunetrail:{v}`, built for Linux amd64",

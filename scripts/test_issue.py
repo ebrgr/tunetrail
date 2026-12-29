@@ -202,7 +202,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("voltou ao estado anterior", self.script("release", CHECK_CMD="false").stderr)
         self.assertEqual(self.state(), before)
         # A place out of sync stops version.py after the check.
-        (self.root / "README.md").write_text("stale\n")
+        (self.root / "DEPLOYMENT.md").write_text("stale\n")
         self.git("commit", "-qam", "Break a version place")
         before = self.state()
         self.assertIn("out of sync", self.script("release").stderr)
@@ -214,9 +214,9 @@ class ReleaseTests(unittest.TestCase):
         self.task("OPEN")
         self.assertIn("só integra ou lança tarefa aceita", self.script("release").stderr)
         self.task("COMPLETED")
-        (self.root / "README.md").write_text("changed\n")
-        self.assertIn("README.md", self.script("release").stderr)
-        self.git("checkout", "README.md")
+        (self.root / "DEPLOYMENT.md").write_text("changed\n")
+        self.assertIn("DEPLOYMENT.md", self.script("release").stderr)
+        self.git("checkout", "DEPLOYMENT.md")
         self.git("tag", "v0.0.8", "main~1")
         self.assertIn("a tag v0.0.8 já existe", self.script("release").stderr)
 
@@ -323,8 +323,8 @@ print("{}")
         self.assertRejected(f"sem o prefixo '#1: '")
 
     def test_rejects_unrelated_changes(self):
-        (self.root / "README.md").write_text("changed\n")
-        self.assertRejected("README.md")
+        (self.root / "DEPLOYMENT.md").write_text("changed\n")
+        self.assertRejected("DEPLOYMENT.md")
 
 
 if __name__ == "__main__":

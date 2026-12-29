@@ -9,15 +9,11 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "internal/version/VERSION"
 # Only these places state the current version; "@" marks where it appears. Any other mention of a version,
 # such as "since 0.10", is history and is never rewritten (ISSUE-250). Each place sits on a single line.
+# The README names no version: it only recommends `latest`, so it cannot become outdated.
 PLACES = {
     "Dockerfile": ["ARG TUNETRAIL_VERSION=@\n"],
     "deploy/compose.yaml": ["${TUNETRAIL_IMAGE_TAG:-@}"],
     "deploy/.env.example": ["TUNETRAIL_IMAGE_TAG=@\n"],
-    "README.md": [
-        # The README now recommends `latest` and names the current version only as an example of a fixed tag.
-        "Use a version tag such as `@` instead",
-        "current source version is **TuneTrail @**",
-    ],
     "DEPLOYMENT.md": [
         "**TuneTrail @**, a prerelease",
         "The target image is `ghcr.io/ebrgr/tunetrail:@`",
