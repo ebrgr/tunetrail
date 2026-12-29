@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/mbz"
@@ -185,10 +184,8 @@ func verifyReceipt(ctx context.Context, r claimedReceipt, client mbz.MusicBrainz
 
 // occurrenceIdentity is the catalog association of one version of a receipt's text.
 type occurrenceIdentity struct {
-	// textCredits are resolved under the writer lock and reused when creating the occurrence.
-	textCredits []string
-	proof       occurrenceProof
-	match       occurrenceMatch
+	proof occurrenceProof
+	match occurrenceMatch
 	// reason leaves the receipt pending identification, with the competing entries.
 	reason    string
 	conflicts []string
@@ -201,40 +198,11 @@ type occurrenceIdentity struct {
 // and the rule preview share it (ISSUE-193). When the exact pass would create a new occurrence, the
 // case-insensitive second pass may join existing entities instead (ISSUE-136).
 func identifyOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceIdentity, error) {
-	credits, err := featuredReceiptCredits(ctx, tx, snapshot, proof.profile)
-	if err != nil {
-		return occurrenceIdentity{}, err
+	exact, err := identifyExactOccurrence(ctx, tx, snapshot, proof)
+	if err != nil || exact.reason != "" || exact.match.id != 0 {
+		return exact, err
 	}
-	if len(credits) > 0 {
-		snapshot.ArtistNames = credits
-	}
-	result, err := identifyExactOccurrence(ctx, tx, snapshot, proof)
-	if err == nil && result.reason == "" && result.match.id == 0 {
-		result, err = foldOccurrence(ctx, tx, snapshot, proof, result)
-	}
-	result.textCredits = credits
-	return result, err
-}
-
-// featuredReceiptCredits shares text parsing with live playback and leaves
-// explicit name lists and valid artist declarations in their original slots.
-func featuredReceiptCredits(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, profile int32) ([]string, error) {
-	if len(snapshot.ArtistNames) > 0 {
-		return nil, nil
-	}
-	for _, ids := range [][]string{snapshot.ArtistMBIDs, snapshot.MappedArtistMBIDs} {
-		if slices.ContainsFunc(ids, func(id string) bool { return uuidFromSnapshot(id) != uuid.Nil }) {
-			return nil, nil
-		}
-	}
-	for _, mapping := range snapshot.ArtistMbidMappings {
-		if uuidFromSnapshot(mapping.MBID) != uuid.Nil {
-			return nil, nil
-		}
-	}
-	return ingest.ParseFeaturedArtists(snapshot.Artist, snapshot.Title, cfg.ArtistSeparators(), func(names []string) (map[string]bool, error) {
-		return knownFeaturedArtists(ctx, tx, profile, names)
-	})
+	return foldOccurrence(ctx, tx, snapshot, proof, exact)
 }
 
 // identifyExactOccurrence matches spellings exactly.
@@ -375,10 +343,6 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		}
 		if identity.reason != "" {
 			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", identity.reason, precision, identity.conflicts, "", proof.evidence)
-		}
-		// Parsed credits affect catalog association while original_snapshot preserves the received text.
-		if len(identity.textCredits) > 0 {
-			r.snapshot.ArtistNames = identity.textCredits
 		}
 		if identity.folded != nil {
 			// ISSUE-136: the catalog writes use the existing spellings; original_snapshot keeps the received one.

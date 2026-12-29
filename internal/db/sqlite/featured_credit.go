@@ -8,21 +8,16 @@ import (
 	"github.com/ebrgr/tunetrail/internal/db"
 )
 
-// KnownFeaturedArtists applies the same profile fence as receipt text parsing.
+// KnownFeaturedArtists probes exact aliases visible to the destination profile
+// through the alias index, leaving identity ties to the artist resolver.
 func (s *Sqlite) KnownFeaturedArtists(ctx context.Context, names []string) (map[string]bool, error) {
-	return knownFeaturedArtists(ctx, s.db, db.CatalogProfile(ctx), names)
-}
-
-// knownFeaturedArtists probes exact aliases through the alias index. EXISTS
-// answers whether the name is known, leaving identity ties to the resolver.
-func knownFeaturedArtists(ctx context.Context, q ingestQueryer, profile int32, names []string) (map[string]bool, error) {
 	encoded, err := json.Marshal(names)
 	if err != nil {
 		return nil, fmt.Errorf("encode featured artist candidates: %w", err)
 	}
 	//nolint:gosec // the predicate is built from constants
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT c.value FROM json_each(?) c
-		WHERE EXISTS (`+standaloneArtistCandidates("c.value", "?2")+`)`, string(encoded), profile)
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT c.value FROM json_each(?) c
+		WHERE EXISTS (`+standaloneArtistCandidates("c.value", "?2")+`)`, string(encoded), db.CatalogProfile(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("look up featured artist candidates: %w", err)
 	}

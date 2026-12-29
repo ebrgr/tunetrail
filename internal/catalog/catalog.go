@@ -7,12 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/db"
-	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/mbz"
@@ -261,9 +259,4 @@ func resolveListenAssociation(ctx context.Context, store listenCatalogStore, opt
 	}
 
 	return listenAssociation{track: track, artists: artists, albumTitle: rg.Title}, nil
-}
-
-// ParseArtists extracts credits without catalog evidence.
-func ParseArtists(artist, title string, separators []*regexp.Regexp) []string {
-	return ingest.ParseArtists(artist, title, separators)
 }

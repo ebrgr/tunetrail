@@ -10,7 +10,6 @@ import (
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/images"
-	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/ebrgr/tunetrail/internal/models"
@@ -61,16 +60,11 @@ func AssociateArtists(ctx context.Context, d db.ArtistStore, opts AssociateArtis
 		result = append(result, nameMatches...)
 	}
 
+	// Resolve plain text only after trying supplied identifiers and names.
 	if len(result) < 1 {
-		// Only text fallback consults the catalog before splitting featured credits.
-		names, err := ingest.ParseFeaturedArtists(opts.ArtistName, opts.TrackTitle, cfg.ArtistSeparators(), func(names []string) (map[string]bool, error) {
-			return d.KnownFeaturedArtists(ctx, names)
-		})
+		names, err := parseAssociationArtistNames(ctx, d, opts)
 		if err != nil {
-			return nil, fmt.Errorf("associate featured artists: %w", err)
-		}
-		if len(names) == 0 {
-			names = ParseArtists(opts.ArtistName, opts.TrackTitle, cfg.ArtistSeparators())
+			return nil, err
 		}
 		allArtists := slices.Concat(opts.ArtistNames, names)
 		l.Debug().Msgf("Associating artists by artist name(s) %v and track title '%s'", allArtists, opts.TrackTitle)
@@ -82,6 +76,17 @@ func AssociateArtists(ctx context.Context, d db.ArtistStore, opts AssociateArtis
 	}
 
 	return result, nil
+}
+
+// parseAssociationArtistNames uses the same text fallback for both name and MBID association.
+func parseAssociationArtistNames(ctx context.Context, d db.ArtistStore, opts AssociateArtistsOpts) ([]string, error) {
+	names, err := parseArtistsWithCatalog(opts.ArtistName, opts.TrackTitle, cfg.ArtistSeparators(), func(names []string) (map[string]bool, error) {
+		return d.KnownFeaturedArtists(ctx, names)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("associate featured artists: %w", err)
+	}
+	return names, nil
 }
 
 func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts AssociateArtistsOpts) ([]*models.Artist, error) {
@@ -192,7 +197,11 @@ func matchArtistsByMBID(ctx context.Context, d db.ArtistStore, opts AssociateArt
 		}
 
 		if len(opts.ArtistNames) < 1 {
-			opts.ArtistNames = slices.Concat(opts.ArtistNames, ParseArtists(opts.ArtistName, opts.TrackTitle, cfg.ArtistSeparators()))
+			// MusicBrainz still gets priority; its spelling and name fallback use intact credits.
+			opts.ArtistNames, err = parseAssociationArtistNames(ctx, d, opts)
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		a, err = resolveAliasOrCreateArtist(ctx, id, opts.ArtistNames, d, opts)

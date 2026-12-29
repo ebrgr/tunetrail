@@ -1,4 +1,4 @@
-package ingest
+package catalog
 
 import (
 	"strings"
@@ -24,7 +24,7 @@ func TestFeaturedLookupBound(t *testing.T) {
 	} {
 		t.Run(tc.credit+" has "+tc.known, func(t *testing.T) {
 			calls := 0
-			got, err := ParseFeaturedArtists("Host", "Song (feat. "+tc.credit+")", nil, func(names []string) (map[string]bool, error) {
+			got, err := parseArtistsWithCatalog("Host", "Song (feat. "+tc.credit+")", nil, func(names []string) (map[string]bool, error) {
 				calls++
 				require.Len(t, names, tc.probes)
 				known := make(map[string]bool)

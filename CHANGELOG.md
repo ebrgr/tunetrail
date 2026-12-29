@@ -13,7 +13,7 @@
 
 ### Fixed
 
-- Now Playing, saved listens and text-based imports keep featured band names whole when the catalog has an exact match, including names such as Florence and the Machine (#93).
+- Now Playing keeps featured band names whole when the catalog has an exact match, including names such as Florence and the Machine (#93).
 - Listens held by an ambiguous album or track appear automatically when the catalog can identify their album and match or add their track (#23).
 - Featured artists with "and" inside the name, such as Timbaland, Brandy or Ariana Grande, are no longer split into wrong artists (#70).
 - Searching for an artist or album lists the exact name first, then alternative names and names that start with the text; the search page and the merge screens now show up to 50 of each instead of 8, and `%` and `_` are matched literally (#68).

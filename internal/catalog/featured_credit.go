@@ -1,4 +1,4 @@
-package ingest
+package catalog
 
 import (
 	"regexp"
@@ -20,9 +20,6 @@ var (
 	featSplitDelimiters = regexp.MustCompile(`(?i)[\s\p{Z}]*[,&·](?:[\s\p{Z}]*and[\s\p{Z}]+|[\s\p{Z}]*)|[\s\p{Z}]+and[\s\p{Z}]+`)
 )
 
-// FeaturedArtistLookup finds exact, eligible artist aliases in one catalog read.
-type FeaturedArtistLookup func([]string) (map[string]bool, error)
-
 // ParseArtists extracts text credits when no catalog lookup is available.
 func ParseArtists(artist, title string, separators []*regexp.Regexp) []string {
 	lead, artistFeatures := extractFeatures(artist, true)
@@ -30,14 +27,10 @@ func ParseArtists(artist, title string, separators []*regexp.Regexp) []string {
 	return joinArtistCredits(lead, artistFeatures, titleFeatures, separators, nil)
 }
 
-// ParseFeaturedArtists parses text only when a feat. section is present. Callers
-// keep their usual handling of plain credits when it returns nil.
-func ParseFeaturedArtists(artist, title string, separators []*regexp.Regexp, lookup FeaturedArtistLookup) ([]string, error) {
+// parseArtistsWithCatalog checks exact aliases in one batch before splitting text credits.
+func parseArtistsWithCatalog(artist, title string, separators []*regexp.Regexp, lookup func([]string) (map[string]bool, error)) ([]string, error) {
 	lead, artistFeatures := extractFeatures(artist, true)
 	_, titleFeatures := extractFeatures(title, false)
-	if len(artistFeatures)+len(titleFeatures) == 0 {
-		return nil, nil
-	}
 	var candidates []string
 	for _, sections := range [][]featureSection{artistFeatures, titleFeatures} {
 		for _, section := range sections {

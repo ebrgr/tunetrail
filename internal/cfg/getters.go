@@ -186,10 +186,6 @@ func FetchImagesDuringImport() bool {
 func ArtistSeparators() []*regexp.Regexp {
 	lock.RLock()
 	defer lock.RUnlock()
-	// Catalog resolution can run without a loaded server configuration.
-	if globalConfig == nil {
-		return nil
-	}
 	return globalConfig.artistSeparators
 }
 
