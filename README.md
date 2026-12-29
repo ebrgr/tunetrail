@@ -10,7 +10,9 @@ A self-hosted listening history.
 
 A single Go server with HTML and minimal JavaScript: no React, no CGO, no libvips.
 
-**Live demo:** http://tunetrail.brgr-lab.com.br/
+**[Live demo](http://tunetrail.brgr-lab.com.br/)** · **[Installation](#installation)** · **[Features](#features)** · **[Releases](https://github.com/ebrgr/tunetrail/releases)**
+
+<a href="http://tunetrail.brgr-lab.com.br/"><img src="assets/brand/home-overview.webp" alt="TuneTrail Home page for one year: all-time stats, listening activity grid, achievements, and the top artists, albums and tracks" width="100%"></a>
 
 </div>
 
@@ -21,6 +23,8 @@ One server can hold several listening profiles, each with its own history, keys 
 It began as a fork of [Koito](https://github.com/gabehf/Koito) and has grown into a larger project (see [Origin](#origin)). Koito is a good fit if you want a lightweight server for your own listens. **TuneTrail** adds what a household or a small group needs on top of that: **separate profiles**, an **administration area**, a **wider ListenBrainz-compatible API**, a **Rewind with shareable images**, **Achievements**, **metadata rules** and an **ingestion health page**. The interface is plain server-rendered HTML with a small amount of JavaScript, so there is no Node.js, React or CGO in the build, and the Alpine-based container image is about 30 MB compressed for amd64 and arm64. SQLite keeps your data in a single local directory.
 
 ## Features
+
+<img src="assets/brand/home-quick-facts.webp" alt="Quick Facts: listening time, average plays per day and the most active day, each compared with the previous period" width="100%">
 
 - Listening profiles each with:
   -  Public or private, 
