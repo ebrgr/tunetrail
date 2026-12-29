@@ -224,7 +224,8 @@ class GitHubTaskTests(unittest.TestCase):
         self.cycle("release")
         self.assertEqual(self.issues()[0]["comments"][-1]["body"], "Included in version 0.0.8.")
         self.assertNotIn("releases", self.github(), "only the push publishes the page")
-        notes = ("- Visible fix (#1).\n\n## All issues in this version\n\n- English bug (#1)\n\n## Docker image\n\n"
+        notes = ("- Visible fix (#1).\n\n## Docker image\n\n"
+                 "```sh\ndocker pull ghcr.io/me/repo:latest\n```\n\nor\n\n"
                  "```sh\ndocker pull ghcr.io/me/repo:0.0.8\n```\n\n"
                  "**Full Changelog**: https://github.com/me/repo/compare/v0.0.6...v0.0.8\n")
         self.assertIn(notes, self.cycle("push", "--dry-run").stdout)

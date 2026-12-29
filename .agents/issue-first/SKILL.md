@@ -139,8 +139,8 @@ the tasks integrated since the last tag:
 
 ### 9. Send
 `make release.push` sends `main` up to the latest version, only its tag, and creates the version page
-on GitHub. The page has the introduction and the CHANGELOG entries by type, the list of all the
-issues in the version, the Docker image command and the link with all the differences. `DRY=1` shows the
+on GitHub. The page has the introduction and the CHANGELOG entries by type, the Docker
+image commands (`latest` and the version) and the link with all the differences. `DRY=1` shows the
 full text without sending. What was integrated after the version is not part of it.
 **Only with the user's authorization for that version:** approval of an earlier send does not
 count for the next one.

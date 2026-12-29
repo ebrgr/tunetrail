@@ -488,14 +488,12 @@ def previous_sent_tag(tag):
 
 
 def release_notes(tag, repo):
-    """The GitHub release page: CHANGELOG section, every issue, how to update and the full diff."""
+    """The GitHub release page: CHANGELOG section, how to update and the full diff."""
     version = tag[1:]
+    # The entries already name their issues, and GitHub links each "#N" on the page by itself.
     parts = [changelog_section(git("show", f"{tag}:CHANGELOG.md"), version)]
-    # The tag message holds one "#81: Title" line per task, internal ones included.
-    titles = re.findall(r"^((?:#|[A-Z]+-)\d+): (.+)$", git("tag", "-l", "--format=%(contents:body)", tag), re.M)
-    if titles:
-        parts.append("## All issues in this version\n\n" + "\n".join(f"- {title} ({ref})" for ref, title in titles))
-    parts.append(f"## Docker image\n\n```sh\ndocker pull ghcr.io/{repo.lower()}:{version}\n```")
+    image = f"ghcr.io/{repo.lower()}"
+    parts.append(f"## Docker image\n\n```sh\ndocker pull {image}:latest\n```\n\nor\n\n```sh\ndocker pull {image}:{version}\n```")
     if before := previous_sent_tag(tag):
         parts.append(f"**Full Changelog**: https://github.com/{repo}/compare/{before}...{tag}")
     return "\n\n".join(p for p in parts if p) + "\n"

@@ -2,12 +2,34 @@
 
 ## [Unreleased]
 
+This version changes how metadata is collected after an import (#85). The database schema does not change.
+
+**Before:** each track was looked up on its own, even when the whole album was in the import. For an album with 12 tracks, TuneTrail asked Navidrome for the same album 12 times and searched MusicBrainz at least once per track.
+
+**Now:** the album comes first, and its tracks use the same answer. For the same 12 tracks, Navidrome is asked for the album once. When MusicBrainz identifies the album, one request brings the album and its track list. Only tracks that the album does not identify are searched one by one.
+
+In a test with a generated history of 12,243 tracks and 1,290 albums:
+
+| Requests | Before | Now |
+| --- | ---: | ---: |
+| Navidrome, all requests | 34,530 | 23,434 |
+| Navidrome, album requests | 9,798 | 1,032 |
+| MusicBrainz | 16,841 | 4,607 |
+
+At one request per second, the MusicBrainz part drops from about 4 h 41 min to 1 h 17 min. The gain in your library depends on its tags and on how many albums have several editions.
+
+TuneTrail began as a fork of Koito, and this and earlier versions fix many bugs reported there, such as:
+
+- artist names split at "and" (Timbaland became "Timbal");
+- secondary track names ignored, which created duplicate tracks;
+- album covers taken from another artist's album with the same title;
+- imports in the wrong format reported as successful;
+- active days counted in UTC instead of the local time zone;
+- hours of repeated image searches at every start.
+
 ### Changed
 
 - The Favorites page and the feedback calls of ListenBrainz-compatible apps answer faster on large listening histories (#67).
-- After a large import, metadata arrives sooner: the tracks of an album are looked up together, and Navidrome is asked for each album and artist once instead of once per track (#85).
-- After a large import, MusicBrainz is asked for an album together with its tracks instead of for each track: the album is taken from the Navidrome tags, or found by its title when only one album fits, and is kept for the next imports (#85).
-- After a large import, a track gets its MusicBrainz recording from the track list of its album, matched by title, artist and length; only the tracks an album does not single out are still searched one by one (#85).
 - The server closes a connection that takes more than 10 seconds to send its request headers, or that stays idle for 3 minutes; live updates, imports and downloads have no time limit (#91).
 - The data, import and cover folders that the server creates are now private to its own account; existing folders keep their permissions (#91).
 
