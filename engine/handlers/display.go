@@ -138,7 +138,7 @@ func displayImage(ctx context.Context, store db.ImageStore, downloads *imagework
 		return nil, err
 	}
 	if err := downloads.Do(ctx, id.String(), func(workCtx context.Context) error {
-		return imagecache.DownloadImageContext(workCtx, id, source)
+		return imagecache.DownloadRecordedImage(workCtx, id, source)
 	}); err != nil {
 		return nil, err
 	}

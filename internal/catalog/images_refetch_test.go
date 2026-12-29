@@ -13,6 +13,7 @@ import (
 	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/imagefetch"
 	"github.com/ebrgr/tunetrail/internal/images"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -196,4 +197,44 @@ func TestRefetchImageSparesAvatarsAndUploads(t *testing.T) {
 	var kept string
 	require.NoError(t, store.QueryRow(`SELECT avatar_image_id FROM listening_profiles LIMIT 1`).Scan(&kept))
 	require.Equal(t, avatar.String(), kept)
+}
+
+// TestRefetchImageRestoresLostFile brings a cover back from its own address when no provider
+// answers, keeps its network restriction, and remembers an address that is dead (#18).
+func TestRefetchImageRestoresLostFile(t *testing.T) {
+	store, artist, album, server := refetchFixture(t)
+	for kind, id := range map[string]int32{"artist": artist, "album": album} {
+		answerWith(t, "", nil)
+		lost := setCover(t, store, kind, id, server+"/old")
+		require.NoError(t, imagecache.DeleteImage(lost))
+		require.Equal(t, RefetchSaved, refetch(t, store, kind, id, nil), kind)
+		restored := record(t, store, kind, id)
+		require.Equal(t, server+"/old", restored.Source)
+		require.True(t, cached(uuid.MustParse(restored.Image)))
+
+		dead := setCover(t, store, kind, id, server+"/missing")
+		before := record(t, store, kind, id)
+		require.NoError(t, imagecache.DeleteImage(dead))
+		require.Equal(t, RefetchNotFound, refetch(t, store, kind, id, nil))
+		require.Equal(t, imagecache.AddressGone, imagecache.RecordedFileState(dead))
+		require.Equal(t, before, record(t, store, kind, id))
+		// The provider may still give the same dead address, or a new one that works.
+		answerWith(t, server+"/missing", nil)
+		require.Equal(t, RefetchDownloadFailed, refetch(t, store, kind, id, nil))
+		answerWith(t, server+"/new", nil)
+		require.Equal(t, RefetchSaved, refetch(t, store, kind, id, nil))
+
+		// An imported address stays limited to public networks, so this local server is refused.
+		answerWith(t, "", nil)
+		imported := setCover(t, store, kind, id, imagefetch.PublicSource(server+"/old"))
+		require.NoError(t, imagecache.DeleteImage(imported))
+		require.Equal(t, RefetchNotFound, refetch(t, store, kind, id, nil))
+		require.Equal(t, imagecache.FileMissing, imagecache.RecordedFileState(imported))
+
+		// An upload that lost its file is still never replaced.
+		upload := setCover(t, store, kind, id, ImageSourceUserUpload)
+		require.NoError(t, imagecache.DeleteImage(upload))
+		answerWith(t, server+"/new", func() { t.Error("an upload was looked up") })
+		require.Equal(t, RefetchProtected, refetch(t, store, kind, id, nil))
+	}
 }

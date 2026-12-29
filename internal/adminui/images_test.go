@@ -119,7 +119,7 @@ func TestHealthImagesTab308(t *testing.T) {
 	require.NotContains(t, second, "Fictional artist 19")
 	require.NotContains(t, second, "after="+fmt.Sprint(artists[21]))
 	albums := root("GET", "/admin/health?profile=1&tab=images&kind=album", "pt-BR", nil).Body.String()
-	require.Contains(t, albums, "Itens sem imagem")
+	require.Contains(t, albums, "Imagens ausentes")
 	require.Contains(t, albums, `aria-label="Buscar imagem de Fictional album"`)
 	require.Equal(t, 400, root("GET", "/admin/health?profile=1&tab=images&kind=track", "", nil).Code)
 	require.Equal(t, 400, root("GET", "/admin/health?profile=1&tab=images&after=x", "", nil).Code)

@@ -42,6 +42,12 @@
     if (file.size > artworkMaxBytes) return 'The image must be 10 MB or smaller.';
     return '';
   }
+  // The live region speaks every text. It is hidden from view while the task content shows the same
+  // message, so a result appears once and is still announced (#18).
+  function announce(text, shownInTask = false) {
+    status.classList.toggle('sr-only', shownInTask);
+    status.textContent = text;
+  }
   // Put a dropped or keyboard-selected file into the existing multipart form without submitting it.
   function applyArtworkFile(file) {
     const form = content.querySelector('form.artwork-upload');
@@ -50,7 +56,7 @@
     if (!file) {
       pendingArtworkFile = null;
       input.value = '';
-      status.textContent = pendingArtworkError;
+      announce(pendingArtworkError);
       return;
     }
     const error = artworkError(1, file);
@@ -58,7 +64,7 @@
     if (error) {
       pendingArtworkFile = null;
       input.value = '';
-      status.textContent = error;
+      announce(error);
       return;
     }
     try {
@@ -67,7 +73,7 @@
       input.files = transfer.files;
     } catch {
       pendingArtworkFile = null;
-      status.textContent = 'This browser cannot prepare the dropped image. Use the file picker.';
+      announce('This browser cannot prepare the dropped image. Use the file picker.');
       return;
     }
     pendingArtworkFile = file;
@@ -85,12 +91,12 @@
     preview.alt = 'Selected artwork preview';
     preview.src = artworkPreviewURL;
     form.append(preview);
-    status.textContent = 'Preview ready. Confirm to replace the artwork.';
+    announce('Preview ready. Confirm to replace the artwork.');
   }
   // Apply a queued drop after the server-rendered task fragment arrives.
   function installArtworkPreview() {
     if (pendingArtworkFile) applyArtworkFile(pendingArtworkFile);
-    if (pendingArtworkError) status.textContent = pendingArtworkError;
+    if (pendingArtworkError) announce(pendingArtworkError);
   }
   // Enhance history inside the shared action panel, including refreshed snapshots.
   function listenControls() {
@@ -123,7 +129,7 @@
     activation = null;
     content.replaceChildren();
     content.inert = false;
-    status.textContent = '';
+    announce('');
     dialog.removeAttribute('aria-busy');
     clearArtworkPreview();
     pendingArtworkFile = null;
@@ -131,7 +137,7 @@
   }
   function failure(destination = taskURL) {
     content.replaceChildren();
-    status.textContent = dialog.dataset.error;
+    announce(dialog.dataset.error);
     const link = document.createElement('a');
     link.href = destination;
     link.dataset.taskPage = '';
@@ -190,7 +196,7 @@
     owner.signal.addEventListener('abort', abort, {once: true});
     const timeout = setTimeout(abort, init.body instanceof FormData ? 60000 : 15000);
     dialog.setAttribute('aria-busy', 'true');
-    status.textContent = dialog.dataset.loading;
+    announce(dialog.dataset.loading);
     if (content.contains(document.activeElement)) focusTitle();
     content.inert = true;
     try {
@@ -208,7 +214,7 @@
           if (owner === activation && !owner.signal.aborted) {
             listenOpener.remove();
             failure(location.href);
-            status.textContent = dialog.dataset.refreshError;
+            announce(dialog.dataset.refreshError);
             focusTitle();
           }
         }
@@ -232,12 +238,12 @@
       const next = template.content.firstElementChild;
       if (template.content.childElementCount !== 1 || !next || next.id !== fragment || !next.matches('[data-section]')) throw Error('Invalid structure');
       content.replaceChildren(next);
-      status.textContent = next.querySelector('[data-section-message]')?.textContent.trim() || '';
+      announce(next.querySelector('[data-section-message]')?.textContent.trim() || '', true);
       installArtworkPreview();
       focusTitle();
       if (mutation && response.ok) {
         try { await refresh(controller.signal); }
-        catch { if (owner === activation && !owner.signal.aborted) status.textContent = dialog.dataset.refreshError; }
+        catch { if (owner === activation && !owner.signal.aborted) announce(dialog.dataset.refreshError); }
         clearArtworkPreview();
         pendingArtworkFile = null;
       }
@@ -340,7 +346,7 @@
     if (input.files?.length !== 1 || !file) {
       applyArtworkFile(null);
       pendingArtworkError = 'Choose exactly one image file.';
-      status.textContent = pendingArtworkError;
+      announce(pendingArtworkError);
       return;
     }
     applyArtworkFile(file);
@@ -377,7 +383,7 @@
       const next = template.content.firstElementChild;
       if (template.content.childElementCount !== 1 || next?.id !== sectionID || !next.matches('[data-section]')) throw Error('Invalid results');
       section.replaceWith(next);
-      status.textContent = '';
+      announce('');
       next.querySelector('[data-search-status]').textContent = dialog.dataset.searchUpdated;
     } catch {
       if (owner === activation && !owner.signal.aborted && version === searchVersion && section?.isConnected) {
@@ -388,7 +394,7 @@
         message.textContent = dialog.dataset.searchError;
         section.replaceChildren(message);
         // Leave the input and ordinary Search button usable after a failed read.
-        status.textContent = dialog.dataset.searchError;
+        announce(dialog.dataset.searchError);
       }
     } finally {
       clearTimeout(timeout);

@@ -13,6 +13,10 @@ import (
 
 const MaxBytes = 10 << 20
 
+// ErrGone reports that the image server itself answered that the address has no image (HTTP 404 or
+// 410). Timeouts, network errors, refusals and server errors may be temporary and never match (#18).
+var ErrGone = errors.New("image address no longer exists")
+
 // validURL accepts HTTP(S) including signed queries, without embedded credentials.
 func validURL(u *url.URL) bool {
 	return u != nil && len(u.String()) <= 4096 && u.Host != "" && u.User == nil && u.Fragment == "" && (u.Scheme == "http" || u.Scheme == "https")
@@ -42,6 +46,9 @@ func request(ctx context.Context, method, raw string) (*http.Response, error) {
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+			return nil, fmt.Errorf("%w: HTTP %d", ErrGone, resp.StatusCode)
+		}
 		return nil, fmt.Errorf("image server returned HTTP %d", resp.StatusCode)
 	}
 	return resp, nil

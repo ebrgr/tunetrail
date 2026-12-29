@@ -112,7 +112,7 @@ func imageHandlerRedownload(w http.ResponseWriter, r *http.Request, l *zerolog.L
 		return nil, err
 	} else {
 		err = downloadGroup.Do(ctx, imgid.String(), func(workCtx context.Context) error {
-			return imagecache.DownloadImageContext(workCtx, imgid, src)
+			return imagecache.DownloadRecordedImage(workCtx, imgid, src)
 		})
 		if err != nil {
 			if errors.Is(err, imagepipeline.ErrBusy) {

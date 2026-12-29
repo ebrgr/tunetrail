@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"github.com/ebrgr/tunetrail/internal/catalog"
@@ -16,6 +17,7 @@ import (
 	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/google/uuid"
 )
 
 const (
@@ -23,8 +25,18 @@ const (
 	healthImagesAction = "/admin/health/image-refetch"
 )
 
+// imagesPageSize is the number of items on one page of the Images tab.
+const imagesPageSize = 20
+
+// Reasons an item is on the Images tab (#18).
+const (
+	imageReasonNone    = "none"
+	imageReasonFile    = "file"
+	imageReasonAddress = "address"
+)
+
 // imagesPage is the Images tab of Health: the artists or albums of the shared catalog that have
-// no image (ISSUE-308). Pages continue after an ID, as the underlying queries do.
+// no image, or whose image cannot be shown (ISSUE-308, #18). Pages continue after an ID.
 type imagesPage struct {
 	Kind            string
 	Artists, Albums int64
@@ -33,9 +45,31 @@ type imagesPage struct {
 }
 
 type imageRow struct {
-	ID   int32
-	Name string
-	By   string
+	ID     int32
+	Name   string
+	By     string
+	Reason string
+	// Kept is an upload or a cover of unknown origin: a search never replaces it, so none is offered.
+	Kept bool
+}
+
+// imageReason tells why an item has no image to show, or "" when it has one. It reads only the
+// record and local files: the page never contacts an image address (#18).
+func imageReason(item db.ImageItem) string {
+	if item.Image == "" {
+		return imageReasonNone
+	}
+	id, err := uuid.Parse(item.Image)
+	if err != nil {
+		return ""
+	}
+	switch imagecache.RecordedFileState(id) {
+	case imagecache.FileMissing:
+		return imageReasonFile
+	case imagecache.AddressGone:
+		return imageReasonAddress
+	}
+	return ""
 }
 
 // imageKind validates the list selector; artists are the default.
@@ -100,47 +134,51 @@ func (h *Handler) healthImages(w http.ResponseWriter, r *http.Request, identity 
 	h.render(w, http.StatusOK, data)
 }
 
-// missingImages reads one page of items without an image and the totals of both kinds.
+// missingImages reads one page of items without an image to show and the totals of both kinds.
 func (h *Handler) missingImages(ctx context.Context, kind string, after int32) (*imagesPage, error) {
 	page := &imagesPage{Kind: kind, After: after}
-	var err error
-	if page.Artists, err = h.store.CountWithoutImages(ctx, "artist", 0); err != nil {
-		return nil, err
-	}
-	if page.Albums, err = h.store.CountWithoutImages(ctx, "album", 0); err != nil {
-		return nil, err
-	}
-	if kind == "artist" {
-		artists, err := h.store.ArtistsWithoutImages(ctx, after)
+	for _, list := range []struct {
+		kind  string
+		total *int64
+	}{{"artist", &page.Artists}, {"album", &page.Albums}} {
+		items, err := h.store.ImageItems(ctx, list.kind)
 		if err != nil {
 			return nil, err
 		}
-		for _, artist := range artists {
-			page.Items = append(page.Items, imageRow{ID: artist.ID, Name: artist.Name})
-		}
-	} else {
-		albums, err := h.store.AlbumsWithoutImages(ctx, after)
-		if err != nil {
-			return nil, err
-		}
-		for _, album := range albums {
-			names := make([]string, 0, len(album.Artists))
-			for _, artist := range album.Artists {
-				names = append(names, artist.Name)
+		for _, item := range items {
+			// Looking at the files of a large catalog stops when the browser leaves.
+			if err := ctx.Err(); err != nil {
+				return nil, err
 			}
-			page.Items = append(page.Items, imageRow{ID: album.ID, Name: album.Title, By: strings.Join(names, ", ")})
+			reason := imageReason(item)
+			if reason == "" {
+				continue
+			}
+			*list.total++
+			if list.kind != kind || item.ID <= after {
+				continue
+			}
+			if len(page.Items) == imagesPageSize {
+				page.Next = page.Items[imagesPageSize-1].ID
+				continue
+			}
+			page.Items = append(page.Items, imageRow{ID: item.ID, Name: item.Name, Reason: reason,
+				Kept: !catalog.ReplaceableCover(db.ImageRecord{Image: item.Image, Source: item.Source})})
 		}
 	}
-	if len(page.Items) == 0 {
+	if kind != "album" {
 		return page, nil
 	}
-	last := page.Items[len(page.Items)-1].ID
-	more, err := h.store.CountWithoutImages(ctx, kind, last)
-	if err != nil {
-		return nil, err
-	}
-	if more > 0 {
-		page.Next = last
+	for i := range page.Items {
+		artists, err := h.store.GetArtistsForAlbum(ctx, page.Items[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		names := make([]string, 0, len(artists))
+		for _, artist := range artists {
+			names = append(names, artist.Name)
+		}
+		page.Items[i].By = strings.Join(names, ", ")
 	}
 	return page, nil
 }

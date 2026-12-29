@@ -731,7 +731,11 @@
   <section class="account-card ingestion-diagnostics health-images" aria-labelledby="health-images">
     <h2 id="health-images">{{tr "admin.images.title" "Missing images"}}</h2>
     <p>{{tr "admin.images.intro"
-      "Artists and albums without an image. The catalog is shared, so this list is the same for every profile."}}</p>
+      "Artists and albums without an image, or whose image cannot be shown."}}
+      {{tr "admin.images.intro_file"
+      "A missing file is downloaded again when the item is opened, if its address still works."}}
+      {{tr "admin.images.intro_shared"
+      "The catalog is shared, so this list is the same for every profile."}}</p>
     <nav class="underline-tabs health-image-kinds" aria-label="{{tr "admin.images.kinds" "Item type"}}">
       <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=images&amp;kind=artist"
         {{if eq .Images.Kind "artist"}}aria-current="page"{{end}}>{{tr "admin.images.artists" "Artists"}}: {{.Images.Artists}}</a>
@@ -745,7 +749,11 @@
         <div class="health-image-name">
           <a href="/{{$.Profile.Slug}}/manage/{{$.Images.Kind}}/{{.ID}}/image">{{.Name}}</a>
           {{- if .By}}<small>{{.By}}</small>{{end}}
+          <small data-image-reason="{{.Reason}}">{{if eq .Reason "address"}}{{tr "admin.images.reason_address" "The image address no longer works"}}
+            {{- else if eq .Reason "file"}}{{tr "admin.images.reason_file" "The image file is missing"}}
+            {{- else}}{{tr "admin.images.reason_none" "No image"}}{{end}}</small>
         </div>
+        {{- if not .Kept}}
         <form method="post" action="/admin/health/image-refetch?profile={{$.Profile.ID}}">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           <input type="hidden" name="kind" value="{{$.Images.Kind}}">
@@ -755,6 +763,7 @@
             {{- tr "admin.images.search" "Search image" -}}
           </button>
         </form>
+        {{- end}}
         <a class="health-image-upload" href="/{{$.Profile.Slug}}/manage/{{$.Images.Kind}}/{{.ID}}/image"
           aria-label="{{trn "admin.images.upload_named" "Upload an image for {{.Name}}" "Name" .Name}}">
           {{- tr "admin.images.upload" "Upload image" -}}
@@ -763,7 +772,7 @@
       {{- end}}
     </ul>
     {{- else}}
-    <p>{{tr "admin.images.empty" "No items without an image here."}}</p>
+    <p>{{tr "admin.images.empty" "No missing images here."}}</p>
     {{- end}}
     {{- if or .Images.After .Images.Next}}
     <p class="health-image-pages">

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"strings"
 
 	"github.com/ebrgr/tunetrail/imagecache"
@@ -63,6 +61,15 @@ func RefetchImage(ctx context.Context, store RefetchStore, kind string, id int32
 	if !ReplaceableCover(record) {
 		return RefetchProtected, nil
 	}
+	// A cover that lost its file first tries its own address, so the same image comes back even when
+	// no provider answers (#18). The stored address keeps its public-network restriction.
+	lost := coverFileMissing(record)
+	if lost {
+		outcome, err := storeFetchedImage(ctx, store, kind, id, record, record.Source, hold)
+		if err != nil || outcome != RefetchDownloadFailed {
+			return outcome, err
+		}
+	}
 	source, err := lookupItemImage(ctx, store, kind, id)
 	if err != nil {
 		return "", fmt.Errorf("RefetchImage: %w", err)
@@ -74,10 +81,19 @@ func RefetchImage(ctx context.Context, store RefetchStore, kind string, id int32
 	if source == "" {
 		return RefetchNotFound, nil
 	}
+	if lost && source == record.Source {
+		// This address has just failed.
+		return RefetchDownloadFailed, nil
+	}
 	if sameCover(record, source) {
 		return RefetchUnchanged, nil
 	}
+	return storeFetchedImage(ctx, store, kind, id, record, source, hold)
+}
 
+// storeFetchedImage downloads source under a new ID and swaps it in while the item still holds the
+// cover in record. When the address of record itself is dead, that is remembered for the list.
+func storeFetchedImage(ctx context.Context, store RefetchStore, kind string, id int32, record db.ImageRecord, source string, hold func() bool) (RefetchOutcome, error) {
 	image := uuid.New()
 	release, err := imagecache.ReservePublication(ctx, image)
 	if err != nil {
@@ -87,6 +103,9 @@ func RefetchImage(ctx context.Context, store RefetchStore, kind string, id int32
 	if err := imagecache.DownloadImageContext(ctx, image, source); err != nil {
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("RefetchImage: %w", ctx.Err())
+		}
+		if old, parseErr := uuid.Parse(record.Image); parseErr == nil && source == record.Source && errors.Is(err, imagefetch.ErrGone) {
+			imagecache.MarkAddressGone(ctx, old)
 		}
 		logger.FromContext(ctx).Warn().Err(err).Msg("RefetchImage: Failed to download the image; the current cover is kept")
 		return RefetchDownloadFailed, nil
@@ -149,6 +168,11 @@ func sameCover(record db.ImageRecord, source string) bool {
 	if err != nil || strings.TrimSuffix(record.Source, "#"+imagefetch.PublicSourceFragment) != source {
 		return false
 	}
-	_, err = os.Stat(imagecache.BuildImagePath(image, imagecache.ImageSizeSource))
-	return !errors.Is(err, fs.ErrNotExist)
+	return imagecache.RecordedFileState(image) == imagecache.FilePresent
+}
+
+// coverFileMissing reports that the item records a cover whose file is not on this server.
+func coverFileMissing(record db.ImageRecord) bool {
+	image, err := uuid.Parse(record.Image)
+	return err == nil && imagecache.RecordedFileState(image) != imagecache.FilePresent
 }

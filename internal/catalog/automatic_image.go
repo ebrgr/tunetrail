@@ -23,7 +23,7 @@ func saveWithAutomaticImage[T any](ctx context.Context, id uuid.UUID, source str
 		return zero, fmt.Errorf("reserve automatic image: %w", err)
 	}
 	defer release()
-	if err := imagecache.DownloadImageContext(ctx, id, source); err != nil {
+	if err := imagecache.DownloadRecordedImage(ctx, id, source); err != nil {
 		logger.FromContext(ctx).Warn().Err(err).Msg("Failed to cache automatic image; the source remains available for retry")
 		if ctx.Err() != nil {
 			return zero, ctx.Err()

@@ -200,7 +200,7 @@ func writePackageImages(ctx context.Context, archive *zip.Writer, store db.Expor
 // timeout, and the export stops when the person cancels the download.
 func downloadCover(ctx context.Context, image db.ArchiveImage) error {
 	for {
-		err := imagecache.DownloadImageContext(ctx, image.Image, image.Source)
+		err := imagecache.DownloadRecordedImage(ctx, image.Image, image.Source)
 		if !errors.Is(err, imagepipeline.ErrBusy) {
 			return err
 		}

@@ -34,22 +34,37 @@ func (s *Sqlite) ImageRecord(ctx context.Context, kind string, id int32) (db.Ima
 	return db.ImageRecord{Image: image.String, Source: source.String}, nil
 }
 
-// CountWithoutImages matches the rows that ArtistsWithoutImages and AlbumsWithoutImages list.
-func (s *Sqlite) CountWithoutImages(ctx context.Context, kind string, after int32) (int64, error) {
+// ImageItems reads the same rows as ArtistsWithoutImages and AlbumsWithoutImages, plus the items
+// that have a cover. It loads no credits or statistics, because it covers the whole catalog (#18).
+func (s *Sqlite) ImageItems(ctx context.Context, kind string) ([]db.ImageItem, error) {
 	var query string
 	switch kind {
 	case "artist":
-		query = `SELECT COUNT(*) FROM artists_with_name WHERE image IS NULL AND id > ?`
+		query = `SELECT id, name, image, image_source FROM artists_with_name ORDER BY id`
 	case "album":
-		query = `SELECT COUNT(*) FROM releases_with_title WHERE image IS NULL AND id > ?`
+		query = `SELECT id, title, image, image_source FROM releases_with_title ORDER BY id`
 	default:
-		return 0, db.ErrInvalidInput
+		return nil, db.ErrInvalidInput
 	}
-	var count int64
-	if err := s.db.QueryRowContext(ctx, query, after).Scan(&count); err != nil {
-		return 0, fmt.Errorf("CountWithoutImages: %w", err)
+	rows, err := s.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("ImageItems: %w", err)
 	}
-	return count, nil
+	defer rows.Close()
+	var items []db.ImageItem
+	for rows.Next() {
+		var item db.ImageItem
+		var image, source sql.NullString
+		if err := rows.Scan(&item.ID, &item.Name, &image, &source); err != nil {
+			return nil, fmt.Errorf("ImageItems: %w", err)
+		}
+		item.Image, item.Source = image.String, source.String
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("ImageItems: %w", err)
+	}
+	return items, nil
 }
 
 // ReplaceFetchedImage is a compare-and-swap on the cover. The origin condition is an allow list:

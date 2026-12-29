@@ -32,17 +32,29 @@ of its album.
 #### Missing images
 
 Administrators have an **Images** tab under **Health** (`/admin/health?tab=images`)
-that lists the artists and albums without an image. The catalog is shared, so the
-list is the same for every profile. **Search image** asks the configured sources
-again and reports the result; **Upload image** opens the item's artwork task.
+that lists the artists and albums without an image, or whose image cannot be
+shown, with the reason:
+
+- **No image**: none was recorded.
+- **The image file is missing**: the file is not on the server. It is downloaded
+  again when the item is opened, if its address still works. Images that an import
+  recorded without downloading are listed here until then.
+- **The image address no longer works**: the file is missing and, at the last
+  attempt, the address answered that the image does not exist (HTTP 404 or 410).
+  A timeout, a network failure or a server error does not count.
+
+Opening the list contacts no image address. The catalog is shared, so the list is
+the same for every profile. **Search image** first tries the address a missing file
+came from, then asks the configured sources, and reports the result; **Upload
+image** opens the item's artwork task. A lost uploaded image can only be uploaded
+again.
 
 The artwork task of an artist or album also offers **Search for the image again**.
 It replaces the current image, including one chosen by URL, only when a source
-returns another one and the file downloads. Uploaded images and images of unknown
-origin are never searched again or replaced. The same source tends to return the
-same image, so upload the right one when a cover stays wrong. An image whose file
-no longer downloads does not appear in the list; search it from the item's
-artwork task.
+returns another one and the file downloads, or when the current file is missing.
+Uploaded images and images of unknown origin are never searched again or
+replaced. The same source tends to return the same image, so upload the right one
+when a cover stays wrong.
 
 #### Merging items
 

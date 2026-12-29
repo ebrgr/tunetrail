@@ -220,6 +220,8 @@ func compressAndSaveImageContext(ctx context.Context, imgid uuid.UUID, size Imag
 	}
 	// Source color belongs to the same immutable image ID as its derivatives.
 	if size == ImageSizeSource {
+		// The image is back, so an earlier dead address no longer describes it (#18).
+		_ = os.Remove(gonePath(imgid))
 		if err := saveColor(ctx, imgid, average); err != nil {
 			return err
 		}
