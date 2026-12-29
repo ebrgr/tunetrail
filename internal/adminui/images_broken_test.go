@@ -159,6 +159,9 @@ func TestHealthImagesListsBrokenCovers(t *testing.T) {
 		for name, reason := range map[string]string{"None": "none", "Lost": "file", "Dead": "address", "Outage": "file", "Upload": "file"} {
 			require.Contains(t, row18(page, name), `data-image-reason="`+reason+`"`, name)
 		}
+		// The text must also be true for an image that an import recorded without downloading.
+		require.Contains(t, row18(page, "Lost"), "The image file is not on this server")
+		require.Contains(t, page, "such as one recorded by an import, is downloaded when the item is opened")
 		require.Contains(t, row18(page, "Lost"), "Search image")
 		// An upload is never replaced by a search, so only a new upload is offered.
 		require.NotContains(t, row18(page, "Upload"), "Search image")

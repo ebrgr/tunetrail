@@ -733,7 +733,7 @@
     <p>{{tr "admin.images.intro"
       "Artists and albums without an image, or whose image cannot be shown."}}
       {{tr "admin.images.intro_file"
-      "A missing file is downloaded again when the item is opened, if its address still works."}}
+      "An image that is not on this server, such as one recorded by an import, is downloaded when the item is opened, if its address still works."}}
       {{tr "admin.images.intro_shared"
       "The catalog is shared, so this list is the same for every profile."}}</p>
     <nav class="underline-tabs health-image-kinds" aria-label="{{tr "admin.images.kinds" "Item type"}}">
@@ -750,7 +750,7 @@
           <a href="/{{$.Profile.Slug}}/manage/{{$.Images.Kind}}/{{.ID}}/image">{{.Name}}</a>
           {{- if .By}}<small>{{.By}}</small>{{end}}
           <small data-image-reason="{{.Reason}}">{{if eq .Reason "address"}}{{tr "admin.images.reason_address" "The image address no longer works"}}
-            {{- else if eq .Reason "file"}}{{tr "admin.images.reason_file" "The image file is missing"}}
+            {{- else if eq .Reason "file"}}{{tr "admin.images.reason_file" "The image file is not on this server"}}
             {{- else}}{{tr "admin.images.reason_none" "No image"}}{{end}}</small>
         </div>
         {{- if not .Kept}}

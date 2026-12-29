@@ -14,7 +14,7 @@
 ### Fixed
 
 - Now Playing keeps featured band names whole when the catalog has an exact match, including names such as Florence and the Machine (#93).
-- The Images list in Health also shows artists and albums whose image file is missing or whose image address no longer works, with the reason; searching again first tries the address the image came from (#18).
+- The Images list in Health also shows artists and albums whose image file is not on this server or whose image address no longer works, with the reason; searching again first tries the address the image came from (#18).
 - The result of an action in the artist, album and track dialogs appears once instead of twice (#18).
 - Listens held by an ambiguous album or track appear automatically when the catalog can identify their album and match or add their track (#23).
 - Featured artists with "and" inside the name, such as Timbaland, Brandy or Ariana Grande, are no longer split into wrong artists (#70).
