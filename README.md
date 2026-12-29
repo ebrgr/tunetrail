@@ -6,50 +6,66 @@
 
 **Your music. Your journey.**
 
-A self-hosted listening history.
+A self-hosted home for your listening history.<br>
+Scrobble from any ListenBrainz-compatible player and see where your music takes you.
 
-A single Go server with HTML and minimal JavaScript: no React, no CGO, no libvips.
+[![Release](https://img.shields.io/github/v/release/ebrgr/tunetrail?color=c4a7f2)](https://github.com/ebrgr/tunetrail/releases)
+[![Tests](https://github.com/ebrgr/tunetrail/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/ebrgr/tunetrail/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-c4a7f2)](LICENSE)
 
-**[Live demo](http://tunetrail.brgr-lab.com.br/)** · **[Installation](#installation)** · **[Features](#features)** · **[Releases](https://github.com/ebrgr/tunetrail/releases)**
+### [Try the live demo](http://tunetrail.brgr-lab.com.br/) · [Install with Docker](#installation) · [See what's new](https://github.com/ebrgr/tunetrail/releases)
 
 <a href="http://tunetrail.brgr-lab.com.br/"><img src="assets/brand/home-overview.webp" alt="TuneTrail Home page for one year: all-time stats, listening activity grid, achievements, and the top artists, albums and tracks" width="100%"></a>
 
 </div>
 
-TuneTrail is a self-hosted listening history. It records what you play, accepts scrobbles from any ListenBrainz-compatible player and turns them into statistics for artists, albums and tracks. 
+## Why TuneTrail
 
-One server can hold several listening profiles, each with its own history, keys and visibility.
+- **Your history stays with you.** One Go server and one SQLite database in a single local directory.
+- **Works with what you already use.** Any player that can send listens to ListenBrainz can send them to TuneTrail, and an optional relay forwards them to another compatible server.
+- **Made to share.** Each person gets a listening profile with its own history, statistics and keys, public or private.
+- **Light to run.** Server-rendered HTML with minimal JavaScript: no React, no Node.js, no CGO. The image is about 30 MB compressed, for amd64 and arm64.
 
-It began as a fork of [Koito](https://github.com/gabehf/Koito) and has grown into a larger project (see [Origin](#origin)). Koito is a good fit if you want a lightweight server for your own listens. **TuneTrail** adds what a household or a small group needs on top of that: **separate profiles**, an **administration area**, a **wider ListenBrainz-compatible API**, a **Rewind with shareable images**, **Achievements**, **metadata rules** and an **ingestion health page**. The interface is plain server-rendered HTML with a small amount of JavaScript, so there is no Node.js, React or CGO in the build, and the Alpine-based container image is about 30 MB compressed for amd64 and arm64. SQLite keeps your data in a single local directory.
-
-## Features
+## See your music differently
 
 <img src="assets/brand/home-quick-facts.webp" alt="Quick Facts: listening time, average plays per day and the most active day, each compared with the previous period" width="100%">
 
-- Listening profiles each with:
-  -  Public or private, 
-  - Own history, 
-  - Statistics,
-  - Submission keys.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/brand/genre-flow.webp" alt="Genre flow: colored bands that show how much each genre was played, month by month" width="100%">
+      <p><strong>Genre flow</strong><br>Watch your taste change, month by month.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/brand/artist-origins.webp" alt="Origins: a tile map of the world where brighter countries have more plays" width="100%">
+      <p><strong>Origins</strong><br>See which countries your artists come from.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/brand/achievements.webp" alt="History achievements: earned awards and the five levels for number of plays" width="100%">
+      <p><strong>Achievements</strong><br>Streaks, milestones and gold albums, with the date you earned them.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/brand/ingestion-health.webp" alt="Ingestion health: pending reviews, failures, missing metadata and history quality" width="100%">
+      <p><strong>Ingestion health</strong><br>Know what arrived, what is missing and what needs your attention.</p>
+    </td>
+  </tr>
+</table>
 
-- A ListenBrainz-compatible API:
-  -  for submitting listens 
-  - reading statistics (players, collectors and dashboards)
-  - Optional relay forwards listens to another compatible server.
-- A Home page with several widgets:
-  -  Totals, 
-  - Listening activity grid and clock, 
-  - Rankings of artists,  albums, tracks, genres, decades and countries.
-  -  Favorites and search are one click away.
-- Rewind for any month or year, with images you can download and share.
-- Achievements,
-- Imports:  
-  - from Koito, Last.fm, ListenBrainz, Maloja and Spotify history files, and an export of your history.
+## Features
 
-- Metadata tools: 
-  - MusicBrainz enrichment, manual edits, regex rules and image sources.
-- Administration area for profiles and server settings, with logs and an ingestion health page that explains how duplicate listens were handled.
-- Several themes, in English and Brazilian Portuguese. Help improving the translations is welcome.
+| Area | What you get |
+| --- | --- |
+| **Home and charts** | Totals, activity grid, listening clock, and rankings of artists, albums, tracks, genres, decades and countries |
+| **Rewind** | Any month or year in review, with images to download and share |
+| **Imports** | History files from Koito, Last.fm, ListenBrainz, Maloja and Spotify, and an export of your own history |
+| **Metadata** | MusicBrainz enrichment, image sources, manual edits and regex rules |
+| **API** | ListenBrainz-compatible, to submit listens and read statistics from players, collectors and dashboards |
+| **Administration** | Accounts, profiles, server settings, logs and a health page that explains how duplicate listens were handled |
+| **Themes and languages** | Several themes, in English and Brazilian Portuguese. Help improving the translations is welcome |
+
+TuneTrail began as a fork of [Koito](https://github.com/gabehf/Koito) and has grown into a larger project (see [Origin](#origin)). Koito is a good fit if you want a lightweight server for your own listens. TuneTrail adds what a household or a small group needs on top of that.
 
 ## AI disclosure
 
@@ -71,11 +87,12 @@ Done:
 - [x] Images for social media posts, from Rewind.
 - [x] Spotify history files, and Deezer and TIDAL plays through external collectors.
 - [x] Achievements with stored dates and play certifications.
+- [x] Genre flow over time, a listening-hours clock and a sessions view.
 
 Next:
 
 - [ ] Every configuration option available through `conf.toml` or the interface.
-- [ ] More charts: a streamgraph of artists and genres over time, a listening-hours clock and a sessions view. Mockups are being reviewed.
+- [ ] A streamgraph of artists over time.
 - [ ] Accent colors taken from album covers, and more share cards.
 - [ ] A larger Achievements catalog.
 - [ ] More ListenBrainz read endpoints, such as metadata and year in music.
