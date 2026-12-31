@@ -693,77 +693,9 @@ func (h *Handler) mediaAction(w http.ResponseWriter, r *http.Request, identity a
 	case "primary-artist":
 		err = h.setMediaPrimaryArtist(r, m)
 	case "listen-add":
-		if kind != "track" || !fields(f, "profile_id", "profile_slug", "local_time", "timezone", "offset") {
-			err = db.ErrInvalidInput
-			break
-		}
-		// An omitted timezone uses the same effective page context, including a validated return query.
-		zone := f.SingleValue("timezone")
-		if zone == "" {
-			zoneRequest := r.Clone(r.Context())
-			pageURL := *r.URL
-			if saved, parseErr := url.Parse(returnTo); parseErr == nil {
-				pageURL.RawQuery = saved.RawQuery
-				if savedZone := saved.Query().Get("tz"); savedZone != "" {
-					if _, zoneErr := time.LoadLocation(savedZone); zoneErr != nil {
-						err = errInvalidListenTimezone
-						break
-					}
-				}
-			}
-			zoneRequest.URL = &pageURL
-			zone = webquery.Timezone(zoneRequest).String()
-		}
-		if _, zoneErr := time.LoadLocation(zone); zoneErr != nil {
-			err = errInvalidListenTimezone
-			break
-		}
-		at, e := admin.LocalListenTime(f.SingleValue("local_time"), zone, f.SingleValue("offset"))
-		if e != nil {
-			err = e
-			break
-		}
-		inserted, e := admin.ManualListen(r.Context(), h.store, identity.User, p.ID, id, at, "")
-		if e != nil {
-			err = e
-			break
-		}
-		if inserted {
-			h.putNotice(identity.SessionID, p.ID, "Listen added.")
-		} else {
-			h.putNotice(identity.SessionID, p.ID, "This listen already exists.")
-		}
+		err = h.addMediaListen(r, m)
 	case "listen-delete":
-		if kind != "track" || !fields(f, "profile_id", "profile_slug", "unix", "event_id", "confirm") || f.SingleValue("confirm") != "1" {
-			err = db.ErrInvalidInput
-			break
-		}
-		unix, e := strconv.ParseInt(f.SingleValue("unix"), 10, 64)
-		if e != nil {
-			err = db.ErrInvalidInput
-			break
-		}
-		// Forms with an event ID address an exact event even when the second is shared.
-		if event := f.SingleValue("event_id"); event != "" {
-			ctx := db.WithProfile(r.Context(), p.ID)
-			var found *db.PaginatedResponse[*models.Listen]
-			at := time.Unix(unix, 0)
-			found, err = h.store.GetListensPaginated(ctx, db.GetItemsOpts{TrackID: int(id), EventID: event, Page: 1, Limit: 1, Timeframe: db.Timeframe{Resolved: true, From: at, To: at}})
-			if err == nil && len(found.Items) != 1 {
-				err = db.ErrNotFound
-			}
-			if err == nil {
-				_, err = admin.AuthorizeProfile(ctx, h.store, identity.User, p.ID)
-			}
-			if err == nil {
-				err = h.store.DeleteListenEvent(ctx, event)
-			}
-		} else {
-			err = admin.RemovePersonalListen(r.Context(), h.store, identity.User, p.ID, id, time.Unix(unix, 0))
-		}
-		if err == nil {
-			h.putNotice(identity.SessionID, p.ID, "Listen deleted.")
-		}
+		err = h.deleteMediaListen(r, m)
 	case "artwork-refetch":
 		if kind == "track" || !fields(f, "profile_id", "profile_slug") {
 			err = db.ErrInvalidInput
