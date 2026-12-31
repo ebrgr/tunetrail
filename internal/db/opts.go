@@ -8,14 +8,13 @@ import (
 )
 
 type GetAlbumOpts struct {
-	ID                 int32
-	MusicBrainzID      uuid.UUID
-	ArtistID           int32
-	ArtistIDs          []int32 // Match aliases for any of these credits, using Titles.
-	WithoutReleaseMBID bool    // Limit the alias lookup to albums without a release MBID.
-	Title              string
-	Titles             []string
-	Image              uuid.UUID
+	ID            int32
+	MusicBrainzID uuid.UUID
+	ArtistID      int32
+	ArtistIDs     []int32 // Match aliases for any of these credits, using Titles.
+	Title         string
+	Titles        []string
+	Image         uuid.UUID
 }
 
 type GetArtistOpts struct {
@@ -40,8 +39,6 @@ type SaveTrackOpts struct {
 	ArtistIDs      []int32
 	RecordingMbzID uuid.UUID
 	Duration       int32
-	// OnlyIfAbsent repeats the caller's lookup under the write lock and returns ErrCatalogChanged on a match (#102).
-	OnlyIfAbsent bool
 }
 
 type SaveAlbumOpts struct {
@@ -53,9 +50,6 @@ type SaveAlbumOpts struct {
 	Image          uuid.UUID
 	ImageSrc       string
 	Aliases        []string
-	// OnlyIfAbsent holds the lookup that found no album. The save repeats it under the write lock
-	// and returns ErrCatalogChanged on a match (#102). Only ArtistIDs, Titles and WithoutReleaseMBID apply.
-	OnlyIfAbsent *GetAlbumOpts
 }
 
 type SaveArtistOpts struct {
@@ -64,8 +58,6 @@ type SaveArtistOpts struct {
 	Aliases       []string
 	Image         uuid.UUID
 	ImageSrc      string
-	// OnlyIfAbsent repeats the caller's lookup under the write lock and returns ErrCatalogChanged on a match (#102).
-	OnlyIfAbsent bool
 }
 
 type SaveUserOpts struct {
@@ -95,9 +87,6 @@ type UpdateTrackOpts struct {
 	Duration      int32
 	AddArtists    []int32
 	RemoveArtists []int32
-
-	// OnlyFillMusicBrainzID prevents ingestion from replacing an existing identity.
-	OnlyFillMusicBrainzID bool
 }
 
 type UpdateArtistOpts struct {

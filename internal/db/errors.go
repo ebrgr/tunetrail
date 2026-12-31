@@ -26,13 +26,6 @@ var ErrUncertainAlbum = errors.New("uncertain album identity")
 // ErrAmbiguousTrack marks multiple tracks matching the supplied alias and credits.
 var ErrAmbiguousTrack = errors.New("ambiguous track identity")
 
-// ErrCatalogChanged reports that an OnlyIfAbsent save found the entry already in the catalog,
-// created by another writer after the caller's lookup. Nothing was written; look it up again (#102).
-var ErrCatalogChanged = errors.New("catalog changed since the lookup")
-
-// ErrTrackIdentityConflict marks incompatible recording IDs for a matched track.
-var ErrTrackIdentityConflict = errors.New("conflicting track identity")
-
 // ErrUncertainPlayback marks a playing-now notice whose listen the history would leave pending (#152).
 var ErrUncertainPlayback = errors.New("uncertain playback identity")
 

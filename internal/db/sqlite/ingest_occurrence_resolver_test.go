@@ -122,7 +122,6 @@ func TestOccurrenceResolverAB(t *testing.T) {
 			legacy, err := s.SaveTrack(ctx, db.SaveTrackOpts{RecordingMbzID: uuid.MustParse(fixtureRecording), AlbumID: 1, ArtistIDs: []int32{1}, Title: "Shared"})
 			require.NoError(t, err)
 			execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at) VALUES(2,?,160)`, legacy.ID)
-			require.NoError(t, s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: legacy.ID, MusicBrainzID: uuid.MustParse(fixtureRecording), OnlyFillMusicBrainzID: true}))
 			require.ErrorIs(t, s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: legacy.ID, MusicBrainzID: uuid.New()}), db.ErrConflict)
 			again := admitOccurrenceFixture(t, s, snapshots[1], 200, "after-delete")
 			resolveOccurrenceFixture(t, s, client)

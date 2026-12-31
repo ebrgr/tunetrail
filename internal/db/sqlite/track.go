@@ -132,7 +132,7 @@ func (s *Sqlite) getTrackByID(ctx context.Context, id int32, allowUnplayed bool)
 }
 
 // trackByTrackInfo matches every exact alias and requires all supplied artists, in any order.
-// It reads no listens, so it needs no profile scope and also runs inside a transaction (#102).
+// It reads no listens, so it needs no profile scope.
 func trackByTrackInfo(ctx context.Context, q catalogQuerier, title string, releaseID int32, artistIDs []int32) (int32, error) {
 	if len(artistIDs) == 0 {
 		return 0, errors.New("trackByTrackInfo: no artist IDs provided")
@@ -186,7 +186,6 @@ func trackByTrackInfo(ctx context.Context, q catalogQuerier, title string, relea
 }
 
 // SaveTrack keeps owner-import identities out of the global MBID namespace.
-// OnlyIfAbsent never creates a track that another writer added after the caller's lookup (#102).
 func (s *Sqlite) SaveTrack(ctx context.Context, opts db.SaveTrackOpts) (*models.Track, error) {
 	if db.ImportedCatalogProfile(ctx) > 0 {
 		opts.RecordingMbzID = uuid.Nil
@@ -220,22 +219,7 @@ func (s *Sqlite) SaveTrack(ctx context.Context, opts db.SaveTrackOpts) (*models.
 		mbid = nil
 	}
 	if err := tx.QueryRowContext(ctx, insertBridgedTrackSQL, mbid, opts.AlbumID, opts.Duration).Scan(&id64); err != nil {
-		// The recording read above may predate another writer's commit, which SQLite reports as a stale snapshot.
-		if opts.OnlyIfAbsent && (matchesSQLiteError(err, sqlitecodes.SQLITE_BUSY_SNAPSHOT, "") ||
-			matchesSQLiteError(err, sqlitecodes.SQLITE_CONSTRAINT_UNIQUE, "tracks.musicbrainz_id")) {
-			return nil, fmt.Errorf("SaveTrack: %w", db.ErrCatalogChanged)
-		}
 		return nil, fmt.Errorf("SaveTrack: insert: %w", err)
-	}
-	// The insert took the write lock and the new row has no alias yet, so a match is another track.
-	if opts.OnlyIfAbsent {
-		_, err := trackByTrackInfo(ctx, tx, opts.Title, opts.AlbumID, opts.ArtistIDs)
-		if err == nil || errors.Is(err, db.ErrAmbiguousTrack) {
-			return nil, fmt.Errorf("SaveTrack: %w", db.ErrCatalogChanged)
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("SaveTrack: repeat lookup: %w", err)
-		}
 	}
 	if recording != 0 {
 		if err := attachBridgedRecording(ctx, tx, id64, recording); err != nil {
@@ -386,8 +370,8 @@ func (s *Sqlite) UpdateTrack(ctx context.Context, opts db.UpdateTrackOpts) error
 		return fmt.Errorf("UpdateTrack: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
-	var currentMBID sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT musicbrainz_id FROM tracks WHERE id=?`, opts.ID).Scan(&currentMBID)
+	var exists int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM tracks WHERE id=?`, opts.ID).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
 		return db.ErrNotFound
 	}
@@ -406,39 +390,17 @@ func (s *Sqlite) UpdateTrack(ctx context.Context, opts db.UpdateTrackOpts) error
 	}
 
 	if opts.MusicBrainzID != uuid.Nil {
-		if opts.OnlyFillMusicBrainzID && currentMBID.Valid && currentMBID.String != uuid.Nil.String() && currentMBID.String != opts.MusicBrainzID.String() {
-			return db.ErrTrackIdentityConflict
-		}
-		if opts.OnlyFillMusicBrainzID {
-			var belongsElsewhere bool
-			err := tx.QueryRowContext(ctx, `SELECT EXISTS (
-				SELECT 1 FROM recordings r WHERE r.musicbrainz_id=? AND NOT EXISTS (
-					SELECT 1 FROM occurrences o WHERE o.legacy_track_id=? AND o.recording_id=r.id))`,
-				opts.MusicBrainzID.String(), opts.ID).Scan(&belongsElsewhere)
-			if err != nil {
-				return err
-			}
-			if belongsElsewhere {
-				opts.MusicBrainzID = uuid.Nil
-			}
-		}
-	}
-	if opts.MusicBrainzID != uuid.Nil {
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE tracks SET musicbrainz_id = ? WHERE id = ?`,
 			opts.MusicBrainzID.String(), opts.ID); err != nil {
 			if isOccurrenceGuard(err, "shared or validated") {
-				if !opts.OnlyFillMusicBrainzID {
-					return fmt.Errorf("UpdateTrack: MBID protected: %w: %w", db.ErrConflict, err)
-				}
-				// Leave the shared identity intact and continue the legacy listen.
-			} else {
-				// A surviving recording may own the MBID after its primary track was removed.
-				if matchesSQLiteError(err, sqlitecodes.SQLITE_CONSTRAINT_UNIQUE, "recordings.musicbrainz_id") {
-					return fmt.Errorf("UpdateTrack: recording MBID already assigned: %w: %w", db.ErrConflict, err)
-				}
-				return fmt.Errorf("UpdateTrack: mbzid: %w", err)
+				return fmt.Errorf("UpdateTrack: MBID protected: %w: %w", db.ErrConflict, err)
 			}
+			// A surviving recording may own the MBID after its primary track was removed.
+			if matchesSQLiteError(err, sqlitecodes.SQLITE_CONSTRAINT_UNIQUE, "recordings.musicbrainz_id") {
+				return fmt.Errorf("UpdateTrack: recording MBID already assigned: %w: %w", db.ErrConflict, err)
+			}
+			return fmt.Errorf("UpdateTrack: mbzid: %w", err)
 		}
 	}
 	if opts.Duration != 0 {

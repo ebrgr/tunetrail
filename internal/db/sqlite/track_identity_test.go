@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"sync"
 	"testing"
 
 	"github.com/ebrgr/tunetrail/internal/db"
@@ -39,49 +38,18 @@ func TestTrackAliasIdentity(t *testing.T) {
 	require.ErrorIs(t, err, db.ErrAmbiguousTrack)
 }
 
-// TestFillTrackIdentityConcurrent ensures competing fills cannot overwrite the winning MBID.
-func TestFillTrackIdentityConcurrent(t *testing.T) {
-	s := mergeFixture(t)
-	ctx := context.Background()
-	ids := []uuid.UUID{uuid.New(), uuid.New()}
-	errs := make([]error, 2)
-	var wg sync.WaitGroup
-	start := make(chan struct{})
-	for i := range ids {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			<-start
-			errs[i] = s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, MusicBrainzID: ids[i], OnlyFillMusicBrainzID: true})
-		}(i)
-	}
-	close(start)
-	wg.Wait()
-	winner := 0
-	if errs[0] != nil {
-		winner = 1
-	}
-	require.NoError(t, errs[winner])
-	require.ErrorIs(t, errs[1-winner], db.ErrTrackIdentityConflict)
-	track, err := s.GetTrack(ctx, db.GetTrackOpts{ID: 1})
-	require.NoError(t, err)
-	require.Equal(t, ids[winner], *track.MbzID)
-	require.NoError(t, s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, MusicBrainzID: ids[winner], OnlyFillMusicBrainzID: true}))
-	require.ErrorIs(t, s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 999, MusicBrainzID: ids[0], OnlyFillMusicBrainzID: true}), db.ErrNotFound)
-}
-
-// TestFillTrackIdentityRollback preserves identity when a later metadata mutation fails.
-func TestFillTrackIdentityRollback(t *testing.T) {
+// TestTrackIdentityRollback preserves identity when a later metadata mutation fails.
+func TestTrackIdentityRollback(t *testing.T) {
 	s := mergeFixture(t)
 	ctx := context.Background()
 	id := uuid.New()
-	err := s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, MusicBrainzID: id, OnlyFillMusicBrainzID: true, AddArtists: []int32{999}})
+	err := s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, MusicBrainzID: id, AddArtists: []int32{999}})
 	require.ErrorIs(t, err, db.ErrNotFound)
 	track, err := s.GetTrack(ctx, db.GetTrackOpts{ID: 1})
 	require.NoError(t, err)
 	require.Nil(t, track.MbzID)
 	require.NoError(t, s.Exec(`CREATE TRIGGER reject_track_identity BEFORE UPDATE OF musicbrainz_id ON tracks BEGIN SELECT RAISE(ABORT,'injected'); END`))
-	require.Error(t, s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, MusicBrainzID: id, OnlyFillMusicBrainzID: true}))
+	require.Error(t, s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, MusicBrainzID: id}))
 	track, err = s.GetTrack(ctx, db.GetTrackOpts{ID: 1})
 	require.NoError(t, err)
 	require.Nil(t, track.MbzID)
