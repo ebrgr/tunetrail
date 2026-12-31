@@ -31,15 +31,7 @@ func (h *Handler) reviewProfileDelete(w http.ResponseWriter, r *http.Request, id
 		http.Redirect(w, r, (&url.URL{Path: r.URL.Path, RawQuery: q.Encode()}).RequestURI(), http.StatusSeeOther)
 		return
 	}
-	store, ok := h.store.(interface {
-		db.ProfileStore
-		db.ProfileDeleteStore
-	})
-	if !ok {
-		h.fail(w, fmt.Errorf("personal deletion unavailable"))
-		return
-	}
-	plan, err := admin.PreviewPersonalDelete(r.Context(), store, identity.User, p.ID, kind, id)
+	plan, err := admin.PreviewPersonalDelete(r.Context(), h.store, identity.User, p.ID, kind, id)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -112,15 +104,7 @@ func (h *Handler) confirmProfileDelete(w http.ResponseWriter, r *http.Request, i
 		h.fail(w, err)
 		return
 	}
-	store, ok := h.store.(interface {
-		db.ProfileStore
-		db.ProfileDeleteStore
-	})
-	if !ok {
-		h.fail(w, fmt.Errorf("personal deletion unavailable"))
-		return
-	}
-	count, err := admin.ApplyPersonalDelete(r.Context(), store, identity.User, plan)
+	count, err := admin.ApplyPersonalDelete(r.Context(), h.store, identity.User, plan)
 	if err != nil {
 		h.fail(w, err)
 		return

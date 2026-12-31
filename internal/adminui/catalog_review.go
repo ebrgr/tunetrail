@@ -109,12 +109,7 @@ func (h *Handler) reviewCatalog(w http.ResponseWriter, r *http.Request, identity
 		h.fail(w, db.ErrInvalidInput)
 		return
 	}
-	store, ok := h.store.(admin.CatalogMutationStore)
-	if !ok {
-		h.fail(w, fmt.Errorf("catalog operations unavailable"))
-		return
-	}
-	plan, err := admin.PreviewCatalogMutation(r.Context(), store, identity.User, request)
+	plan, err := admin.PreviewCatalogMutation(r.Context(), h.store, identity.User, request)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -213,12 +208,7 @@ func (h *Handler) confirmCatalog(w http.ResponseWriter, r *http.Request, identit
 		h.confirmProfileDelete(w, r, identity, p, form, *review.Personal)
 		return
 	}
-	store, ok := h.store.(admin.CatalogMutationStore)
-	if !ok {
-		h.fail(w, fmt.Errorf("catalog operations unavailable"))
-		return
-	}
-	if err = admin.ApplyCatalogMutation(r.Context(), store, identity.User, review.Plan); err != nil {
+	if err = admin.ApplyCatalogMutation(r.Context(), h.store, identity.User, review.Plan); err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			err = db.ErrConflict
 		}
@@ -227,7 +217,7 @@ func (h *Handler) confirmCatalog(w http.ResponseWriter, r *http.Request, identit
 			status, message := errorMessage(err)
 			// The reviewed plan predates the refusal; a fresh one tells whether the other direction works.
 			if errors.Is(err, db.ErrAlbumMergeLinkedReceipts) {
-				if plan, err := admin.PreviewCatalogMutation(r.Context(), store, identity.User, review.Plan); err == nil {
+				if plan, err := admin.PreviewCatalogMutation(r.Context(), h.store, identity.User, review.Plan); err == nil {
 					review.Plan = plan
 				}
 			}

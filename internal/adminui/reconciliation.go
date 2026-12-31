@@ -34,12 +34,8 @@ type reconciliationPage struct {
 }
 
 // reconciliationManager binds private files and injection seams without consulting environment credentials.
-func (h *Handler) reconciliationManager() (reconciliation.Manager, error) {
-	store, ok := h.store.(reconciliation.Store)
-	if !ok {
-		return reconciliation.Manager{}, db.ErrInvalidInput
-	}
-	return reconciliation.Manager{Root: h.reconciliationRoot, Client: h.reconciliationClient, Now: h.now, Store: store}, nil
+func (h *Handler) reconciliationManager() reconciliation.Manager {
+	return reconciliation.Manager{Root: h.reconciliationRoot, Client: h.reconciliationClient, Now: h.now, Store: h.store}
 }
 
 // reconciliationContext serves only administrators operating an explicitly authorized account.
@@ -129,10 +125,7 @@ func (h *Handler) reconciliationView(r *http.Request, p *models.ListeningProfile
 	if v.Missing || v.WrongDestination {
 		return v, nil
 	}
-	manager, err := h.reconciliationManager()
-	if err != nil {
-		return nil, err
-	}
+	manager := h.reconciliationManager()
 	v.Job, err = manager.Load(r.Context(), p.ID)
 	if err != nil {
 		return nil, err
@@ -248,77 +241,74 @@ func (h *Handler) reconciliationAction(w http.ResponseWriter, r *http.Request, i
 		h.fail(w, db.ErrInvalidInput)
 		return
 	}
-	manager, err := h.reconciliationManager()
+	manager := h.reconciliationManager()
+	raw, token, err := h.store.GetProfileRelay(r.Context(), p.ID)
+	if err == nil && (token == "" || strings.TrimRight(raw, "/") != reconciliation.APIBase) {
+		err = db.ErrInvalidInput
+	}
 	if err == nil {
-		raw, token, e := h.store.GetProfileRelay(r.Context(), p.ID)
-		err = e
-		if err == nil && (token == "" || strings.TrimRight(raw, "/") != reconciliation.APIBase) {
-			err = db.ErrInvalidInput
-		}
-		if err == nil {
-			switch operation {
-			case "reconciliation/finish":
-				err = manager.Finish(r.Context(), p.ID, f.SingleValue("job"))
-			case "reconciliation/fresh":
-				err = manager.StartFresh(r.Context(), p.ID, token)
-			case "reconciliation/cancel":
-				err = manager.Cancel(r.Context(), p.ID, f.SingleValue("job"))
-			case "reconciliation/start":
-				err = manager.Start(r.Context(), p.ID, token)
-			case "reconciliation/update":
-				err = manager.Update(r.Context(), p.ID, token, f.SingleValue("job"), "")
-			case "reconciliation/import":
-				var selected []string
-				if f.SingleValue("import-selected") == "1" {
-					selected = reconciliationPicks(f)
-					if len(selected) == 0 {
-						err = reconciliation.ErrChanged
-						break
-					}
-				}
-				err = manager.Queue(r.Context(), p.ID, f.SingleValue("job"), f.SingleValue("consent"), selected)
-			case "reconciliation/selection":
-				if f.SingleValue("import-selected") == "1" {
-					selected := reconciliationPicks(f)
-					if len(selected) == 0 {
-						err = reconciliation.ErrChanged
-						break
-					}
-					// Reuse the one validated snapshot when rendering the selected confirmation.
-					draft, e := h.reconciliationView(r, p, self, selected)
-					if e == nil && draft.Job.ID != f.SingleValue("job") {
-						e = reconciliation.ErrChanged
-					}
-					if e != nil {
-						err = e
-						break
-					}
-					h.renderProfileTab(w, r, id, p, webassets.TabReconciliation, self, accountState{ReconciliationDraft: draft}, 200, "")
-					return
-				}
-				if f.SingleValue("restore-all") == "1" {
-					err = manager.ClearExclusions(r.Context(), p.ID, f.SingleValue("job"))
+		switch operation {
+		case "reconciliation/finish":
+			err = manager.Finish(r.Context(), p.ID, f.SingleValue("job"))
+		case "reconciliation/fresh":
+			err = manager.StartFresh(r.Context(), p.ID, token)
+		case "reconciliation/cancel":
+			err = manager.Cancel(r.Context(), p.ID, f.SingleValue("job"))
+		case "reconciliation/start":
+			err = manager.Start(r.Context(), p.ID, token)
+		case "reconciliation/update":
+			err = manager.Update(r.Context(), p.ID, token, f.SingleValue("job"), "")
+		case "reconciliation/import":
+			var selected []string
+			if f.SingleValue("import-selected") == "1" {
+				selected = reconciliationPicks(f)
+				if len(selected) == 0 {
+					err = reconciliation.ErrChanged
 					break
 				}
-				var keys []string
-				restore := f.SingleValue("restore") != "" || f.SingleValue("restore-selected") == "1"
-				one := f.SingleValue("exclude")
-				if restore {
-					one = f.SingleValue("restore")
+			}
+			err = manager.Queue(r.Context(), p.ID, f.SingleValue("job"), f.SingleValue("consent"), selected)
+		case "reconciliation/selection":
+			if f.SingleValue("import-selected") == "1" {
+				selected := reconciliationPicks(f)
+				if len(selected) == 0 {
+					err = reconciliation.ErrChanged
+					break
 				}
-				if one != "" {
-					keys = append(keys, one)
-				} else {
-					for key, values := range f.Values {
-						if strings.HasPrefix(key, "pick-") {
-							keys = append(keys, values[0])
-						}
+				// Reuse the one validated snapshot when rendering the selected confirmation.
+				draft, e := h.reconciliationView(r, p, self, selected)
+				if e == nil && draft.Job.ID != f.SingleValue("job") {
+					e = reconciliation.ErrChanged
+				}
+				if e != nil {
+					err = e
+					break
+				}
+				h.renderProfileTab(w, r, id, p, webassets.TabReconciliation, self, accountState{ReconciliationDraft: draft}, 200, "")
+				return
+			}
+			if f.SingleValue("restore-all") == "1" {
+				err = manager.ClearExclusions(r.Context(), p.ID, f.SingleValue("job"))
+				break
+			}
+			var keys []string
+			restore := f.SingleValue("restore") != "" || f.SingleValue("restore-selected") == "1"
+			one := f.SingleValue("exclude")
+			if restore {
+				one = f.SingleValue("restore")
+			}
+			if one != "" {
+				keys = append(keys, one)
+			} else {
+				for key, values := range f.Values {
+					if strings.HasPrefix(key, "pick-") {
+						keys = append(keys, values[0])
 					}
 				}
-				err = manager.Exclude(r.Context(), p.ID, f.SingleValue("job"), keys, restore)
-			default:
-				err = db.ErrInvalidInput
 			}
+			err = manager.Exclude(r.Context(), p.ID, f.SingleValue("job"), keys, restore)
+		default:
+			err = db.ErrInvalidInput
 		}
 	}
 	if err != nil {

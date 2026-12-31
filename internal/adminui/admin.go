@@ -54,6 +54,26 @@ type Store interface {
 	admin.RelayStatusStore
 	admin.RelayPolicyStore
 	admin.ArtworkStore
+	// Reviewed catalog changes, personal deletions, recording corrections and reconciliation
+	// are always offered, so a store without them must not build (#106).
+	admin.CatalogMutationStore
+	db.TrackMergeUndoStore
+	db.ProfileDeleteStore
+	db.RecordingIdentityStore
+	reconciliation.Store
+}
+
+// EnrichmentSettingsStore mirrors saved source settings in the database. The production store
+// must have it. It stays out of Store because the settings form also works without a mirror: the
+// saved file is authoritative and the next start repairs the database (#106).
+type EnrichmentSettingsStore interface {
+	SyncEnrichmentProviderSettings(context.Context, []settings.EnrichmentProviderSetting) error
+}
+
+// EnrichmentSettingsApplier marks saved source settings as active in the running process. The
+// production settings must have it; without it the settings page only asks for a restart (#106).
+type EnrichmentSettingsApplier interface {
+	MarkEnrichmentApplied(context.Context, map[string]string) error
 }
 
 // Settings provides configuration state and operations without depending on its source.

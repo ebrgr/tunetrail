@@ -535,17 +535,13 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 	snap, err := h.settings.Save(r.Context(), revision, updates)
 	if err == nil {
 		// Persisted settings are authoritative; a failed mirror is repaired on restart.
-		if syncer, ok := h.store.(interface {
-			SyncEnrichmentProviderSettings(context.Context, []settings.EnrichmentProviderSetting) error
-		}); ok {
+		if syncer, ok := h.store.(EnrichmentSettingsStore); ok {
 			if syncErr := syncer.SyncEnrichmentProviderSettings(r.Context(), h.settings.EnrichmentSettings(snap.Effective)); syncErr != nil {
 				h.renderSettings(r, w, id, snap, nil, snap.Revision, "", "Configuration was saved, but metadata sources could not be applied. Restart to retry.", http.StatusInternalServerError, nil)
 				return
 			}
 		}
-		if active, ok := h.settings.(interface {
-			MarkEnrichmentApplied(context.Context, map[string]string) error
-		}); ok {
+		if active, ok := h.settings.(EnrichmentSettingsApplier); ok {
 			if markErr := active.MarkEnrichmentApplied(r.Context(), snap.Effective); markErr != nil {
 				h.renderSettings(r, w, id, snap, nil, snap.Revision, "", "Configuration was saved, but metadata sources could not be applied. Restart to retry.", http.StatusInternalServerError, nil)
 				return

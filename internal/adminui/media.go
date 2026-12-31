@@ -20,12 +20,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// recordingStore is the optional recording identity editor of standalone occurrences (ISSUE-243).
-type recordingStore interface {
-	Store
-	db.RecordingIdentityStore
-}
-
 var errInvalidListenTimezone = fmt.Errorf("invalid listen timezone: %w", db.ErrInvalidInput)
 
 type mergeCandidate struct {
@@ -354,9 +348,9 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			if v.Standalone {
 				v.UnlinkedCredits, err = h.store.GetUnlinkedOccurrenceCredits(ctx, id)
 				// The recording identity has its own form because no legacy track carries it.
-				if rs, ok := h.store.(recordingStore); ok && err == nil {
+				if err == nil {
 					var recording db.OccurrenceRecording
-					recording, err = rs.GetOccurrenceRecording(ctx, id)
+					recording, err = h.store.GetOccurrenceRecording(ctx, id)
 					v.Recording = &recording
 				}
 			} else {
@@ -707,12 +701,11 @@ func (h *Handler) mediaAction(w http.ResponseWriter, r *http.Request, identity a
 		}
 		err = admin.UpdateMediaMetadata(r.Context(), h.store, identity.User, kind, id, f.SingleValue("mbid"), various)
 	case "recording-mbid":
-		rs, ok := h.store.(recordingStore)
-		if kind != "track" || !ok || !fields(f, "profile_id", "profile_slug", "mbid") {
+		if kind != "track" || !fields(f, "profile_id", "profile_slug", "mbid") {
 			err = db.ErrInvalidInput
 			break
 		}
-		err = admin.SetOccurrenceRecordingMBID(r.Context(), rs, identity.User, id, f.SingleValue("mbid"))
+		err = admin.SetOccurrenceRecordingMBID(r.Context(), h.store, identity.User, id, f.SingleValue("mbid"))
 	case "merge-undo":
 		err = h.undoTrackMerge(r, identity, p, f, kind, id)
 	case "credit-link":

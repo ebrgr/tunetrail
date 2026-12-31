@@ -34,11 +34,7 @@ type mergeUndo struct {
 
 // trackMergeUndos describes the merges of this track that can still be undone (ISSUE-346).
 func (h *Handler) trackMergeUndos(ctx context.Context, id int32) ([]mergeUndo, error) {
-	store, ok := h.store.(db.TrackMergeUndoStore)
-	if !ok {
-		return nil, nil
-	}
-	merges, err := store.UndoableTrackMerges(ctx, id)
+	merges, err := h.store.UndoableTrackMerges(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -80,8 +76,7 @@ func (h *Handler) describeMergeSide(ctx context.Context, id int32) (mergeUndoTra
 // undoTrackMerge reverses a listed pair. The pair comes from hidden fields, never typed, and must
 // include the track whose page submitted it; the service repeats the merge's authorization.
 func (h *Handler) undoTrackMerge(r *http.Request, identity admin.Identity, p *models.ListeningProfile, f *adminweb.PreparedForm, kind string, id int32) error {
-	store, ok := h.store.(db.TrackMergeUndoStore)
-	if kind != "track" || !ok || !fields(f, "profile_id", "profile_slug", "source", "destination") {
+	if kind != "track" || !fields(f, "profile_id", "profile_slug", "source", "destination") {
 		return db.ErrInvalidInput
 	}
 	source, err := parseID(f.SingleValue("source"))
@@ -95,7 +90,7 @@ func (h *Handler) undoTrackMerge(r *http.Request, identity admin.Identity, p *mo
 	if source != id && destination != id {
 		return db.ErrInvalidInput
 	}
-	if err := admin.UndoTrackMerge(r.Context(), store, identity.User, source, destination); err != nil {
+	if err := admin.UndoTrackMerge(r.Context(), h.store, identity.User, source, destination); err != nil {
 		return err
 	}
 	h.putNotice(identity.SessionID, p.ID, msgMergeUndone)
