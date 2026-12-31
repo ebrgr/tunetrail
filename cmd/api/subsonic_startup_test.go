@@ -70,23 +70,7 @@ func TestSubsonicStartup(t *testing.T) {
 		require.NotContains(t, logs, "fixture-navidrome-key")
 	}
 
-	for _, tc := range []struct {
-		name, url, auth, message string
-	}{
-		{"malformed address", "http://fixture-navidrome-user:fixture-navidrome-password@127.0.0.1:1", params, "subsonic.url must be an HTTP(S) base URL"},
-		{"malformed parameters", "http://127.0.0.1:1", params + "%zz", "invalid subsonic.params"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cmd, dir := newCommand(t, "1", tc.url, tc.auth)
-			output, err := cmd.CombinedOutput()
-			require.Error(t, err)
-			assertCredentialsRedacted(t, string(output))
-			require.Contains(t, string(output), tc.message)
-			require.NoFileExists(t, filepath.Join(dir, "tunetrail.db"))
-		})
-	}
-
-	for _, mode := range []string{"unreachable", "address only", "parameters only", "slow then failing and recovered", "recovered with an API key"} {
+	for _, mode := range []string{"unreachable", "address only", "parameters only", "malformed address", "malformed parameters", "slow then failing and recovered", "recovered with an API key"} {
 		t.Run(mode, func(t *testing.T) {
 			auth, wantAuth := params, params
 			if mode == "recovered with an API key" {
@@ -96,14 +80,22 @@ func TestSubsonicStartup(t *testing.T) {
 			want, err := url.ParseQuery(wantAuth)
 			require.NoError(t, err)
 			subsonicURL := "http://" + unusedSubsonicTestAddress(t)
-			warning, reason := warning, "Subsonic connection unavailable"
-			switch mode { // Half of the pair turns Subsonic off, with one warning that names the other half (#154).
+			offline, warning, reason := true, warning, "refused the connection"
+			// Unusable settings turn Subsonic off, with one warning that says what is wrong (#154).
+			const off = "Navidrome/Subsonic is off and TuneTrail continues without it"
+			switch mode {
+			case "unreachable":
 			case "address only":
-				auth, warning, reason = "", "Navidrome/Subsonic is off", "TUNETRAIL_SUBSONIC_PARAMS (subsonic.params) is missing"
+				auth, warning, reason = "", off, "TUNETRAIL_SUBSONIC_PARAMS (subsonic.params) is missing"
 			case "parameters only":
-				subsonicURL, warning, reason = "", "Navidrome/Subsonic is off", "TUNETRAIL_SUBSONIC_URL (subsonic.url) is missing"
+				subsonicURL, warning, reason = "", off, "TUNETRAIL_SUBSONIC_URL (subsonic.url) is missing"
+			case "malformed address":
+				subsonicURL, warning, reason = "http://fixture-navidrome-user:fixture-navidrome-password@127.0.0.1:1", off, "subsonic.url must be an HTTP(S) base URL"
+			case "malformed parameters":
+				auth, warning, reason = params+"%zz", off, "invalid subsonic.params"
+			default:
+				offline = false
 			}
-			offline := mode == "unreachable" || auth == "" || subsonicURL == ""
 			address := subsonicURL
 			releasePing := make(chan struct{})
 			var pingCalls atomic.Int32

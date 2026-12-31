@@ -127,6 +127,8 @@ A nonempty direct environment variable takes priority over its `_FILE` value,
 then the TOML value, then the built-in default. An explicitly selected empty
 `_FILE` does not fall back to TOML. Invalid TOML, unknown keys or versions, and
 invalid combinations prevent startup; correct the file offline and restart.
+Subsonic settings are the exception: a problem in them only turns Subsonic off,
+with a warning in the log.
 The stored values are also validated before environment overrides are applied.
 
 `time.force_tz` is the application-wide forced timezone. Leave it empty to use
@@ -351,10 +353,10 @@ streaks use local calendar days. Weekly activity begins on Monday.
 
   A leading `?` is ignored. TuneTrail sets `v`, `c` and `f` itself: they are ignored in the environment variable and refused in Server configuration and `conf.toml`.
   :::caution
-  Set the Subsonic URL and parameters together. With only one of them, TuneTrail starts without Subsonic and logs a warning that names the missing setting. Malformed settings stop startup with a configuration error.
+  Set the Subsonic URL and parameters together. If one is missing or malformed, TuneTrail starts without Subsonic and logs a warning that says what is wrong. Server configuration refuses to save such settings.
   :::
   :::note
-  TuneTrail checks the connection in the background at startup and logs a warning if it fails. You can submit listens while the server is unavailable. Image and metadata lookups can use it again once it responds, without restarting TuneTrail.
+  TuneTrail checks the connection in the background at startup and logs a warning with the reason if it fails, such as a refused connection or a wrong password. You can submit listens while the server is unavailable. Image and metadata lookups can use it again once it responds, without restarting TuneTrail.
   :::
 
 ##### TUNETRAIL_LASTFM_API_KEY

@@ -14,7 +14,7 @@ import (
 const ProjectURL = settings.ProjectURL
 
 // DeprecationNotices returns the configuration warnings found at startup:
-// deprecated or removed variables, and half of the Subsonic pair (#154).
+// deprecated or removed variables, and unusable Subsonic settings (#154).
 // Load runs before the logger exists, so initLogger reports them once.
 func DeprecationNotices() []string {
 	lock.RLock()

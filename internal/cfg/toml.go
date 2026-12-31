@@ -363,13 +363,9 @@ func validateManaged(v map[string]string) error {
 			return fmt.Errorf("%s must be true or false", key)
 		}
 	}
-	// Half of the pair stays as written, so Server configuration can show it; Subsonic is off meanwhile (#154).
-	if !incompleteSubsonic(v[SUBSONIC_URL_ENV], v[SUBSONIC_PARAMS_ENV]) {
-		v[SUBSONIC_URL_ENV], err = validateSubsonic(v[SUBSONIC_URL_ENV], v[SUBSONIC_PARAMS_ENV])
-		if err != nil {
-			return err
-		}
-	}
+	// Subsonic is optional: its problems turn it off with a warning at startup, and are refused only when
+	// they are saved (#154). The values stay as written, so Server configuration can show them.
+	v[SUBSONIC_URL_ENV] = trimSubsonicURL(v[SUBSONIC_URL_ENV])
 	if tz := v[FORCE_TZ]; tz != "" {
 		if _, err := time.LoadLocation(tz); err != nil {
 			return fmt.Errorf("invalid time.force_tz")
@@ -378,31 +374,41 @@ func validateManaged(v map[string]string) error {
 	return nil
 }
 
-// errSubsonicPair refuses to save half of the Subsonic settings. Startup only warns about it (#154).
+// errSubsonicPair refuses to save half of the Subsonic settings.
 var errSubsonicPair = errors.New("subsonic.url and subsonic.params must both be set or empty")
 
-// incompleteSubsonic reports that only one of the two Subsonic settings is present. Subsonic is an
-// optional source, so this turns it off instead of stopping the server (#154).
-func incompleteSubsonic(rawURL, params string) bool { return (rawURL == "") != (params == "") }
+// trimSubsonicURL normalizes a usable base URL and returns any other value unchanged (#154).
+func trimSubsonicURL(raw string) string {
+	if base, err := baseURL(raw, "subsonic.url"); err == nil {
+		return base
+	}
+	return raw
+}
 
-// subsonicNotice names the missing setting for the startup log, without the value of the other one.
-// It is empty when the pair is complete or absent (#154).
-func subsonicNotice(rawURL, params string) string {
-	if !incompleteSubsonic(rawURL, params) {
-		return ""
+// subsonicProblem explains why the Subsonic settings cannot be used, or returns nil when they can or are
+// absent. The message goes to the startup log and never carries a value (#154). Parameters from the
+// environment follow the looser rules of validateSubsonicPair.
+func subsonicProblem(rawURL, params string, paramsFromEnvironment bool) error {
+	if (rawURL == "") != (params == "") {
+		missing := CurrentName(SUBSONIC_PARAMS_ENV) + " (subsonic.params)"
+		if rawURL == "" {
+			missing = CurrentName(SUBSONIC_URL_ENV) + " (subsonic.url)"
+		}
+		return fmt.Errorf("%s is missing: %w", missing, errSubsonicPair)
 	}
-	present, missing := CurrentName(SUBSONIC_URL_ENV)+" (subsonic.url)", CurrentName(SUBSONIC_PARAMS_ENV)+" (subsonic.params)"
-	if rawURL == "" {
-		present, missing = missing, present
+	validate := validateSubsonic
+	if paramsFromEnvironment {
+		validate = validateSubsonicPair
 	}
-	return fmt.Sprintf("Navidrome/Subsonic is off: %s is set, but %s is missing; set both to use it", present, missing)
+	_, err := validate(rawURL, params)
+	return err
 }
 
 // validateSubsonicPair refuses settings that can never work and returns the normalized base URL.
 // Environment-only installations use it alone: their parameters may carry v, c and f copied from a
 // browser request, which the clients replace (#100).
 func validateSubsonicPair(rawURL, params string) (string, error) {
-	if incompleteSubsonic(rawURL, params) {
+	if (rawURL == "") != (params == "") {
 		return "", errSubsonicPair
 	}
 	if rawURL == "" {
@@ -413,7 +419,7 @@ func validateSubsonicPair(rawURL, params string) (string, error) {
 		return "", err
 	}
 	if _, err := url.ParseQuery(params); err != nil {
-		return "", fmt.Errorf("invalid subsonic.params")
+		return "", fmt.Errorf("invalid subsonic.params: not a readable query string")
 	}
 	return base, nil
 }
@@ -434,10 +440,10 @@ func validateSubsonic(rawURL, params string) (string, error) {
 		// Preserve non-reserved provider extensions while rejecting ambiguous query fields.
 		switch strings.ToLower(k) {
 		case "f", "v", "c", "query", "id", "artistcount", "songcount", "albumcount":
-			return "", fmt.Errorf("invalid subsonic.params")
+			return "", fmt.Errorf("invalid subsonic.params: remove %s, which TuneTrail sets itself", strings.ToLower(k))
 		}
 		if k == "" || len(values) != 1 || values[0] == "" {
-			return "", fmt.Errorf("invalid subsonic.params")
+			return "", fmt.Errorf("invalid subsonic.params: a field is empty or repeated")
 		}
 	}
 	if q.Has("apiKey") {
@@ -538,12 +544,5 @@ func ValidateSubsonicDraft(raw, params string) (string, error) {
 	if raw == "" || params == "" {
 		return "", fmt.Errorf("Subsonic URL and parameters are required")
 	}
-	values := make(map[string]string, len(managedDefaults))
-	maps.Copy(values, managedDefaults)
-	values[SUBSONIC_URL_ENV] = raw
-	values[SUBSONIC_PARAMS_ENV] = params
-	if err := validateManaged(values); err != nil {
-		return "", err
-	}
-	return values[SUBSONIC_URL_ENV], nil
+	return validateSubsonic(raw, params)
 }

@@ -406,7 +406,7 @@ Navidrome) used to find artists, albums and artwork (`internal/adminui/settings.
 - **Environment variable:** `TUNETRAIL_SUBSONIC_URL` (deprecated alias `KOITO_SUBSONIC_URL`; plus `_FILE` forms) (`internal/cfg/cfg.go:36`, `internal/cfg/env_alias.go:36-37`).
 - **Type and accepted values:** string, an HTTP(S) base URL; example `https://navidrome.example.net` (fictional) (`internal/cfg/toml.go:252-258`).
 - **Default:** empty (`internal/cfg/toml.go:101`).
-- **Validation:** must be set together with `subsonic.params`, or both empty (`internal/cfg/toml.go:345-348`); when set it must be an HTTP(S) base URL without userinfo, query or fragment (`internal/cfg/toml.go:349-353`).
+- **Validation:** must be set together with `subsonic.params`, or both empty; when set it must be an HTTP(S) base URL without userinfo, query or fragment (`validateSubsonicPair` in `internal/cfg/toml.go`). Saving refuses other values; at startup they only turn Subsonic off, with a warning (`checkSubsonic` in `internal/cfg/cfg.go`).
 - **Restart needed:** yes (`internal/cfg/settings_store.go:184`).
 - **Precedence:** environment > `_FILE` > TOML > default (`internal/cfg/env_alias.go:8-15`).
 - **Secret:** no.
@@ -417,7 +417,7 @@ Navidrome) used to find artists, albums and artwork (`internal/adminui/settings.
 - **Environment variable:** `TUNETRAIL_SUBSONIC_PARAMS` (deprecated alias `KOITO_SUBSONIC_PARAMS`; plus `_FILE` forms) (`internal/cfg/cfg.go:37`, `internal/cfg/env_alias.go:37`).
 - **Type and accepted values:** string, URL-encoded query parameters (`internal/cfg/toml.go:354-370`).
 - **Default:** empty (`internal/cfg/toml.go:101`).
-- **Validation:** must be set together with `subsonic.url`, or both empty (`internal/cfg/toml.go:345-348`); must parse as a query (`internal/cfg/toml.go:354-357`); an optional leading `?` is ignored; must contain either `apiKey` alone, or `u` and either `p` or the pair `t`+`s`; `apiKey` together with `u`, `p`, `t` or `s` is rejected (`validateSubsonic` in `internal/cfg/toml.go`); the reserved keys `f`, `v`, `c`, `query`, `id`, `artistcount`, `songcount` and `albumcount` are rejected (`internal/cfg/toml.go:358-363`).
+- **Validation:** saving refuses values that break these rules, while startup only turns Subsonic off with a warning (`checkSubsonic` in `internal/cfg/cfg.go`); must be set together with `subsonic.url`, or both empty; must parse as a query; an optional leading `?` is ignored; must contain either `apiKey` alone, or `u` and either `p` or the pair `t`+`s`; `apiKey` together with `u`, `p`, `t` or `s` is rejected (`validateSubsonic` in `internal/cfg/toml.go`); the reserved keys `f`, `v`, `c`, `query`, `id`, `artistcount`, `songcount` and `albumcount` are rejected.
 - **Restart needed:** yes (`internal/cfg/settings_store.go:184`).
 - **Precedence:** environment > `_FILE` > TOML > default (`internal/cfg/env_alias.go:8-15`).
 - **Secret:** yes; the API key (`apiKey`) gives access as its user until it is revoked, and the token (`t`) and salt (`s`) act as the user's credentials — anyone who has them can use Navidrome as that user (`assets/templates/admin/settings.html:131-134`). The page shows the parameters in plain text (`assets/templates/admin/settings.html:220-249`).

@@ -427,11 +427,16 @@ func (s *SettingsStore) Save(ctx context.Context, expectedRevision string, updat
 	if err != nil {
 		return SettingsSnapshot{}, err
 	}
-	// An edit cannot leave half of the Subsonic pair, but one already there does not block other tabs (#154).
+	// An edit cannot leave unusable Subsonic settings, but a problem already there does not block the
+	// other tabs (#154).
 	_, editsURL := updates[SUBSONIC_URL_ENV]
 	_, editsParams := updates[SUBSONIC_PARAMS_ENV]
-	if (editsURL || editsParams) && incompleteSubsonic(candidateState.Effective[SUBSONIC_URL_ENV], candidateState.Effective[SUBSONIC_PARAMS_ENV]) {
-		return SettingsSnapshot{}, fmt.Errorf("%w: %w", ErrInvalidSettings, errSubsonicPair)
+	if editsURL || editsParams {
+		origin := candidateState.Origins[SUBSONIC_PARAMS_ENV]
+		fromEnvironment := origin == OriginEnvironment || origin == OriginFile
+		if err := subsonicProblem(candidateState.Effective[SUBSONIC_URL_ENV], candidateState.Effective[SUBSONIC_PARAMS_ENV], fromEnvironment); err != nil {
+			return SettingsSnapshot{}, fmt.Errorf("%w: %w", ErrInvalidSettings, err)
+		}
 	}
 	if err = ctx.Err(); err != nil {
 		return SettingsSnapshot{}, err

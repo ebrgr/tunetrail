@@ -70,13 +70,6 @@ func TestTOMLValidation(t *testing.T) {
 		{"bad override", "schema_version=1", map[string]string{MUSICBRAINZ_RATE_LIMIT_ENV: "2"}},
 		{"negative rate", "schema_version=1\n[musicbrainz]\nrate_limit=-1", nil},
 		{"invalid timezone", "schema_version=1\n[time]\nforce_tz=\"Not/AZone\"", nil},
-		{"subsonic mixed auth", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"u=a&p=b&t=c&s=d\"", nil},
-		{"subsonic reserved", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"u=a&p=b&query=x\"", nil},
-		{"subsonic key with user", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"apiKey=k&u=a\"", nil},
-		{"subsonic key with token", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"apiKey=k&u=a&t=b&s=c\"", nil},
-		{"subsonic empty key", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"apiKey=\"", nil},
-		{"subsonic duplicate key", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"apiKey=k&apiKey=l\"", nil},
-		{"subsonic duplicate", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"u=a&u=b&p=c\"", nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

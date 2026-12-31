@@ -93,7 +93,7 @@ var (
 	globalConfig    *config
 	startupDocument Document
 	// startupNotices holds the configuration warnings found by Load: deprecated or
-	// removed variables (ISSUE-111) and half of the Subsonic pair (#154).
+	// removed variables (ISSUE-111) and unusable Subsonic settings (#154).
 	startupNotices []string
 	loadErr        error
 	once           sync.Once
@@ -156,7 +156,7 @@ func Load(getenv func(string) string, version string) error {
 			loadErr = err
 			return
 		}
-		if notice := subsonicNotice(loaded.subsonicUrl, loaded.subsonicParams); notice != "" {
+		if notice := loaded.checkSubsonic(document); notice != "" {
 			reader.notices = append(reader.notices, notice)
 		}
 		// Publish the startup snapshot under the same lock used by getters.
@@ -170,6 +170,17 @@ func Load(getenv func(string) string, version string) error {
 		return fmt.Errorf("cfg.Load: %w", loadErr)
 	}
 	return nil
+}
+
+// checkSubsonic turns Subsonic off when its settings cannot work and returns the warning for the startup
+// log (#154). Only here is it known whether conf.toml, which has stricter rules, supplied the parameters.
+func (c *config) checkSubsonic(document *Document) string {
+	err := subsonicProblem(c.subsonicUrl, c.subsonicParams, document.Origins[SUBSONIC_PARAMS_ENV] != OriginTOML)
+	if err == nil {
+		return ""
+	}
+	c.subsonicEnabled = false
+	return "Navidrome/Subsonic is off and TuneTrail continues without it: " + err.Error()
 }
 
 // loadConfig loads the configuration from environment variables.
@@ -251,16 +262,9 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	cfg.disableDeezer = parseBool(getenv(DISABLE_DEEZER_ENV))
 	cfg.disableCAA = parseBool(getenv(DISABLE_COVER_ART_ARCHIVE_ENV))
 	cfg.disableMusicBrainz = parseBool(getenv(DISABLE_MUSICBRAINZ_ENV))
-	// Refuse unreadable settings; half of the pair only turns Subsonic off (#154), and an unreachable
-	// server is only reported later (#100).
-	cfg.subsonicUrl, cfg.subsonicParams = getenv(SUBSONIC_URL_ENV), getenv(SUBSONIC_PARAMS_ENV)
-	if !incompleteSubsonic(cfg.subsonicUrl, cfg.subsonicParams) {
-		cfg.subsonicUrl, err = validateSubsonicPair(cfg.subsonicUrl, cfg.subsonicParams)
-		if err != nil {
-			return nil, err
-		}
-		cfg.subsonicEnabled = cfg.subsonicUrl != ""
-	}
+	// Unusable settings only turn Subsonic off (#154); an unreachable server is reported later (#100).
+	cfg.subsonicUrl, cfg.subsonicParams = trimSubsonicURL(getenv(SUBSONIC_URL_ENV)), getenv(SUBSONIC_PARAMS_ENV)
+	cfg.subsonicEnabled = cfg.subsonicUrl != "" && subsonicProblem(cfg.subsonicUrl, cfg.subsonicParams, true) == nil
 	cfg.lastfmApiKey = getenv(LASTFM_API_KEY_ENV)
 	// Keep the master ingestion switch fixed for this process.
 	cfg.skipImport = parseBool(getenv(SKIP_IMPORT_ENV))
