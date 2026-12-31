@@ -19,6 +19,7 @@ const (
 	ingestLease             = 120 * time.Second
 	ingestRetryWriteTimeout = 5 * time.Second
 	ingestAttemptTimeout    = ingestLease - 20*time.Second
+	occurrenceProofTimeout  = 20 * time.Second
 )
 
 type claimedReceipt struct {
@@ -87,13 +88,7 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 	}
 	receipt.snapshot = *decoded
 	receipt.client = receipt.snapshot.Client
-	// Normalize comparisons without changing the persisted observations.
-	if strings.TrimSpace(receipt.snapshot.Release) == "" {
-		receipt.snapshot.Release = ""
-	}
-	if track, err := uuid.Parse(receipt.snapshot.TrackMBID); err == nil && track != uuid.Nil {
-		receipt.snapshot.TrackMBID = track.String()
-	}
+	receipt.snapshot = comparableSnapshot(receipt.snapshot)
 	if receipt.source == ingest.ShadowSourceFile {
 		// File declarations can bind catalog IDs without promoting them to verified proof.
 		release := uuidFromSnapshot(receipt.snapshot.ReleaseMBID, receipt.snapshot.MappedReleaseMBID)
@@ -114,7 +109,7 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 		receipt.received, receipt.snapshot = &received, correction.Apply(received)
 	}
 	// Finish remote verification well before the 120-second claim expires.
-	proofCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	proofCtx, cancel := context.WithTimeout(ctx, occurrenceProofTimeout)
 	proof := verifyReceipt(proofCtx, receipt, mbzc, &s.occurrenceProofCache)
 	err = proofCtx.Err()
 	cancel()
@@ -122,6 +117,18 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 		return err
 	}
 	return s.finishOccurrence(ctx, receipt, proof)
+}
+
+// comparableSnapshot normalizes comparisons without changing the persisted observations. Receipts and
+// playing-now notices share it (#152).
+func comparableSnapshot(snapshot ingest.Snapshot) ingest.Snapshot {
+	if strings.TrimSpace(snapshot.Release) == "" {
+		snapshot.Release = ""
+	}
+	if track, err := uuid.Parse(snapshot.TrackMBID); err == nil && track != uuid.Nil {
+		snapshot.TrackMBID = track.String()
+	}
+	return snapshot
 }
 
 // Both the FIFO claim and deadline lookup use the partial index over open, unparked receipts.

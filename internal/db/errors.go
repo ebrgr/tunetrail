@@ -33,6 +33,9 @@ var ErrCatalogChanged = errors.New("catalog changed since the lookup")
 // ErrTrackIdentityConflict marks incompatible recording IDs for a matched track.
 var ErrTrackIdentityConflict = errors.New("conflicting track identity")
 
+// ErrUncertainPlayback marks a playing-now notice whose listen the history would leave pending (#152).
+var ErrUncertainPlayback = errors.New("uncertain playback identity")
+
 // ErrLastAdmin prevents removal of the last administrator and its profile.
 var ErrLastAdmin = errors.New("last administrator is required")
 

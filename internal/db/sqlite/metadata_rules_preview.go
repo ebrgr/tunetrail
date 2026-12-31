@@ -33,20 +33,36 @@ type previewReceipt struct {
 // external service and writes nothing: its transaction is always rolled back (ISSUE-193, ISSUE-270).
 func (s *Sqlite) PreviewMetadataRules(ctx context.Context, include int64) (db.RulePreview, error) {
 	var preview db.RulePreview
+	err := s.withIngestReader(ctx, func(conn *sql.Conn) error {
+		var err error
+		preview, err = previewMetadataRules(ctx, conn, include)
+		return err
+	})
+	return preview, err
+}
+
+// withIngestReader reads one consistent state in a deferred transaction, which takes no writer lock and is
+// always rolled back. The rule preview and the playing-now identification share it (#152).
+func (s *Sqlite) withIngestReader(ctx context.Context, read func(*sql.Conn) error) error {
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
-		return preview, err
+		return err
 	}
 	defer conn.Close()
-	// A deferred transaction reads one consistent state without taking the writer lock.
 	if _, err := conn.ExecContext(ctx, "BEGIN"); err != nil {
-		return preview, err
+		return err
 	}
 	defer func() {
 		if _, err := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK"); err != nil && !isAlreadyRolledBack(err) {
 			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 		}
 	}()
+	return read(conn)
+}
+
+// previewMetadataRules is PreviewMetadataRules on the connection of its transaction.
+func previewMetadataRules(ctx context.Context, conn *sql.Conn, include int64) (db.RulePreview, error) {
+	var preview db.RulePreview
 	rules, err := metadataRules(ctx, conn, " AND (active=1 OR id=?)", include)
 	if err != nil {
 		return preview, err

@@ -58,7 +58,9 @@ type occurrenceProof struct {
 	artists                           map[string]int64
 	release, recording, track         string
 	conflict, ignoreDeclaredRecording bool
-	evidence                          *occurrenceMBEvidence
+	// variousArtists reports the credit of the confirmed release. Only a playing-now notice stores it (#152).
+	variousArtists bool
+	evidence       *occurrenceMBEvidence
 }
 
 type occurrenceMBEvidence struct {
@@ -119,7 +121,8 @@ func verifyOccurrence(ctx context.Context, snapshot ingest.Snapshot, client mbz.
 		evidence.ReleaseTitleDiffers = true
 		return occurrenceProof{evidence: evidence}
 	}
-	proof := occurrenceProof{release: canonicalRelease.String()}
+	proof := occurrenceProof{release: canonicalRelease.String(), variousArtists: slices.ContainsFunc(release.ArtistCredit,
+		func(credit mbz.MusicBrainzArtistCredit) bool { return credit.Name == "Various Artists" })}
 
 	var matches []mbz.MusicBrainzReleaseTrack
 	for _, medium := range release.Media {
@@ -261,6 +264,26 @@ func identifyReceipt(ctx context.Context, tx *sql.Conn, r claimedReceipt, proof 
 	return chosen, false, nil
 }
 
+// catalogSnapshot returns the text that the catalog writes read after identifyReceipt: the received one when
+// it was chosen (ISSUE-193), rewritten to the existing spellings when the case-insensitive pass decided
+// (ISSUE-136). Receipts and playing-now notices share it (#152).
+func catalogSnapshot(r claimedReceipt, identity occurrenceIdentity, receivedUsed bool) ingest.Snapshot {
+	switch {
+	case identity.folded != nil:
+		return *identity.folded
+	case receivedUsed:
+		return *r.received
+	default:
+		return r.snapshot
+	}
+}
+
+// unidentifiableSnapshot reports text or positions that no catalog entry can be created from.
+func unidentifiableSnapshot(snapshot ingest.Snapshot) bool {
+	return strings.TrimSpace(snapshot.Title) == "" || len(observedCredits(snapshot)) == 0 ||
+		snapshot.DiscNumber < 0 || snapshot.TrackNumber < 0
+}
+
 // occurrenceOrigin maps the persisted adapter, never the supplied client name.
 func occurrenceOrigin(r claimedReceipt) string {
 	if r.source == ingest.ShadowSourceListenBrainz && r.format == "" {
@@ -310,7 +333,7 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 			}
 			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", "contradictory_musicbrainz_identity", precision, nil, "", proof.evidence)
 		}
-		if origin == "" || strings.TrimSpace(r.snapshot.Title) == "" || len(observedCredits(r.snapshot)) == 0 || r.snapshot.DiscNumber < 0 || r.snapshot.TrackNumber < 0 {
+		if origin == "" || unidentifiableSnapshot(r.snapshot) {
 			if r.recheck {
 				return nil
 			}
@@ -337,17 +360,12 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 				return err
 			}
 		}
-		if receivedUsed {
-			// Everything after this point, metadata lookups included, reads the received text (ISSUE-193).
-			r.snapshot = *r.received
-		}
 		if identity.reason != "" {
 			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", identity.reason, precision, identity.conflicts, "", proof.evidence)
 		}
-		if identity.folded != nil {
-			// ISSUE-136: the catalog writes use the existing spellings; original_snapshot keeps the received one.
-			r.snapshot, r.caseFolded = *identity.folded, true
-		}
+		// Everything after this point, metadata lookups included, reads the chosen text; original_snapshot
+		// keeps the received one.
+		r.snapshot, r.caseFolded = catalogSnapshot(r, identity, receivedUsed), identity.folded != nil
 		proof, match := identity.proof, identity.match
 		if proof.fileDeclared && match.id != 0 {
 			r.ignoredMBIDConflicts, err = bindFileMBIDs(ctx, tx, r.snapshot, match, proof)
