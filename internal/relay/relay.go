@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 )
@@ -23,12 +24,14 @@ type Client struct {
 }
 
 // request bounds the response, closes it before returning, and never reports URL/token/body in errors.
+// It uses the same public User-Agent as Deliverer.
 func (c Client) request(ctx context.Context, method, endpoint, token string, payload []byte) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return 0, nil, db.ErrInvalidInput
 	}
 	req.Header.Set("Authorization", "Token "+token)
+	req.Header.Set("User-Agent", cfg.UserAgent())
 	req.Header.Set("Accept", "application/json")
 	if method == "POST" {
 		req.Header.Set("Content-Type", "application/json")

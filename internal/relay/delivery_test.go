@@ -20,6 +20,7 @@ import (
 
 	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 	"github.com/ebrgr/tunetrail/internal/retry"
+	"github.com/ebrgr/tunetrail/internal/version"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,6 +29,8 @@ type allowFunc func(string, netip.Addr) bool
 func (f allowFunc) Allows(_ string, hostPort string, ip netip.Addr) bool { return f(hostPort, ip) }
 
 const fixtureToken = "fictional-relay-token"
+
+var fixtureUserAgent = "TuneTrail/" + version.Current + " ( https://github.com/ebrgr/tunetrail )"
 
 // TestDeliverHTTPClasses exercises the wire contract and all HTTP outcome classes.
 func TestDeliverHTTPClasses(t *testing.T) {
@@ -53,6 +56,9 @@ func TestDeliverHTTPClasses(t *testing.T) {
 				if r.Header.Get("Authorization") != "Token "+fixtureToken ||
 					r.Header.Get("Accept") != "application/json" || r.Header.Get("Content-Type") != "application/json" {
 					t.Error("unexpected request headers")
+				}
+				if got := r.UserAgent(); got != fixtureUserAgent {
+					t.Errorf("delivery User-Agent = %q, want %q", got, fixtureUserAgent)
 				}
 				w.Header().Set("Location", "/other")
 				w.Header().Set("Retry-After", now.Add(time.Minute).Format(http.TimeFormat))
@@ -245,10 +251,14 @@ func TestDeliverRechecksDNS(t *testing.T) {
 
 // TestTestRechecksDNS268 proves that the Test button follows the delivery rules: a name that moves from a
 // permitted address to a forbidden one is refused before any request, even when both options are on.
+// The first request also verifies that the token test identifies TuneTrail.
 func TestTestRechecksDNS268(t *testing.T) {
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
+		if got := r.UserAgent(); got != fixtureUserAgent {
+			t.Errorf("token test User-Agent = %q, want %q", got, fixtureUserAgent)
+		}
 		_, _ = io.WriteString(w, `{"valid":true,"user_name":"listener"}`)
 	}))
 	defer server.Close()
@@ -324,7 +334,7 @@ func answerDNS(conn net.Conn, rebound *atomic.Bool, notFound bool) {
 	_, _ = conn.Write(append(packet, reply...)) // The resolver reports a missing reply to the test.
 }
 
-// TestLegacyRelayGolden pins the v0.47 request through the default environment proxy.
+// TestLegacyRelayGolden checks legacy requests through the default environment proxy.
 func TestLegacyRelayGolden(t *testing.T) {
 	const endpoint = "http://relay.test/prefix/"
 	const body = " {\n \"payload\": []\n}\n"
@@ -346,6 +356,9 @@ func TestLegacyRelayGolden(t *testing.T) {
 	}
 	requests := make(chan string, 2)
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.UserAgent(); got != fixtureUserAgent {
+			t.Errorf("%s User-Agent = %q, want %q", r.Method, got, fixtureUserAgent)
+		}
 		data, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Error("failed to read request")

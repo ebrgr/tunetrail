@@ -264,9 +264,8 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	// Keep the master ingestion switch fixed for this process.
 	cfg.skipImport = parseBool(getenv(SKIP_IMPORT_ENV))
 
-	// Identify TuneTrail itself to MusicBrainz, Deezer and Last.fm with a project contact URL,
-	// never the upstream Koito contact (ISSUE-111). Format: "Name/version ( contact )".
-	cfg.userAgent = fmt.Sprintf("TuneTrail/%s ( %s )", version, ProjectURL)
+	// Use the same public identity format as callers that run without configuration.
+	cfg.userAgent = formatUserAgent(version)
 
 	// The first account matches the first profile address /default (ISSUE-275, ISSUE-269).
 	if getenv(DEFAULT_USERNAME_ENV) == "" {

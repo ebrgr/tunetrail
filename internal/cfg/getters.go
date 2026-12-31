@@ -1,12 +1,14 @@
 package cfg
 
 import (
+	"fmt"
 	"net"
 	"regexp"
 	"strconv"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/settings"
+	"github.com/ebrgr/tunetrail/internal/version"
 )
 
 // ProjectURL is the public contact sent in the User-Agent to external services.
@@ -21,10 +23,19 @@ func DeprecationNotices() []string {
 	return append([]string(nil), startupNotices...)
 }
 
+// UserAgent identifies TuneTrail even before the configuration is loaded.
 func UserAgent() string {
 	lock.RLock()
 	defer lock.RUnlock()
+	if globalConfig == nil {
+		return formatUserAgent(version.Current)
+	}
 	return globalConfig.userAgent
+}
+
+// formatUserAgent uses only the application version and public project contact.
+func formatUserAgent(version string) string {
+	return fmt.Sprintf("TuneTrail/%s ( %s )", version, ProjectURL)
 }
 
 func ListenAddr() string {

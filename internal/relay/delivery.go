@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/lbtraffic"
 	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 	"github.com/ebrgr/tunetrail/internal/retry"
@@ -125,7 +126,7 @@ func (d *Deliverer) Test(ctx context.Context, base, token string) (string, error
 	return result.Username, nil
 }
 
-// request builds a bounded request without returning raw transport errors.
+// request builds a bounded request with TuneTrail's public identity and sanitized errors.
 func (d *Deliverer) request(ctx context.Context, method, endpoint, token string, body []byte) (*http.Response, Class, Diagnostic) {
 	_, token, err := Normalize(endpoint, token)
 	if err != nil {
@@ -140,6 +141,7 @@ func (d *Deliverer) request(ctx context.Context, method, endpoint, token string,
 		return nil, PolicyBlocked, Describe(endpoint, "token_invalid", "")
 	}
 	req.Header.Set("Authorization", authorization)
+	req.Header.Set("User-Agent", cfg.UserAgent())
 	req.Header.Set("Accept", "application/json")
 	if method == http.MethodPost {
 		req.Header.Set("Content-Type", "application/json")
