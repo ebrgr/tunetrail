@@ -28,9 +28,23 @@ type RankComparison struct {
 // returns nil, leaving the ranking unchanged, when the previous period has
 // nothing to rank or its lookup fails.
 func (h *Pages) compareRanking(ctx context.Context, kind string, o db.GetItemsOpts, cmp db.Comparison, items []Item, locale *i18n.View) *RankComparison {
+	comparison, err := h.readRankComparison(ctx, kind, o, cmp, items, locale)
+	logRankComparison(ctx, kind, err)
+	return comparison
+}
+
+// logRankComparison reports a failed lookup, which never marks the ranking itself as failed.
+func logRankComparison(ctx context.Context, kind string, err error) {
+	if err != nil {
+		logger.FromContext(ctx).Err(err).Msgf("HTML %s comparison failed", kind)
+	}
+}
+
+// readRankComparison is compareRanking without the log, which Home writes in page order (#108).
+func (h *Pages) readRankComparison(ctx context.Context, kind string, o db.GetItemsOpts, cmp db.Comparison, items []Item, locale *i18n.View) (*RankComparison, error) {
 	store, ok := h.store.(RankPositionStore)
 	if !ok || len(items) == 0 {
-		return nil
+		return nil, nil
 	}
 	ids := make([]int32, len(items))
 	for i, item := range items {
@@ -39,11 +53,10 @@ func (h *Pages) compareRanking(ctx context.Context, kind string, o db.GetItemsOp
 	o.Timeframe = cmp.Previous
 	previous, err := store.RankPositions(ctx, kind, o, ids)
 	if err != nil {
-		logger.FromContext(ctx).Err(err).Msgf("HTML %s comparison failed", kind)
-		return nil
+		return nil, err
 	}
 	if !previous.Listened {
-		return nil
+		return nil, nil
 	}
 	for i := range items {
 		before, played := previous.Ranks[items[i].ID]
@@ -53,7 +66,7 @@ func (h *Pages) compareRanking(ctx context.Context, kind string, o db.GetItemsOp
 	if locale != nil && locale.Tag == "pt-BR" {
 		layout = "02/01/2006 15:04"
 	}
-	return &RankComparison{From: cmp.Previous.From, To: cmp.Previous.To, ToDate: cmp.ToDate, Layout: layout}
+	return &RankComparison{From: cmp.Previous.From, To: cmp.Previous.To, ToDate: cmp.ToDate, Layout: layout}, nil
 }
 
 // rankChange words the difference between two shared ranks; lower is better.

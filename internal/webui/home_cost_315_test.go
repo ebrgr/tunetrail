@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 type costStore315 struct {
 	*sqlite.Sqlite
 	now     time.Time
+	mu      sync.Mutex // Home reads its sections together (#108).
 	metrics map[string]costMetric315
 }
 type costMetric315 struct {
@@ -28,6 +30,8 @@ type costMetric315 struct {
 
 // record counts result rows consumed by each existing SQL reader.
 func (s *costStore315) record(key string, rows int64, started time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	m := s.metrics[key]
 	m.Calls++
 	m.Rows += rows

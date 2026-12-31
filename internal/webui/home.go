@@ -6,18 +6,17 @@ import (
 
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/listening"
-	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/models"
 )
 
-// loadHome shares one aggregate statement between the clock and listening fingerprint.
+// loadHome shares one aggregate statement between the clock and listening fingerprint. Reads that
+// do not use each other's results run together (#108); the sections below are in page order.
 func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	fail := func(key string, err error) bool {
 		if err == nil {
 			return false
 		}
-		p.Errors[key] = true
-		logger.FromContext(ctx).Err(err).Msgf("HTML home %s failed", key)
+		failHome(ctx, p, key, err)
 		return true
 	}
 	loc := p.Options.Timeframe.Timezone
@@ -27,7 +26,7 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	now := h.options.Now().In(loc)
 	from, to := db.TimeframeToTimeRangeAt(db.Timeframe{Period: db.Period(p.Period), Timezone: loc}, now)
 	// #56: an unchanged history answers a repeated all-time Home without its aggregates. The
-	// generation is pinned here, before the first read of the page.
+	// generation is pinned here, before the first read of the page, and every section shares it.
 	if store, ok := h.store.(ReadReuser); ok && p.Period == string(db.PeriodAllTime) {
 		ctx = store.ReuseReads(ctx)
 	}
@@ -38,9 +37,10 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	tf := p.Options.Timeframe
 	quick := p.Shows(models.HomeQuickFacts)
 	comparison := p.Shows(models.HomePeriodComparison)
-	var items, priorItems []db.ListenActivityItem
+	var items []db.ListenActivityItem
 	var periodListens int64
 	countOK := false
+	// The KPIs and the metadata both need this read, so it comes before the sections.
 	if quick || metadata {
 		items, err = h.store.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &tf, Timezone: loc, Step: db.StepDay})
 		countOK = !fail("kpis", err)
@@ -54,94 +54,124 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 		}
 	}
 	cmp, comparable := db.ComparisonRanges(tf, now)
-	previousOK := true
-	if comparison && comparable && quick && countOK {
-		priorItems, err = h.store.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &cmp.Previous, Timezone: loc, Step: db.StepDay})
-		previousOK = !fail("comparison", err)
+	var sections []*homeSection
+	section := func(load func(own *LivePage, fail homeFail), keep func(own *LivePage)) {
+		sections = append(sections, &homeSection{load: load, keep: keep})
 	}
 	if quick && countOK {
-		// A non-nil empty slice means the shared read succeeded without activity.
-		if items == nil {
-			items = []db.ListenActivityItem{}
-		}
-		if priorItems == nil {
-			priorItems = []db.ListenActivityItem{}
-		}
-		p.KPIs, _, err = readHomeKPIsWithActivity(ctx, h.store, tf, items, priorItems, comparison && previousOK)
-		fail("kpis", err)
+		section(func(own *LivePage, fail homeFail) {
+			// A non-nil empty slice means the shared read succeeded without activity.
+			current, prior := items, []db.ListenActivityItem{}
+			if current == nil {
+				current = []db.ListenActivityItem{}
+			}
+			previousOK := true
+			if comparison && comparable {
+				read, err := h.store.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &cmp.Previous, Timezone: loc, Step: db.StepDay})
+				previousOK = !fail("comparison", err)
+				if read != nil {
+					prior = read
+				}
+			}
+			var err error
+			own.KPIs, _, err = readHomeKPIsWithActivity(ctx, h.store, tf, current, prior, comparison && previousOK)
+			fail("kpis", err)
+		}, func(own *LivePage) { p.KPIs = own.KPIs })
 	}
 	if metadata {
-		enabled, enabledErr := h.metadataEnabled(ctx)
-		if !fail("metadata", enabledErr) {
-			p.MetadataDisabled = !enabled
-			if enabled && countOK {
-				fail("metadata", h.loadMetadataGraphs(ctx, p, periodListens))
+		section(func(own *LivePage, fail homeFail) {
+			enabled, err := h.metadataEnabled(ctx)
+			if !fail("metadata", err) {
+				own.MetadataDisabled = !enabled
+				if enabled && countOK {
+					fail("metadata", h.loadMetadataGraphs(ctx, own, periodListens))
+				}
 			}
-		}
+		}, func(own *LivePage) { p.MetadataDisabled, p.MetadataGraphs = own.MetadataDisabled, own.MetadataGraphs })
 	}
 	// ISSUE-302: the client distribution reads listens.client directly and is independent
 	// of enrichment and of the KPI result; a private profile keeps its own slice only.
 	if p.Shows(models.HomeSoftware) {
-		fail("software", h.loadClientDistribution(ctx, p))
+		section(func(own *LivePage, fail homeFail) {
+			fail("software", h.loadClientDistribution(ctx, own))
+		}, func(own *LivePage) { p.Software = own.Software })
 	}
 	// Share the personal aggregate among hours, radar and facts.
 	// Discovery is shared by the radar and the first-heard-artist fact outside All.
 	hours, fingerprint := p.Shows(models.HomeHours), p.Shows(models.HomeFingerprint)
 	facts := p.Shows(models.HomePeriodFacts)
 	if hours || fingerprint || facts {
-		aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, fingerprint || (facts && tf.Period != db.PeriodAllTime))
-		if fail("hours", fingerprintErr) {
-			if facts {
-				p.Errors["period_facts"] = true
+		section(func(own *LivePage, fail homeFail) {
+			aggregates, err := h.store.GetListeningFingerprint(ctx, tf, fingerprint || (facts && tf.Period != db.PeriodAllTime))
+			if fail("hours", err) {
+				if facts {
+					own.Errors["period_facts"] = true
+				}
+				return
 			}
-		} else {
 			if hours {
-				p.Hours = buildHourGraph(aggregates.Hours)
+				own.Hours = buildHourGraph(aggregates.Hours)
 			}
 			if facts {
-				p.PeriodFacts = buildHomePeriodFacts(aggregates, tf.Period)
+				own.PeriodFacts = buildHomePeriodFacts(aggregates, tf.Period)
 			}
 			if fingerprint {
-				p.HomeRadar, err = h.readHomeRadar(ctx, int32(p.Profile.ID), aggregates, tf, now)
+				own.HomeRadar, err = h.readHomeRadar(ctx, int32(p.Profile.ID), aggregates, tf, now)
 				fail("reference", err)
 			}
+		}, func(own *LivePage) { p.Hours, p.PeriodFacts, p.HomeRadar = own.Hours, own.PeriodFacts, own.HomeRadar })
+	}
+	// Awards and rediscovery use the statistics, so the three stay in sequence.
+	section(func(own *LivePage, fail homeFail) {
+		// Secondary facts retain their historical universe below the period cards.
+		var err error
+		own.Stats, err = listening.ReadStatsAt(ctx, h.store, all, now)
+		statsFailed := fail("stats", err)
+		// Permanent awards are evaluated only after historical statistics succeed.
+		if !statsFailed && own.Shows(models.HomeMilestones) {
+			fail("awards", h.loadMilestones(ctx, own, loc, now))
 		}
-	}
-	// Secondary facts retain their historical universe below the period cards.
-	p.Stats, err = listening.ReadStatsAt(ctx, h.store, all, now)
-	fail("stats", err)
-	// Permanent awards are evaluated only after historical statistics succeed.
-	if !p.Errors["stats"] && p.Shows(models.HomeMilestones) {
-		if awardErr := h.loadMilestones(ctx, p, loc, now); awardErr != nil {
-			fail("awards", awardErr)
+		// ISSUE-301: fewer than ten listens cannot produce a suggestion.
+		if own.Shows(models.HomeRediscovery) && (statsFailed || own.Stats.ListenCount >= 10) {
+			fail("rediscovery", h.loadRediscovery(ctx, own, now))
 		}
-	}
-	// ISSUE-301: fewer than ten listens cannot produce a suggestion.
-	if p.Shows(models.HomeRediscovery) && (p.Errors["stats"] || p.Stats.ListenCount >= 10) {
-		fail("rediscovery", h.loadRediscovery(ctx, p, now))
-	}
-	p.Activity, err = readActivity(ctx, h.store, db.ListenActivityOpts{Timezone: loc}, p.WeekStart, now)
-	fail("activity", err)
+	}, func(own *LivePage) {
+		p.Stats, p.Milestones, p.Awards, p.Rediscovery = own.Stats, own.Milestones, own.Awards, own.Rediscovery
+	})
+	section(func(own *LivePage, fail homeFail) {
+		var err error
+		own.Activity, err = readActivity(ctx, h.store, db.ListenActivityOpts{Timezone: loc}, own.WeekStart, now)
+		fail("activity", err)
+	}, func(own *LivePage) { p.Activity = own.Activity })
 	for _, kind := range []string{"artists", "albums", "tracks"} {
-		o := db.GetItemsOpts{Page: 1, Limit: 5, Timeframe: p.Options.Timeframe}
-		if kind == "tracks" {
-			o.Limit = 10
-		}
-		items, _, err := h.ranking(ctx, p.Profile.Slug, kind, o)
-		bad := fail(kind, err)
-		q := "?period=" + p.Period
-		card := Card{Kind: kind, Title: translated(p.Locale, "card."+kind, "Top "+kind), URL: "/" + p.Profile.Slug + "/chart/top/" + kind + q, Items: items, Error: bad}
-		// Preserve the original track-only comparison; cover cards never request previous positions.
-		if cmp, ok := db.ComparisonRanges(p.Options.Timeframe, now); ok && comparison && kind == "tracks" && !bad {
-			card.Comparison = h.compareRanking(ctx, kind, o, cmp, card.Items, p.Locale)
-		}
-		p.Cards = append(p.Cards, card)
+		var comparisonErr error
+		section(func(own *LivePage, fail homeFail) {
+			o := db.GetItemsOpts{Page: 1, Limit: 5, Timeframe: tf}
+			if kind == "tracks" {
+				o.Limit = 10
+			}
+			items, _, err := h.ranking(ctx, own.Profile.Slug, kind, o)
+			bad := fail(kind, err)
+			q := "?period=" + own.Period
+			card := Card{Kind: kind, Title: translated(own.Locale, "card."+kind, "Top "+kind), URL: "/" + own.Profile.Slug + "/chart/top/" + kind + q, Items: items, Error: bad}
+			// Preserve the original track-only comparison; cover cards never request previous positions.
+			if comparable && comparison && kind == "tracks" && !bad {
+				card.Comparison, comparisonErr = h.readRankComparison(ctx, kind, o, cmp, card.Items, own.Locale)
+			}
+			own.Cards = []Card{card}
+		}, func(own *LivePage) {
+			p.Cards = append(p.Cards, own.Cards...)
+			logRankComparison(ctx, kind, comparisonErr)
+		})
 	}
-	recent, err := h.store.GetListensPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 28, Timeframe: all})
-	if !fail("listens", err) {
-		p.Listens = h.listens(p.Profile.Slug, recent.Items, loc, p.Locale)
-		p.HistoryMore = recent.HasNextPage
-	}
+	section(func(own *LivePage, fail homeFail) {
+		recent, err := h.store.GetListensPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 28, Timeframe: all})
+		if !fail("listens", err) {
+			own.Listens = h.listens(own.Profile.Slug, recent.Items, loc, own.Locale)
+			own.HistoryMore = recent.HasNextPage
+		}
+	}, func(own *LivePage) { p.Listens, p.HistoryMore = own.Listens, own.HistoryMore })
+	h.loadHomeSections(ctx, p, sections)
 	// Read the token and submitted fields from the same cached playback snapshot.
 	playing, err := listening.ReadNowPlaying(ctx, h.store)
 	p.PlayingToken = playing.Token

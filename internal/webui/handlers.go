@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/admin"
@@ -56,6 +57,8 @@ type Pages struct {
 	// Social cards (ISSUE-099): fonts load on first use and the gate bounds rendering.
 	fonts *card.Fonts
 	cards *card.Gate
+	// homesLoading counts the Home requests that are reading their sections (#108).
+	homesLoading atomic.Int32
 }
 
 // NewHandler binds templates and asset URLs to one validated external generation.

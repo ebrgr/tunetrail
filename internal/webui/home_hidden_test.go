@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,34 +16,43 @@ import (
 // homeReadSpy counts the reads that belong to a Home section the owner can hide.
 type homeReadSpy struct {
 	*sqlite.Sqlite
+	mu        sync.Mutex // Home reads its sections together (#108).
 	calls     map[string]int
 	discovery []bool
 }
 
+func (s *homeReadSpy) count(read string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls[read]++
+}
+
 func (s *homeReadSpy) ClientDistribution(ctx context.Context, tf db.Timeframe) ([]db.ClientCount, error) {
-	s.calls["software"]++
+	s.count("software")
 	return s.Sqlite.ClientDistribution(ctx, tf)
 }
 
 func (s *homeReadSpy) MetadataCharts(ctx context.Context, tf db.Timeframe) ([]db.MetadataChartRow, error) {
-	s.calls["metadata"]++
+	s.count("metadata")
 	return s.Sqlite.MetadataCharts(ctx, tf)
 }
 
 func (s *homeReadSpy) GetListeningFingerprint(ctx context.Context, tf db.Timeframe, discovery bool) (db.ListeningFingerprint, error) {
-	s.calls["aggregate"]++
+	s.count("aggregate")
+	s.mu.Lock()
 	s.discovery = append(s.discovery, discovery)
+	s.mu.Unlock()
 	return s.Sqlite.GetListeningFingerprint(ctx, tf, discovery)
 }
 
 func (s *homeReadSpy) GetRediscovery(ctx context.Context, cutoff, now time.Time) (db.Rediscovery, error) {
-	s.calls["rediscovery"]++
+	s.count("rediscovery")
 	return s.Sqlite.GetRediscovery(ctx, cutoff, now)
 }
 
 // GetListenDistribution is read only by the quick facts.
 func (s *homeReadSpy) GetListenDistribution(ctx context.Context, intervals []db.ListenInterval) ([]db.ListenDistribution, error) {
-	s.calls["quick"]++
+	s.count("quick")
 	return s.Sqlite.GetListenDistribution(ctx, intervals)
 }
 
