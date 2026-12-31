@@ -29,6 +29,7 @@ type NowPlayingEntry struct {
 	TrackID       int32
 	UnlinkedTrack *models.Track // Submitted labels when there is no catalog association.
 	StartedAt     time.Time
+	ReceivedAt    time.Time // Orders notices whose requests overlap (#102).
 	Metadata      SubmittedMetadata
 	Submitted     SubmittedIdentity // Kept after linking, to recognize a repeat (#102).
 }

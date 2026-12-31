@@ -32,6 +32,10 @@ func TestSaveOnlyIfAbsent102(t *testing.T) {
 		_, err = s.SaveArtist(ctx, opts)
 		require.ErrorIs(t, err, db.ErrCatalogChanged, name)
 	}
+	// The repeated lookup uses the name as received, or a padded one could never be saved.
+	_, err = s.SaveArtist(ctx, db.SaveArtistOpts{Name: " Fictional Artist", OnlyIfAbsent: true})
+	require.NoError(t, err)
+	require.NoError(t, s.DeleteArtist(ctx, artist.ID+1))
 	_, err = s.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Album", ArtistIDs: artists, OnlyIfAbsent: lookup})
 	require.ErrorIs(t, err, db.ErrCatalogChanged)
 	_, err = s.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Other", ArtistIDs: artists, MusicBrainzID: releaseID, OnlyIfAbsent: &db.GetAlbumOpts{ArtistIDs: artists, Titles: []string{"Other"}}})

@@ -89,12 +89,11 @@ func publishNowPlaying(ctx context.Context, store listenCatalogStore, opts Submi
 	} else if err != nil {
 		return 0, false, err
 	}
-	version, started := setNowPlaying(opts.ProfileID, association.track, opts.Time, receivedAt, opts.NowPlayingMeta, submittedIdentity(opts))
-	if !started && association.track.ID != 0 {
-		// The track of an unlinked playback may have reached the catalog since, for example with its listen.
+	version, outcome := setNowPlaying(opts.ProfileID, association.track, opts.Time, receivedAt, opts.NowPlayingMeta, submittedIdentity(opts))
+	if outcome == playbackLinkable {
 		linkNowPlaying(opts.ProfileID, version, association.track)
 	}
-	return version, started, nil
+	return version, outcome == playbackStarted, nil
 }
 
 // uncertainIdentity marks results that keep the submitted labels instead of guessing a track.
@@ -137,38 +136,63 @@ func playbackLifetime(meta listening.SubmittedMetadata, catalogDuration int32) t
 	return 10 * time.Minute
 }
 
+// playbackOutcome tells what a notice did to the live playback of its profile.
+type playbackOutcome int
+
+const (
+	playbackStarted  playbackOutcome = iota // It is now the live playback.
+	playbackKept                            // It repeated the live one, or arrived after a newer notice.
+	playbackLinkable                        // It repeated an unlinked one whose track is now in the catalog.
+)
+
 // setNowPlaying publishes a new playback. As in listenbrainz-server, a repeated
 // notification for the track that is still live is ignored: start, deadline,
 // metadata and token stay (ISSUE-393). Explicit implausible timestamps fall back
-// to receipt time. It returns the version of the live playback and whether it wrote it.
-func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt time.Time, meta listening.SubmittedMetadata, submitted listening.SubmittedIdentity) (uint64, bool) {
+// to receipt time. A notice received before the live one never replaces it, whatever the order in
+// which their local reads end (#102). It returns the version of the live playback.
+func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt time.Time, meta listening.SubmittedMetadata, submitted listening.SubmittedIdentity) (uint64, playbackOutcome) {
 	const futureTolerance = 5 * time.Second
 	lifetime := playbackLifetime(meta, track.Duration)
 	startedAt := receivedAt
 	if !requestedAt.IsZero() && !requestedAt.After(receivedAt.Add(futureTolerance)) && !requestedAt.Before(receivedAt.Add(-lifetime)) {
 		startedAt = requestedAt
 	}
-	sameTrack := func(value any) bool {
+	outcome := playbackKept
+	keep := func(value any) bool {
 		previous, ok := value.(listening.NowPlayingEntry)
 		if !ok {
 			return false
+		}
+		if previous.ReceivedAt.After(receivedAt) {
+			return true
 		}
 		if previous.TrackID != 0 && track.ID != 0 {
 			return previous.TrackID == track.ID
 		}
 		// One of them has no catalog ID, before or after linking: compare what the player declared (#102).
-		return previous.Submitted.SamePlayback(submitted)
+		if !previous.Submitted.SamePlayback(submitted) {
+			return false
+		}
+		if previous.TrackID == 0 && track.ID != 0 {
+			// With the catalog duration the earlier playback may be over; then this notice starts another.
+			if !receivedAt.Before(previous.StartedAt.Add(playbackLifetime(previous.Metadata, track.Duration))) {
+				return false
+			}
+			outcome = playbackLinkable
+		}
+		return true
 	}
-	entry := listening.NowPlayingEntry{TrackID: track.ID, StartedAt: startedAt, Metadata: meta, Submitted: submitted}
+	entry := listening.NowPlayingEntry{TrackID: track.ID, StartedAt: startedAt, ReceivedAt: receivedAt, Metadata: meta, Submitted: submitted}
 	if track.ID == 0 {
 		entry.UnlinkedTrack = track
 	}
-	version, written := memkv.Store.SetUnless(listening.NowPlayingKey(profile), sameTrack, entry, startedAt.Add(lifetime))
+	version, written := memkv.Store.SetUnless(listening.NowPlayingKey(profile), keep, entry, startedAt.Add(lifetime))
 	// Signal live streams outside the store lock (ISSUE-084), only on a change.
 	if written {
 		listening.Notify(profile)
+		return version, playbackStarted
 	}
-	return version, written
+	return version, outcome
 }
 
 // linkNowPlaying gives a live playback its catalog track (#102). It only changes the exact playback

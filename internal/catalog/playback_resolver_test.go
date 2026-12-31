@@ -427,3 +427,83 @@ func TestLinkedDuration(t *testing.T) {
 		})
 	}
 }
+
+// TestRepeatAfterDurationBecomesKnown repeats a notice 4 minutes into a playback published without a
+// duration, after the catalog learned that the track has 3 or 20 minutes.
+func TestRepeatAfterDurationBecomesKnown(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		linked   bool
+		duration int32
+		restarts bool
+	}{
+		{"linked keeps its deadline", true, 180, false},
+		{"unlinked and over starts again", false, 180, true},
+		{"unlinked and live is linked", false, 1200, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := store102(t)
+			ctx := t.Context()
+			opts := SubmitListenOpts{
+				MbzCaller: &mbz.MbzErrorCaller{}, ProfileID: 1, Artist: "Fictional Artist", TrackTitle: "Track", ReleaseTitle: "Fictional Album",
+				ReceivedAt: time.Now().Add(-4 * time.Minute),
+			}
+			saveTrack := func() {
+				artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Fictional Artist"})
+				require.NoError(t, err)
+				album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Fictional Album", ArtistIDs: []int32{artist.ID}})
+				require.NoError(t, err)
+				_, err = store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Track", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+				require.NoError(t, err)
+			}
+			if tc.linked {
+				saveTrack()
+			}
+			_, _, err := publishNowPlaying(ctx, store, opts)
+			require.NoError(t, err)
+			token, deadline := listening.State(1)
+			first := playback189(t, 1)
+			require.Equal(t, tc.linked, first.TrackID != 0)
+			if !tc.linked {
+				saveTrack()
+			}
+			require.NoError(t, store.Exec("UPDATE tracks SET duration=?", tc.duration))
+
+			opts.ReceivedAt = time.Now()
+			_, started, err := publishNowPlaying(ctx, store, opts)
+			require.NoError(t, err)
+			require.Equal(t, tc.restarts, started)
+			entry := playback189(t, 1)
+			require.NotZero(t, entry.TrackID)
+			same, sameDeadline := listening.State(1)
+			switch {
+			case tc.linked:
+				require.Equal(t, token, same)
+				require.Equal(t, deadline, sameDeadline)
+			case tc.restarts:
+				require.Equal(t, opts.ReceivedAt, entry.StartedAt)
+			default:
+				require.Equal(t, first.StartedAt, entry.StartedAt)
+				require.Equal(t, first.StartedAt.Add(20*time.Minute), sameDeadline)
+			}
+		})
+	}
+}
+
+// TestOlderNoticeArrivingLateIsIgnored ends the local reads of two notices out of order.
+func TestOlderNoticeArrivingLateIsIgnored(t *testing.T) {
+	store := store102(t)
+	r := NewPlaybackResolver(store)
+	r.started = true // Without workers, only the queue is observed.
+	newer := notice102(&mbz.MbzErrorCaller{}, 1, "Newer")
+	newer.ReceivedAt = time.Now()
+	older := notice102(&mbz.MbzErrorCaller{}, 1, "Older")
+	older.ReceivedAt = newer.ReceivedAt.Add(-time.Second)
+	require.NoError(t, r.Publish(t.Context(), newer))
+	token, _ := listening.State(1)
+	require.NoError(t, r.Publish(t.Context(), older))
+	same, _ := listening.State(1)
+	require.Equal(t, token, same)
+	require.Len(t, r.waiting, 1)
+	require.Equal(t, "Newer", r.waiting[0].opts.TrackTitle)
+}

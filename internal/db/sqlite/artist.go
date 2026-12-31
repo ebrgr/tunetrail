@@ -144,6 +144,7 @@ func (s *Sqlite) SaveArtist(ctx context.Context, opts db.SaveArtistOpts) (*model
 	if db.ImportedCatalogProfile(ctx) > 0 {
 		opts.MusicBrainzID = uuid.Nil
 	}
+	names := append([]string{opts.Name}, opts.Aliases...) // As the caller looked them up.
 	opts.Name = strings.TrimSpace(opts.Name)
 	if opts.Name == "" {
 		return nil, errors.New("SaveArtist: name must not be blank")
@@ -167,7 +168,7 @@ func (s *Sqlite) SaveArtist(ctx context.Context, opts db.SaveArtistOpts) (*model
 	}
 	// The insert took the write lock and the new row has no alias yet, so a match is another artist.
 	if opts.OnlyIfAbsent {
-		changed, err := artistAppeared(ctx, tx, opts)
+		changed, err := artistAppeared(ctx, tx, names, opts.MusicBrainzID != uuid.Nil)
 		if err != nil {
 			return nil, fmt.Errorf("SaveArtist: repeat lookup: %w", err)
 		}
@@ -209,8 +210,8 @@ func (s *Sqlite) SaveArtist(ctx context.Context, opts db.SaveArtistOpts) (*model
 
 // artistAppeared repeats GetArtist's name lookup for every name of a new artist. As in the
 // MusicBrainz alias match, a named artist bound to another MBID does not stop one with its own (#102).
-func artistAppeared(ctx context.Context, tx *sql.Tx, opts db.SaveArtistOpts) (bool, error) {
-	for _, name := range append([]string{opts.Name}, opts.Aliases...) {
+func artistAppeared(ctx context.Context, tx *sql.Tx, names []string, identified bool) (bool, error) {
+	for _, name := range names {
 		var bound bool
 		err := tx.QueryRowContext(ctx, `SELECT musicbrainz_id IS NOT NULL FROM artists WHERE id=(
 			SELECT artist_id FROM artist_aliases WHERE alias = ? AND (source NOT LIKE 'ProfileImport:%' OR source=?) LIMIT 1)`,
@@ -221,7 +222,7 @@ func artistAppeared(ctx context.Context, tx *sql.Tx, opts db.SaveArtistOpts) (bo
 		if err != nil {
 			return false, err
 		}
-		if !bound || opts.MusicBrainzID == uuid.Nil {
+		if !bound || !identified {
 			return true, nil
 		}
 	}

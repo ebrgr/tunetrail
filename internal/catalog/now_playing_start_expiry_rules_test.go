@@ -69,14 +69,14 @@ func TestNowPlayingRepeatsAndChanges(t *testing.T) {
 		// Neither a newer timestamp nor new metadata changes a live repeat.
 		meta := listening.SubmittedMetadata{TrackMeta: []byte(`{"additional_info":{"duration":600}}`)}
 		setNowPlaying(18902, a, time.Now(), time.Now(), meta, listening.SubmittedIdentity{})
-		require.Equal(t, listening.NowPlayingEntry{TrackID: 1, StartedAt: first}, playback189(t, 18902))
+		require.Equal(t, listening.NowPlayingEntry{TrackID: 1, StartedAt: first, ReceivedAt: first}, playback189(t, 18902))
 		sameToken, sameDeadline := listening.State(18902)
 		require.Equal(t, token, sameToken)
 		require.Equal(t, deadline, sameDeadline)
 		setNowPlaying(18903, a, time.Time{}, time.Now(), listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
 		require.Equal(t, time.Now(), playback189(t, 18903).StartedAt)
 		setNowPlaying(18902, b, time.Time{}, time.Now(), listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
-		require.Equal(t, listening.NowPlayingEntry{TrackID: 2, StartedAt: time.Now()}, playback189(t, 18902))
+		require.Equal(t, listening.NowPlayingEntry{TrackID: 2, StartedAt: time.Now(), ReceivedAt: time.Now()}, playback189(t, 18902))
 		explicit := time.Now().Add(-5 * time.Second)
 		setNowPlaying(18902, a, explicit, time.Now(), listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
 		require.Equal(t, explicit, playback189(t, 18902).StartedAt)
