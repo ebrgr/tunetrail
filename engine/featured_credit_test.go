@@ -10,25 +10,26 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestNowPlayingFeaturedCredit checks the catalog artists associated with live playback.
+// TestNowPlayingFeaturedCredit checks the catalog artists associated with live playback: only the credits that
+// the player lists. A guest written in the text stays there, as in the history (#152).
 func TestNowPlayingFeaturedCredit(t *testing.T) {
 	for _, tc := range []struct {
 		name, artist, title, info string
 		wantIDs                   []int32
 	}{
-		{"title brackets", "Host", "Song (feat. Florence and the Machine)", "", []int32{10, 11}},
-		{"title inline", "Host", "Song feat. Florence and the Machine", "", []int32{10, 11}},
-		{"artist brackets", "Host [feat. Florence and the Machine]", "Song", "", []int32{10, 11}},
-		{"artist inline", "Host feat. Florence and the Machine", "Song", "", []int32{10, 11}},
-		{"alias and ampersand", "Host", "Song (feat. Florence & the Machine)", "", []int32{10, 11}},
-		{"comma and ampersand", "Host", "Song (feat. Earth, Wind & Fire)", "", []int32{10, 12}},
-		{"unknown whole credit", "Host", "Song (feat. Kid Cudi and The Weeknd)", "", []int32{10, 13, 14}},
-		{"band in longer credit", "Host", "Song (feat. Brandy, Florence and the Machine)", "", []int32{10, 11, 15}},
-		{"foreign alias", "Host", "Song (feat. Kid Cudi & The Weeknd)", "", []int32{10, 13, 14}},
-		{"foreign primary", "Host", "Song (feat. Kid Cudi, The Weeknd)", "", []int32{10, 13, 14}},
-		{"own primary", "Host", "Song (feat. Kid Cudi · The Weeknd)", "", []int32{10, 17}},
+		{"title brackets", "Host", "Song (feat. Florence and the Machine)", "", []int32{10}},
+		{"title inline", "Host", "Song feat. Florence and the Machine", "", []int32{10}},
+		{"artist brackets", "Host [feat. Florence and the Machine]", "Song", "", []int32{18}},
+		{"artist inline", "Host feat. Florence and the Machine", "Song", "", []int32{18}},
+		{"alias and ampersand", "Host", "Song (feat. Florence & the Machine)", "", []int32{10}},
+		{"comma and ampersand", "Host", "Song (feat. Earth, Wind & Fire)", "", []int32{10}},
+		{"unknown whole credit", "Host", "Song (feat. Kid Cudi and The Weeknd)", "", []int32{10}},
+		{"band in longer credit", "Host", "Song (feat. Brandy, Florence and the Machine)", "", []int32{10}},
+		{"foreign alias", "Host", "Song (feat. Kid Cudi & The Weeknd)", "", []int32{10}},
+		{"foreign primary", "Host", "Song (feat. Kid Cudi, The Weeknd)", "", []int32{10}},
+		{"own primary", "Host", "Song (feat. Kid Cudi · The Weeknd)", "", []int32{10}},
 		{"explicit list", "Host", "Song (feat. Florence and the Machine)", `,"artist_names":["Host","Brandy"]`, []int32{10, 15}},
-		{"unresolved artist MBID", "Host", "Song (feat. Florence and the Machine)", `,"artist_mbids":["bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"]`, []int32{10, 11}},
+		{"unresolved artist MBID", "Host", "Song (feat. Florence and the Machine)", `,"artist_mbids":["bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"]`, []int32{10}},
 		{"received MBID", "Host", "Song (feat. Florence and the Machine)", `,"artist_mbids":["aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"]`, []int32{10}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -7,12 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/listening"
-	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/ebrgr/tunetrail/internal/models"
@@ -24,6 +25,7 @@ type ArtistMbidMap struct {
 	Mbid   uuid.UUID
 }
 
+// SubmitListenOpts carries one listen of a file importer.
 type SubmitListenOpts struct {
 	// When true, skips caching the images and only stores the image url in the db
 	SkipCacheImage bool
@@ -40,91 +42,96 @@ type SubmitListenOpts struct {
 	ReleaseMbzID       uuid.UUID
 	ReleaseGroupMbzID  uuid.UUID
 	Time               time.Time
-	ReceivedAt         time.Time // Captured before resolving playing-now metadata; zero uses the call time.
 
 	UserID    int32
 	ProfileID int32
 	Client    string
-
-	// NowPlayingMeta carries the validated playing_now submission beside the
-	// resolved catalog identity; zero value keeps the legacy catalog-only shape.
-	NowPlayingMeta listening.SubmittedMetadata
-
-	// localOnly resolves with catalog reads alone: no external request and no write. It returns
-	// exactly the track the full resolution would match, or errNeedsLookup (#102).
-	localOnly bool
 }
 
 const (
 	ImageSourceUserUpload = "User Upload"
 )
 
-type listenCatalogStore interface {
+// PlaybackStore is the catalog as playing now uses it. Identification and creation belong to the rules of
+// the history, which the store applies to both (#152).
+type PlaybackStore interface {
 	db.ArtistStore
 	db.AlbumStore
 	db.TrackStore
+	ImageRecord(ctx context.Context, kind string, id int32) (db.ImageRecord, error)
+	// IdentifyPlayback answers from local reads alone; zero means that no track is certain yet.
+	IdentifyPlayback(ctx context.Context, profile int32, snapshot ingest.Snapshot) (int32, error)
+	// ResolvePlayback asks MusicBrainz and creates an unknown track, or reports db.ErrUncertainPlayback.
+	ResolvePlayback(ctx context.Context, profile int32, snapshot ingest.Snapshot, client mbz.MusicBrainzCaller) (db.PlaybackResolution, error)
+	// ConfirmArtist stores a MusicBrainz ID that MusicBrainz itself related to the artist's name.
+	ConfirmArtist(ctx context.Context, artist int32, id uuid.UUID, names []string) (bool, error)
 }
 
-type listenAssociation struct {
-	track      *models.Track
-	artists    []*models.Artist
-	albumTitle string
+// PlaybackNotice is one playing-now submission.
+type PlaybackNotice struct {
+	ProfileID  int32
+	Snapshot   ingest.Snapshot // The same reading of the submission that a listen stores (#152).
+	Time       time.Time       // Start declared by the player, zero when absent.
+	ReceivedAt time.Time       // Captured before any lookup; zero uses the call time.
+	Metadata   listening.SubmittedMetadata
 }
 
-// errNeedsLookup reports that a localOnly resolution would need an external source or a new entry.
-var errNeedsLookup = errors.New("catalog association needs a lookup")
-
-// publishNowPlaying publishes the playback from local reads alone: linked when the catalog already
-// identifies the track, with the submitted labels otherwise (#102). It returns the version of the
-// stored playback and whether this notice started it; a repeat keeps the earlier one.
-func publishNowPlaying(ctx context.Context, store listenCatalogStore, opts SubmitListenOpts) (uint64, bool, error) {
-	receivedAt := opts.ReceivedAt
-	if receivedAt.IsZero() {
-		receivedAt = time.Now()
+// publishNowPlaying publishes the playback from local reads alone: linked when the history rules already
+// identify the track, with the submitted labels otherwise (#102, #152). It reports whether this notice
+// started the playback; a repeat keeps the earlier one.
+func publishNowPlaying(ctx context.Context, store PlaybackStore, notice PlaybackNotice) (playbackJob, bool, error) {
+	if notice.ReceivedAt.IsZero() {
+		notice.ReceivedAt = time.Now()
 	}
-	opts.localOnly = true
-	association, err := resolveListenAssociation(db.WithoutProfile(ctx), store, opts)
-	if errors.Is(err, errNeedsLookup) || uncertainIdentity(err) {
-		association.track = unlinkedPlaybackTrack(opts)
-	} else if err != nil {
-		return 0, false, err
+	ctx = db.WithoutProfile(ctx)
+	track := unlinkedPlaybackTrack(notice.Snapshot)
+	id, err := store.IdentifyPlayback(ctx, notice.ProfileID, notice.Snapshot)
+	if err != nil {
+		return playbackJob{}, false, fmt.Errorf("identify the playback: %w", err)
 	}
-	version, outcome := setNowPlaying(opts.ProfileID, association.track, opts.Time, receivedAt, opts.NowPlayingMeta, submittedIdentity(opts))
+	if id != 0 {
+		known, err := store.GetTrack(ctx, db.GetTrackOpts{ID: id, AllowUnplayed: true})
+		if err == nil {
+			track = known
+		} else if !errors.Is(err, db.ErrNotFound) { // Merged or deleted since the identification.
+			return playbackJob{}, false, fmt.Errorf("read the identified track: %w", err)
+		}
+	}
+	job := playbackJob{notice: notice}
+	var outcome playbackOutcome
+	job.version, outcome = setNowPlaying(notice.ProfileID, track, notice.Time, notice.ReceivedAt, notice.Metadata, submittedIdentity(notice.Snapshot))
 	if outcome == playbackLinkable {
-		linkNowPlaying(opts.ProfileID, version, association.track)
+		linkRepeatedPlayback(notice.ProfileID, job.version, track)
 	}
-	return version, outcome == playbackStarted, nil
+	return job, outcome == playbackStarted, nil
 }
 
-// uncertainIdentity marks results that keep the submitted labels instead of guessing a track.
-func uncertainIdentity(err error) bool {
-	return errors.Is(err, db.ErrUncertainAlbum) || errors.Is(err, db.ErrAmbiguousTrack) || errors.Is(err, db.ErrTrackIdentityConflict)
-}
-
-// submittedArtistNames lists the credits shown while the playback has no catalog track.
-func submittedArtistNames(opts SubmitListenOpts) []string {
-	if len(opts.ArtistNames) == 0 && opts.Artist != "" {
-		return []string{opts.Artist}
+// submittedIdentity keeps what a repeated notice is compared with, linked or not (#102). The position and
+// the release track ID tell two tracks with one title apart, as they do in the history (#152).
+func submittedIdentity(s ingest.Snapshot) listening.SubmittedIdentity {
+	declared := func(values ...string) uuid.UUID {
+		for _, value := range values {
+			if id, err := uuid.Parse(value); err == nil {
+				return id
+			}
+		}
+		return uuid.Nil
 	}
-	return opts.ArtistNames
-}
-
-// submittedIdentity keeps what a repeated notice is compared with, linked or not (#102).
-func submittedIdentity(opts SubmitListenOpts) listening.SubmittedIdentity {
 	return listening.SubmittedIdentity{
-		Title: opts.TrackTitle, Album: opts.ReleaseTitle, Artists: strings.Join(submittedArtistNames(opts), "\x00"),
-		RecordingID: opts.RecordingMbzID, ReleaseID: opts.ReleaseMbzID,
+		Title: s.Title, Album: s.Release, Artists: strings.Join(s.ArtistCreditNames(), "\x00"),
+		RecordingID: declared(s.Recording, s.MappedRecording), ReleaseID: declared(s.ReleaseMBID, s.MappedReleaseMBID),
+		TrackID: declared(s.TrackMBID), Disc: s.DiscNumber, Position: s.TrackNumber,
 	}
 }
 
-// unlinkedPlaybackTrack carries display metadata without catalog IDs or links.
-func unlinkedPlaybackTrack(opts SubmitListenOpts) *models.Track {
-	names := submittedArtistNames(opts)
+// unlinkedPlaybackTrack carries the received labels without catalog IDs or links.
+func unlinkedPlaybackTrack(s ingest.Snapshot) *models.Track {
+	names := s.ArtistCreditNames()
 	artists := make([]models.SimpleArtist, 0, len(names))
 	for _, name := range names {
 		artists = append(artists, models.SimpleArtist{Name: name})
 	}
-	return &models.Track{Title: opts.TrackTitle, AlbumTitle: opts.ReleaseTitle, Artists: artists, Duration: opts.Duration}
+	return &models.Track{Title: s.Title, AlbumTitle: s.Release, Artists: artists, Duration: int32(min(s.DurationMS/1000, math.MaxInt32))}
 }
 
 // playbackLifetime is the time a playback stays live after its start. It has the same source as
@@ -166,14 +173,12 @@ func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt t
 		if previous.ReceivedAt.After(receivedAt) {
 			return true
 		}
-		if previous.TrackID != 0 && track.ID != 0 {
-			return previous.TrackID == track.ID
-		}
-		// One of them has no catalog ID, before or after linking: compare what the player declared (#102).
+		// Compare what the player declared: the background may have linked another track than the local
+		// reads find, or none (#102, #152). Different declarations of one catalog track are also a repeat.
 		if !previous.Submitted.SamePlayback(submitted) {
-			return false
+			return previous.TrackID != 0 && previous.TrackID == track.ID
 		}
-		if previous.TrackID == 0 && track.ID != 0 {
+		if previous.TrackID == 0 && track.ID != 0 && !previous.Uncertain {
 			// With the catalog duration the earlier playback may be over; then this notice starts another.
 			if !receivedAt.Before(previous.StartedAt.Add(playbackLifetime(previous.Metadata, track.Duration))) {
 				return false
@@ -195,140 +200,56 @@ func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt t
 	return version, outcome
 }
 
-// linkNowPlaying gives a live playback its catalog track (#102). It only changes the exact playback
-// observed as version, so a result that arrives after another track, a stop or the expiry does
-// nothing. The start time stays. The deadline follows the duration now shown: a duration first known
-// here moves it to start plus duration, and a playback already past that point ends at once.
-func linkNowPlaying(profile int32, version uint64, track *models.Track) {
-	key := listening.NowPlayingKey(profile)
-	value, current, expiresAt, ok := memkv.Store.GetExpiringVersioned(key)
-	entry, valid := value.(listening.NowPlayingEntry)
-	if !ok || !valid || current != version {
-		return
-	}
-	deadline := entry.StartedAt.Add(playbackLifetime(entry.Metadata, track.Duration))
-	if entry.TrackID == track.ID && deadline.Equal(expiresAt) {
-		return
-	}
-	entry.TrackID, entry.UnlinkedTrack = track.ID, nil
-	if memkv.Store.ReplaceVersion(key, version, entry, deadline) {
-		listening.Notify(profile)
+// linkRepeatedPlayback links the exact playback observed as version to a track that reached the catalog
+// after it started (#102).
+func linkRepeatedPlayback(profile int32, version uint64, track *models.Track) {
+	entry, current, expiresAt, ok := livePlayback(profile)
+	if ok && current == version {
+		replacePlayback(profile, version, entry, expiresAt, track, false)
 	}
 }
 
-// resolveListenAssociation resolves shared catalog identity. It holds no lock during external
-// lookups; a creation that lost to another writer reports db.ErrCatalogChanged (#102).
-// The caller owns validation and any listen or now-playing write.
-func resolveListenAssociation(ctx context.Context, store listenCatalogStore, opts SubmitListenOpts) (listenAssociation, error) {
-	l := logger.FromContext(ctx)
-	// Expected outcomes, handled by the caller, are not logged as failures (#102).
-	failed := func(what string, err error) (listenAssociation, error) {
-		if !errors.Is(err, errNeedsLookup) && !errors.Is(err, db.ErrCatalogChanged) && ctx.Err() == nil {
-			l.Err(err).Msgf("Failed to associate %s to listen", what)
+// linkNowPlaying gives the playback of a notice its catalog track, or takes a wrong one away when track has
+// no ID: the history rules left it uncertain, and a repeat must not link it again (#102, #152). A result
+// that arrives after another track, a stop or the expiry does nothing. The start time stays. The deadline
+// follows the duration now shown: a duration first known here moves it to start plus duration, and a
+// playback already past that point ends at once. A new cover refreshes a playback that a repeat linked first.
+func linkNowPlaying(notice PlaybackNotice, track *models.Track, newCover bool) {
+	submitted := submittedIdentity(notice.Snapshot)
+	for {
+		entry, version, expiresAt, ok := livePlayback(notice.ProfileID)
+		if !ok || !entry.ReceivedAt.Equal(notice.ReceivedAt) || entry.Submitted != submitted {
+			return
 		}
-		return listenAssociation{}, fmt.Errorf("SubmitListen: %w", err)
-	}
-
-	artists, err := AssociateArtists(
-		ctx,
-		store,
-		AssociateArtistsOpts{
-			ArtistMbzIDs:   opts.ArtistMbzIDs,
-			ArtistNames:    opts.ArtistNames,
-			ArtistName:     opts.Artist,
-			ArtistMbidMap:  opts.ArtistMbidMappings,
-			Mbzc:           opts.MbzCaller,
-			TrackTitle:     opts.TrackTitle,
-			SkipCacheImage: opts.SkipCacheImage,
-			LocalOnly:      opts.localOnly,
-		})
-	if err != nil {
-		return failed("artists", err)
-	} else if len(artists) < 1 {
-		l.Debug().Msg("Failed to associate any artists to release")
-	}
-
-	artistIDs := make([]int32, len(artists))
-
-	for i, artist := range artists {
-		artistIDs[i] = artist.ID
-		l.Debug().Any("artist", artist).Msg("Matched listen to artist")
-	}
-	rg, err := AssociateAlbum(ctx, store, AssociateAlbumOpts{
-		ReleaseMbzID:      opts.ReleaseMbzID,
-		ReleaseGroupMbzID: opts.ReleaseGroupMbzID,
-		ReleaseName:       opts.ReleaseTitle,
-		TrackName:         opts.TrackTitle,
-		Mbzc:              opts.MbzCaller,
-		Artists:           artists,
-		SkipCacheImage:    opts.SkipCacheImage,
-		LocalOnly:         opts.localOnly,
-	})
-	if err != nil {
-		return failed("release group", err)
-	}
-	l.Debug().Any("album", rg).Msg("Matched listen to release")
-
-	// ensure artists are associated with release group
-	if !opts.localOnly {
-		if err := store.AddArtistsToAlbum(ctx, db.AddArtistsToAlbumOpts{
-			Derived:   true, // Track metadata must not promote an album credit to independent.
-			ArtistIDs: artistIDs,
-			AlbumID:   rg.ID,
-		}); err != nil {
-			return listenAssociation{}, fmt.Errorf("SubmitListen: associate album artists: %w", err)
+		entry.Uncertain = track.ID == 0
+		if replacePlayback(notice.ProfileID, version, entry, expiresAt, track, newCover) {
+			return
 		}
+		// A repeat linked the same playback in between; read it again.
 	}
+}
 
-	track, err := AssociateTrack(ctx, store, AssociateTrackOpts{
-		ArtistIDs:  artistIDs,
-		AlbumID:    rg.ID,
-		TrackMbzID: opts.RecordingMbzID,
-		TrackName:  opts.TrackTitle,
-		Duration:   opts.Duration,
-		Mbzc:       opts.MbzCaller,
-		LocalOnly:  opts.localOnly,
-	})
-	if err != nil {
-		return failed("track", err)
+// livePlayback reads the live playback of a profile with its version and deadline.
+func livePlayback(profile int32) (listening.NowPlayingEntry, uint64, time.Time, bool) {
+	value, version, expiresAt, ok := memkv.Store.GetExpiringVersioned(listening.NowPlayingKey(profile))
+	entry, valid := value.(listening.NowPlayingEntry)
+	return entry, version, expiresAt, ok && valid
+}
+
+// replacePlayback stores the track in the observed entry and wakes the streams when what they show changes.
+// It reports false when another write came first.
+func replacePlayback(profile int32, version uint64, entry listening.NowPlayingEntry, expiresAt time.Time, track *models.Track, refresh bool) bool {
+	deadline := entry.StartedAt.Add(playbackLifetime(entry.Metadata, track.Duration))
+	if entry.TrackID == track.ID && !entry.Uncertain && !refresh && deadline.Equal(expiresAt) {
+		return true
 	}
-	l.Debug().Any("track", track).Msg("Matched listen to track")
-
-	// A missing duration needs a write or MusicBrainz, so it is left to the background (#102).
-	if track.Duration == 0 && !opts.localOnly {
-		if opts.Duration != 0 {
-			l.Debug().Msg("Updating duration using request information")
-			err := store.UpdateTrack(ctx, db.UpdateTrackOpts{
-				ID:       track.ID,
-				Duration: opts.Duration,
-			})
-			if err != nil {
-				l.Err(err).Msgf("Failed to update duration for track %d", track.ID)
-			} else {
-				l.Debug().Msgf("Duration updated to %d for track '%s'", opts.Duration, track.Title)
-			}
-		} else if track.MbzID != nil && *track.MbzID != uuid.Nil {
-			l.Debug().Msg("Attempting to update duration using MusicBrainz ID")
-			mbztrack, err := opts.MbzCaller.GetTrack(ctx, *track.MbzID)
-			if err != nil {
-				l.Err(err).Msg("Failed to make request to MusicBrainz")
-			} else {
-				// An unusable length is 0, which leaves the track without one (#91).
-				duration := mbztrack.DurationSeconds()
-				err = store.UpdateTrack(ctx, db.UpdateTrackOpts{
-					ID:       track.ID,
-					Duration: duration,
-				})
-				if err != nil {
-					l.Err(err).Msgf("Failed to update duration for track %d", track.ID)
-				} else {
-					l.Debug().Msgf("Duration updated to %d for track '%s'", duration, track.Title)
-					// Now-playing expiry must see the duration that later reads report (ISSUE-393).
-					track.Duration = duration
-				}
-			}
-		}
+	entry.TrackID, entry.UnlinkedTrack = track.ID, nil
+	if track.ID == 0 {
+		entry.UnlinkedTrack = track
 	}
-
-	return listenAssociation{track: track, artists: artists, albumTitle: rg.Title}, nil
+	if !memkv.Store.ReplaceVersion(listening.NowPlayingKey(profile), version, entry, deadline) {
+		return false
+	}
+	listening.Notify(profile)
+	return true
 }

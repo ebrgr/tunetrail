@@ -177,7 +177,7 @@ func bindRoutes(
 			r.Options(path, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 		}
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
-			Post("/submit-listens", handlers.LbzSubmitListenHandler(db, mbz, playback))
+			Post("/submit-listens", handlers.LbzSubmitListenHandler(db, playback))
 		// Deletion uses the submission key and group budget; the profile is the key's.
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
 			Post("/delete-listen", handlers.LbzDeleteListenHandler(db))

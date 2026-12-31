@@ -43,6 +43,19 @@ album first. Its cover and links appear when the background lookup finishes, as
 a new state of the same playback with the same start time. Live pages and
 network displays receive that change by themselves.
 
+The track is chosen and created by the same rules as a listen, including the
+[metadata rules](/guides/metadata-rules/), so a notification and the listen that
+follows it belong to the same track:
+
+- The artist name and the title are kept as submitted. A guest written in the
+  text, as in `Song (feat. Guest)`, is not turned into a separate artist. To
+  credit several artists, the player sends a list, such as
+  `additional_info.artist_names` or `mbid_mapping.artists`.
+- A track submitted without an album stays without one, and has no cover.
+- When a listen with the same data would wait for review, for example because two
+  artists share the name or MusicBrainz contradicts the submitted IDs, the
+  submitted names are shown and nothing is added to the catalog.
+
 ## Clear the current track
 
 `POST /apis/listenbrainz/1/playing-now/delete` ends the current track at once,
@@ -168,8 +181,9 @@ time, and no older than the duration (10 minutes when unknown). An implausible
 value falls back to receipt time. Without `listened_at`, a new track starts at
 receipt time.
 
-A notification for the same resolved track in the same profile, while its cache
-entry is still live, is ignored, as in listenbrainz-server: the start, the
+A notification that repeats the submitted track, or leads to the same catalog
+track, while the profile's cache entry is still live, is ignored, as in
+listenbrainz-server: the start, the
 deadline, the submitted metadata and the display token do not change, whatever
 its `listened_at`. Changing tracks starts a new playback; returning to a previous
 track also starts a new playback. A notification received after expiration starts

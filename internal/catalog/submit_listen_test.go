@@ -21,13 +21,13 @@ import (
 
 // publishCatalogFixture checks catalog identity through the live association path
 // and adds a manual listen for the history assertions.
-func publishCatalogFixture(t *testing.T, ctx context.Context, store *sqlite.Sqlite, opts catalog.SubmitListenOpts) error {
+func publishCatalogFixture(t *testing.T, ctx context.Context, store *sqlite.Sqlite, opts catalog.SubmitListenOpts, adjust ...func(*catalog.PlaybackNotice)) error {
 	t.Helper()
 	opts.ProfileID = 1
 	const cacheKey = "now-playing:1"
 	memkv.Store.Delete(cacheKey)
 	t.Cleanup(func() { memkv.Store.Delete(cacheKey) })
-	if err := catalog.PublishAndResolve(ctx, store, opts); err != nil {
+	if err := catalog.PublishAndResolve(ctx, store, opts, adjust...); err != nil {
 		return err
 	}
 	value, ok := memkv.Store.Get(cacheKey)
@@ -43,15 +43,15 @@ func TestNowPlayingCatalog_KeepsSubmittedMetadata(t *testing.T) {
 	ctx := context.Background()
 	mbzc := &mbz.MbzMockCaller{}
 	opts := catalog.SubmitListenOpts{
-		MbzCaller:      mbzc,
-		Artist:         "Echo Artist",
-		TrackTitle:     "Echo Track",
-		ReleaseTitle:   "",
-		Time:           time.Now(),
-		UserID:         1,
-		NowPlayingMeta: listening.SubmittedMetadata{TrackMeta: json.RawMessage(`{"artist_name":"Echo Artist","track_name":"Echo Track","custom_top":"keep-top"}`)},
+		MbzCaller:    mbzc,
+		Artist:       "Echo Artist",
+		TrackTitle:   "Echo Track",
+		ReleaseTitle: "",
+		Time:         time.Now(),
+		UserID:       1,
 	}
-	if err := publishCatalogFixture(t, ctx, store, opts); err != nil {
+	meta := json.RawMessage(`{"artist_name":"Echo Artist","track_name":"Echo Track","custom_top":"keep-top"}`)
+	if err := publishCatalogFixture(t, ctx, store, opts, func(n *catalog.PlaybackNotice) { n.Metadata.TrackMeta = meta }); err != nil {
 		t.Fatal(err)
 	}
 	value, ok := memkv.Store.Get("now-playing:1")
@@ -201,8 +201,8 @@ func TestNowPlayingCatalog_CreateAllNoMbzIDs(t *testing.T) {
 func TestNowPlayingCatalog_CreateAllNoMbzIDsNoArtistNamesNoReleaseTitle(t *testing.T) {
 	store := newTestDB()
 
-	// artists get created with artist and track title
-	// release group gets created with artist and track title
+	// As in the history, a submission without an album creates none, and a guest written in the title
+	// stays there (#152).
 
 	ctx := context.Background()
 	mbzc := &mbz.MbzMockCaller{}
@@ -228,43 +228,18 @@ func TestNowPlayingCatalog_CreateAllNoMbzIDsNoArtistNamesNoReleaseTitle(t *testi
     )`, 1)
 	require.NoError(t, err)
 	assert.True(t, exists, "expected listen row to exist")
-	exists, err = store.RowExists(`
-    SELECT EXISTS (
-      SELECT 1 FROM releases_with_title
-      WHERE title = $1
-    )`, opts.TrackTitle)
-	require.NoError(t, err)
-	assert.True(t, exists, "expected created release to have track title as title")
-	exists, err = store.RowExists(`
-    SELECT EXISTS (
-      SELECT 1 FROM artists_with_name
-      WHERE name = $1
-    )`, "Rat Tally")
-	require.NoError(t, err)
-	assert.True(t, exists, "expected primary artist to be created")
-	exists, err = store.RowExists(`
-    SELECT EXISTS (
-      SELECT 1 FROM artists_with_name
-      WHERE name = $1
-    )`, "Madeline Kenney")
-	require.NoError(t, err)
-	assert.True(t, exists, "expected featured artist to be created")
-
-	// assert that Rat Tally is the primary artist
-	exists, err = store.RowExists(`
-    SELECT EXISTS (
-      SELECT 1 FROM artist_tracks
-      WHERE artist_id = $1 AND is_primary = $2
-    )`, 1, true)
-	require.NoError(t, err)
-	assert.True(t, exists, "expected primary artist to be marked as primary for track")
-	exists, err = store.RowExists(`
-    SELECT EXISTS (
-      SELECT 1 FROM artist_releases
-      WHERE artist_id = $1 AND is_primary = $2
-    )`, 1, true)
-	require.NoError(t, err)
-	assert.True(t, exists, "expected primary artist to be marked as primary for release")
+	for query, want := range map[string]int{
+		"SELECT count(*) FROM releases":                                 0,
+		"SELECT count(*) FROM tracks":                                   0,
+		"SELECT count(*) FROM artists":                                  1,
+		"SELECT count(*) FROM occurrences":                              1,
+		"SELECT count(*) FROM artists_with_name WHERE name='Rat Tally'": 1,
+		"SELECT count(*) FROM occurrences WHERE release_id IS NULL AND presented_title='In My Car feat. Madeline Kenney'": 1,
+	} {
+		count, err := store.Count(query)
+		require.NoError(t, err)
+		assert.Equal(t, want, count, query)
+	}
 }
 
 func TestNowPlayingCatalog_MatchAllMbzIDs(t *testing.T) {
@@ -434,7 +409,7 @@ func TestNowPlayingCatalog_ReleaseMBIDTie88(t *testing.T) {
 			TrackTitle: "Tokyo Calling", ReleaseTitle: "AG! Calling", ReleaseMbzID: received,
 		}
 		memkv.Store.Delete("now-playing:1") // Each client resolves its own playback.
-		require.ErrorIs(t, catalog.PublishAndResolve(ctx, store, opts), db.ErrUncertainAlbum)
+		require.ErrorIs(t, catalog.PublishAndResolve(ctx, store, opts), db.ErrUncertainPlayback)
 		playing, err := listening.ReadNowPlaying(ctx, store)
 		require.NoError(t, err)
 		require.True(t, playing.CurrentlyPlaying)
@@ -455,7 +430,7 @@ func TestNowPlayingCatalog_DoNotOverwriteMbzIDs(t *testing.T) {
 	store := newTestDB()
 	setupTestDataWithMbzIDs(store, t)
 
-	// An unconfirmed release ID falls back to the existing album, where the recording mismatch is still rejected.
+	// Unconfirmed release and recording IDs fall back to the existing names, as in the history (#152).
 
 	ctx := context.Background()
 	mbzc := &mbz.MbzMockCaller{
@@ -483,16 +458,16 @@ func TestNowPlayingCatalog_DoNotOverwriteMbzIDs(t *testing.T) {
 	}
 
 	err := publishCatalogFixture(t, ctx, store, opts)
-	require.ErrorIs(t, err, db.ErrTrackIdentityConflict)
+	require.NoError(t, err)
 
-	// Rejecting the recording mismatch leaves history and catalog IDs untouched.
+	// The declared IDs do not change the catalog.
 	exists, err := store.RowExists(`
     SELECT EXISTS (
       SELECT 1 FROM listens
       WHERE track_id = $1
     )`, 1)
 	require.NoError(t, err)
-	assert.False(t, exists, "conflicting recording must not be saved")
+	assert.True(t, exists, "expected the stored track")
 
 	// verify that track, release group, and artist are existing ones and not duplicates
 	count, err := store.Count(`
@@ -517,7 +492,8 @@ func TestNowPlayingCatalog_DoNotOverwriteMbzIDs(t *testing.T) {
 	assert.Equal(t, 0, count, "duplicate artist created")
 }
 
-func TestNowPlayingCatalog_MatchTrackFromMbzTitle(t *testing.T) {
+// The title that MusicBrainz gives to the recording does not replace the submitted one, as in the history (#152).
+func TestNowPlayingCatalog_KeepsSubmittedTitle(t *testing.T) {
 	store := newTestDB()
 	setupTestDataSansMbzIDs(store, t)
 
@@ -545,16 +521,16 @@ func TestNowPlayingCatalog_MatchTrackFromMbzTitle(t *testing.T) {
     SELECT EXISTS (
       SELECT 1 FROM listens
       WHERE track_id = $1
-    )`, 1)
+    )`, 2)
 	require.NoError(t, err)
 	assert.True(t, exists, "expected listen row to exist")
 
-	// verify that track, release group, and artist are existing ones and not duplicates
+	// verify that release group and artist are existing ones and not duplicates
 	count, err := store.Count(`
-	SELECT COUNT(*) FROM tracks_with_title WHERE title = $1
-	`, "Tokyo Calling")
+	SELECT COUNT(*) FROM tracks_with_title WHERE title IN ($1, $2)
+	`, "Tokyo Calling", "Tokyo Calling - Alt Title")
 	require.NoError(t, err)
-	assert.Equal(t, 1, count, "duplicate track created")
+	assert.Equal(t, 2, count, "expected a track for the submitted title")
 	count, err = store.Count(`
 	SELECT COUNT(*) FROM releases_with_title WHERE title = $1
 	`, "AG! Calling")
@@ -580,7 +556,7 @@ func TestNowPlayingCatalog_VariousArtistsRelease(t *testing.T) {
 		ArtistNames:  []string{"ARIANNE"},
 		Artist:       "ARIANNE",
 		TrackTitle:   "KOMM, SUSSER TOD (M-10 Director's Edit version)",
-		ReleaseTitle: "Evangelion Finally",
+		ReleaseTitle: "EVANGELION FINALLY",
 		ReleaseMbzID: releaseMbzID,
 		Time:         time.Now(),
 		UserID:       1,
@@ -610,9 +586,7 @@ func TestNowPlayingCatalog_MatchOneArtistMbzIDOneArtistName(t *testing.T) {
 	store := newTestDB()
 	setupTestDataWithMbzIDs(store, t)
 
-	// artist gets matched with musicbrainz id
-	// release gets matched with mbz id
-	// track gets matched with mbz id
+	// artist and release get matched; a list with one more artist is another track, as in the history (#152)
 
 	ctx := context.Background()
 	mbzc := &mbz.MbzMockCaller{
@@ -647,16 +621,16 @@ func TestNowPlayingCatalog_MatchOneArtistMbzIDOneArtistName(t *testing.T) {
     SELECT EXISTS (
       SELECT 1 FROM listens
       WHERE track_id = $1
-    )`, 1)
+    )`, 2)
 	require.NoError(t, err)
 	assert.True(t, exists, "expected listen row to exist")
 
-	// verify that track, release group, and artist are existing ones and not duplicates
+	// verify that release group and artist are existing ones and not duplicates
 	count, err := store.Count(`
 	SELECT COUNT(*) FROM tracks_with_title WHERE title = $1
 	`, "Tokyo Calling")
 	require.NoError(t, err)
-	assert.Equal(t, 1, count, "duplicate track created")
+	assert.Equal(t, 2, count, "expected a track for the new credit")
 	count, err = store.Count(`
 	SELECT COUNT(*) FROM releases_with_title WHERE title = $1
 	`, "AG! Calling")
@@ -813,7 +787,8 @@ func TestNowPlayingCatalog_UpdateTrackDuration(t *testing.T) {
 
 func TestNowPlayingCatalog_UpdateTrackDurationWithMbz(t *testing.T) {
 	store := newTestDB()
-	setupTestDataSansMbzIDs(store, t)
+	setupTestDataWithMbzIDs(store, t) // Only a stored recording ID is looked up.
+	require.NoError(t, store.Exec("UPDATE tracks SET duration=0"))
 
 	ctx := context.Background()
 	mbzc := &mbz.MbzMockCaller{
@@ -899,8 +874,7 @@ func TestNowPlayingCatalog_AssociateAllMbzIDs(t *testing.T) {
 	setupTestDataSansMbzIDs(store, t)
 
 	// existing artist gets associated with mbz id (also updates aliases)
-	// exisiting release gets associated with mbz id
-	// existing track gets associated with mbz id (with new artist association)
+	// existing release and track keep no mbz id: a listen would not store them either (#152)
 
 	ctx := context.Background()
 	mbzc := &mbz.MbzMockCaller{
@@ -955,14 +929,14 @@ func TestNowPlayingCatalog_AssociateAllMbzIDs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, count, "duplicate artist created")
 
-	// Verify that the mbz ids were saved
+	// Verify which mbz ids were saved
 	exists, err = store.RowExists(`
     SELECT EXISTS (
       SELECT 1 FROM tracks
       WHERE musicbrainz_id = $1
     )`, trackMbzID)
 	require.NoError(t, err)
-	assert.True(t, exists, "expected track row with mbz id to exist")
+	assert.False(t, exists, "unexpected track row with mbz id")
 	exists, err = store.RowExists(`
     SELECT EXISTS (
       SELECT 1 FROM artists
@@ -976,16 +950,14 @@ func TestNowPlayingCatalog_AssociateAllMbzIDs(t *testing.T) {
       WHERE musicbrainz_id = $1
     )`, releaseMbzID)
 	require.NoError(t, err)
-	assert.True(t, exists, "expected release row with mbz id to exist")
+	assert.False(t, exists, "unexpected release row with mbz id")
 }
 
 func TestNowPlayingCatalog_AssociateAllMbzIDsWithMbzUnreachable(t *testing.T) {
 	store := newTestDB()
 	setupTestDataSansMbzIDs(store, t)
 
-	// existing artist gets associated with mbz id (also updates aliases)
-	// exisiting release gets associated with mbz id
-	// existing track gets associated with mbz id (with new artist association)
+	// nothing gets an mbz id that MusicBrainz did not confirm (#152)
 
 	ctx := context.Background()
 	mbzc := &mbz.MbzErrorCaller{}
@@ -1036,14 +1008,14 @@ func TestNowPlayingCatalog_AssociateAllMbzIDsWithMbzUnreachable(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, count, "duplicate artist created")
 
-	// Verify that the mbz ids were saved
+	// Verify which mbz ids were saved
 	exists, err = store.RowExists(`
     SELECT EXISTS (
       SELECT 1 FROM tracks
       WHERE musicbrainz_id = $1
     )`, trackMbzID)
 	require.NoError(t, err)
-	assert.True(t, exists, "expected track row with mbz id to exist")
+	assert.False(t, exists, "unexpected track row with mbz id")
 	exists, err = store.RowExists(`
     SELECT EXISTS (
       SELECT 1 FROM artists
@@ -1058,16 +1030,13 @@ func TestNowPlayingCatalog_AssociateAllMbzIDsWithMbzUnreachable(t *testing.T) {
       WHERE musicbrainz_id = $1
     )`, releaseMbzID)
 	require.NoError(t, err)
-	assert.True(t, exists, "expected release row with mbz id to exist")
+	assert.False(t, exists, "unexpected release row with mbz id")
 }
 
 func TestNowPlayingCatalog_AssociateReleaseAliases(t *testing.T) {
 	store := newTestDB()
-	setupTestDataSansMbzIDs(store, t)
 
-	// existing artist gets associated with mbz id (also updates aliases)
-	// exisiting release group gets associated with mbz id
-	// existing track gets associated with mbz id (with new artist association)
+	// a new release that MusicBrainz confirms also gets the other titles of its group
 
 	ctx := context.Background()
 	mbzc := &mbz.MbzMockCaller{
@@ -1159,7 +1128,7 @@ func TestNowPlayingCatalog_MusicBrainzUnreachable(t *testing.T) {
 func TestNowPlayingCatalog_MusicBrainzUnreachableMBIDMappings(t *testing.T) {
 	store := newTestDB()
 
-	// correctly associate MBID when musicbrainz unreachable, but map provided
+	// a mapping is a hint: its IDs are not saved, as in the history (#152)
 
 	ctx := context.Background()
 	mbzc := &mbz.MbzErrorCaller{}
@@ -1198,21 +1167,21 @@ func TestNowPlayingCatalog_MusicBrainzUnreachableMBIDMappings(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, exists, "expected listen row to exist")
 
-	// Verify that the artist has the mbid saved
+	// Verify that the artist has no unconfirmed mbid
 	exists, err = store.RowExists(`
     SELECT EXISTS (
       SELECT 1 FROM artists
       WHERE musicbrainz_id = $1
     )`, artistMbzID)
 	require.NoError(t, err)
-	assert.True(t, exists, "expected artist to have correct musicbrainz id")
+	assert.False(t, exists, "unexpected artist with an unconfirmed musicbrainz id")
 
-	// Verify that the artist has the mbid saved
+	// Verify that the artist has no unconfirmed mbid
 	exists, err = store.RowExists(`
     SELECT EXISTS (
       SELECT 1 FROM artists
       WHERE musicbrainz_id = $1
     )`, artist2MbzID)
 	require.NoError(t, err)
-	assert.True(t, exists, "expected artist to have correct musicbrainz id")
+	assert.False(t, exists, "unexpected artist with an unconfirmed musicbrainz id")
 }

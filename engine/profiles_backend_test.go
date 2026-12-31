@@ -70,7 +70,7 @@ func newProfileTestAppWith(t *testing.T, caller mbz.MusicBrainzCaller) *profileT
 	}
 	session, err := s.SaveSession(context.Background(), admin.ID, time.Now().Add(time.Hour), false)
 	require.NoError(t, err)
-	playback := catalog.NewPlaybackResolver(s)
+	playback := catalog.NewPlaybackResolver(s, caller)
 	playback.Start(context.Background())
 	t.Cleanup(func() { <-playback.Shutdown() })
 	router := chi.NewRouter()

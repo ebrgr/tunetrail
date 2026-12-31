@@ -5,27 +5,29 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/db"
-	"github.com/ebrgr/tunetrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/logger"
-	"github.com/ebrgr/tunetrail/internal/memkv"
+	"github.com/ebrgr/tunetrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/google/uuid"
 )
 
 const (
 	playbackWorkers = 4
-	// playbackTimeout covers a MusicBrainz lookup and an image search for each new entry.
+	// playbackTimeout covers the MusicBrainz lookups and an image search for each new entry.
 	playbackTimeout = 2 * time.Minute
-	// playbackAttempts bounds the restarts after another writer created the same entry first.
-	playbackAttempts = 5
 )
 
 // playbackJob is the catalog resolution of one published playback.
 type playbackJob struct {
 	ctx     context.Context // Values of the submission, without its cancellation.
-	opts    SubmitListenOpts
+	notice  PlaybackNotice
 	version uint64 // Playback that may receive the result.
 }
 
@@ -38,9 +40,10 @@ type runningPlayback struct {
 // PlaybackResolver publishes playing-now notices at once and resolves their tracks afterwards,
 // creating catalog entries and asking MusicBrainz and the image sources (#102). Each profile has at
 // most one resolution running and one waiting, so a slow source for one does not hold the others.
-// No lock is held during external requests: the database repeats the lookup when it creates an entry.
+// No lock is held during external requests: the store identifies the track again when it creates it (#152).
 type PlaybackResolver struct {
-	store listenCatalogStore
+	store PlaybackStore
+	mbzc  mbz.MusicBrainzCaller
 
 	mu      sync.Mutex
 	ready   *sync.Cond // Signals a new job, a free profile or the end.
@@ -53,8 +56,8 @@ type PlaybackResolver struct {
 }
 
 // NewPlaybackResolver returns a resolver that publishes notices but resolves nothing until Start.
-func NewPlaybackResolver(store listenCatalogStore) *PlaybackResolver {
-	r := &PlaybackResolver{store: store, running: map[int32]runningPlayback{}}
+func NewPlaybackResolver(store PlaybackStore, mbzc mbz.MusicBrainzCaller) *PlaybackResolver {
+	r := &PlaybackResolver{store: store, mbzc: mbzc, running: map[int32]runningPlayback{}}
 	r.ready = sync.NewCond(&r.mu)
 	return r
 }
@@ -78,7 +81,7 @@ func (r *PlaybackResolver) Start(ctx context.Context) {
 					return
 				}
 				logPlaybackResult(jobCtx, r.resolve(jobCtx, job))
-				r.finish(job.opts.ProfileID)
+				r.finish(job.notice.ProfileID)
 			}
 		})
 	}
@@ -115,12 +118,13 @@ func (r *PlaybackResolver) Idle() bool {
 
 // Publish shows the playback from local reads and queues the rest of its resolution. It never
 // waits for an external source or for another profile.
-func (r *PlaybackResolver) Publish(ctx context.Context, opts SubmitListenOpts) error {
-	version, started, err := publishNowPlaying(ctx, r.store, opts)
+func (r *PlaybackResolver) Publish(ctx context.Context, notice PlaybackNotice) error {
+	job, started, err := publishNowPlaying(ctx, r.store, notice)
 	if err != nil || !started {
 		return err // A repeat belongs to the resolution already queued for its playback.
 	}
-	r.submit(playbackJob{ctx: context.WithoutCancel(ctx), opts: opts, version: version})
+	job.ctx = context.WithoutCancel(ctx)
+	r.submit(job)
 	return nil
 }
 
@@ -131,10 +135,10 @@ func (r *PlaybackResolver) submit(job playbackJob) {
 	if !r.started || r.stopped {
 		return
 	}
-	if current, ok := r.running[job.opts.ProfileID]; ok && current.version < job.version {
+	if current, ok := r.running[job.notice.ProfileID]; ok && current.version < job.version {
 		current.cancel()
 	}
-	same := func(other playbackJob) bool { return other.opts.ProfileID == job.opts.ProfileID }
+	same := func(other playbackJob) bool { return other.notice.ProfileID == job.notice.ProfileID }
 	if i := slices.IndexFunc(r.waiting, same); i < 0 {
 		r.waiting = append(r.waiting, job)
 	} else if r.waiting[i].version < job.version {
@@ -150,7 +154,7 @@ func (r *PlaybackResolver) next(ctx context.Context) (playbackJob, context.Conte
 	defer r.mu.Unlock()
 	for !r.stopped {
 		i := slices.IndexFunc(r.waiting, func(job playbackJob) bool {
-			_, busy := r.running[job.opts.ProfileID]
+			_, busy := r.running[job.notice.ProfileID]
 			return !busy
 		})
 		if i < 0 {
@@ -161,7 +165,7 @@ func (r *PlaybackResolver) next(ctx context.Context) (playbackJob, context.Conte
 		r.waiting = slices.Delete(r.waiting, i, i+1)
 		jobCtx, cancel := context.WithTimeout(job.ctx, playbackTimeout)
 		release := context.AfterFunc(ctx, cancel)
-		r.running[job.opts.ProfileID] = runningPlayback{job.version, func() { release(); cancel() }}
+		r.running[job.notice.ProfileID] = runningPlayback{job.version, func() { release(); cancel() }}
 		return job, jobCtx, true
 	}
 	return playbackJob{}, nil, false
@@ -176,28 +180,120 @@ func (r *PlaybackResolver) finish(profile int32) {
 	r.ready.Signal()
 }
 
-// resolve runs the full association and links the playback if it is still the live one. On any
-// failure the playback keeps what it shows until it expires.
+// resolve identifies or creates the track by the history rules and links the playback if it is still the
+// live one, with the cover of a new album. Photos and artist IDs come after, because they do not change what
+// the playback links to. On a failure the playback keeps what it shows until it expires (#152).
 func (r *PlaybackResolver) resolve(ctx context.Context, job playbackJob) error {
-	profile := job.opts.ProfileID
-	if _, version, ok := memkv.Store.GetVersioned(listening.NowPlayingKey(profile)); !ok || version != job.version {
+	notice := job.notice
+	if entry, _, _, ok := livePlayback(notice.ProfileID); !ok || !entry.ReceivedAt.Equal(notice.ReceivedAt) || entry.Submitted != submittedIdentity(notice.Snapshot) {
 		return nil // Already replaced, stopped or expired.
 	}
 	ctx = db.WithoutProfile(ctx)
-	association, err := resolveListenAssociation(ctx, r.store, job.opts)
-	for attempt := 1; attempt < playbackAttempts && errors.Is(err, db.ErrCatalogChanged); attempt++ {
-		association, err = resolveListenAssociation(ctx, r.store, job.opts)
+	resolved, err := r.store.ResolvePlayback(ctx, notice.ProfileID, notice.Snapshot, r.mbzc)
+	if errors.Is(err, db.ErrUncertainPlayback) {
+		linkNowPlaying(notice, unlinkedPlaybackTrack(notice.Snapshot), false)
 	}
 	if err != nil {
 		return err
 	}
-	// Read the stored track: its duration may be new, and an administrator may have merged or deleted it.
-	track, err := r.store.GetTrack(ctx, db.GetTrackOpts{ID: association.track.ID, AllowUnplayed: true})
+	newCover := resolved.NewAlbum != 0 && r.completeAlbum(ctx, resolved, notice.Snapshot)
+	// An administrator may have merged or deleted the track since.
+	track, err := r.store.GetTrack(ctx, db.GetTrackOpts{ID: resolved.TrackID, AllowUnplayed: true})
 	if err != nil {
 		return fmt.Errorf("read the resolved track: %w", err)
 	}
-	linkNowPlaying(profile, job.version, track)
+	r.completeDuration(ctx, track, notice.Snapshot)
+	linkNowPlaying(notice, track, newCover)
+	r.completeArtists(ctx, resolved)
 	return nil
+}
+
+// completeAlbum finds the cover of a new album and keeps its file, which the live page reads for its colors.
+// A confirmed release also gets the other titles of its group. It reports whether a cover was stored.
+func (r *PlaybackResolver) completeAlbum(ctx context.Context, resolved db.PlaybackResolution, snapshot ingest.Snapshot) bool {
+	l := logger.FromContext(ctx)
+	album, err := r.store.GetAlbum(ctx, db.GetAlbumOpts{ID: resolved.NewAlbum})
+	if err != nil {
+		l.Warn().Err(err).Msg("PlaybackResolver: New album not read; its cover stays pending")
+		return false
+	}
+	if group, err := uuid.Parse(snapshot.ReleaseGroupMBID); err == nil && group != uuid.Nil && resolved.ReleaseConfirmed {
+		// A group that does not know the album is not evidence about it.
+		if titles, err := r.mbzc.GetReleaseTitles(ctx, group); err != nil {
+			l.Debug().Err(err).Msg("PlaybackResolver: Release group not read")
+		} else if slices.Contains(titles, album.Title) {
+			if err := r.store.SaveAlbumAliases(ctx, album.ID, titles, "MusicBrainz"); err != nil {
+				l.Warn().Err(err).Msg("PlaybackResolver: Album titles not saved")
+			}
+		}
+	}
+	if !fetchAlbumImage(ctx, r.store, album, nil) {
+		return false
+	}
+	record, err := r.store.ImageRecord(ctx, "album", album.ID)
+	if err != nil {
+		l.Warn().Err(err).Msg("PlaybackResolver: Cover record not read")
+		return false
+	}
+	if id, err := uuid.Parse(record.Image); err == nil && record.Source != "" {
+		if err := imagecache.DownloadRecordedImage(ctx, id, record.Source); err != nil {
+			l.Warn().Err(err).Msg("PlaybackResolver: Cover not cached; the source remains available for retry")
+		}
+	}
+	return true
+}
+
+// completeDuration fills a missing catalog duration with the submitted one, else with the length of the
+// recording that the catalog holds. A track without an album has no place to store it.
+func (r *PlaybackResolver) completeDuration(ctx context.Context, track *models.Track, snapshot ingest.Snapshot) {
+	if track.Duration != 0 || track.AlbumID == 0 {
+		return
+	}
+	l := logger.FromContext(ctx)
+	duration := unlinkedPlaybackTrack(snapshot).Duration
+	if duration <= 0 && track.MbzID != nil && *track.MbzID != uuid.Nil {
+		recording, err := r.mbzc.GetTrack(ctx, *track.MbzID)
+		if err != nil {
+			l.Debug().Err(err).Msg("PlaybackResolver: Recording length not read")
+			return
+		}
+		duration = recording.DurationSeconds() // An unusable length is 0 (#91).
+	}
+	if duration <= 0 {
+		return
+	}
+	if err := r.store.UpdateTrack(ctx, db.UpdateTrackOpts{ID: track.ID, Duration: duration}); err != nil {
+		l.Warn().Err(err).Msg("PlaybackResolver: Duration not saved")
+		return
+	}
+	track.Duration = duration
+}
+
+// completeArtists stores the declared MusicBrainz IDs that MusicBrainz confirms by name, and then searches
+// the photo of each new artist, by that ID first (#104).
+func (r *PlaybackResolver) completeArtists(ctx context.Context, resolved db.PlaybackResolution) {
+	l := logger.FromContext(ctx)
+	for _, artist := range resolved.UnconfirmedArtists {
+		names, err := r.mbzc.GetArtistPrimaryAliases(ctx, artist.MusicBrainzID)
+		if err != nil || !slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(name, artist.Name) }) {
+			l.Debug().AnErr("error", err).Msg("PlaybackResolver: Artist ID not confirmed")
+			continue
+		}
+		if _, err := r.store.ConfirmArtist(ctx, artist.ID, artist.MusicBrainzID, names); err != nil {
+			l.Warn().Err(err).Msg("PlaybackResolver: Artist ID not saved")
+		}
+	}
+	for _, id := range resolved.NewArtists {
+		if ctx.Err() != nil {
+			return
+		}
+		artist, err := r.store.GetArtist(ctx, db.GetArtistOpts{ID: id})
+		if err != nil {
+			l.Warn().Err(err).Msg("PlaybackResolver: New artist not read; the photo stays pending")
+			continue
+		}
+		fetchArtistImage(ctx, r.store, artist, nil)
+	}
 }
 
 // logPlaybackResult reports only unexpected failures.
@@ -207,7 +303,7 @@ func logPlaybackResult(ctx context.Context, err error) {
 		return
 	}
 	l := logger.FromContext(ctx)
-	if uncertainIdentity(err) {
+	if errors.Is(err, db.ErrUncertainPlayback) {
 		l.Debug().Err(err).Msg("PlaybackResolver: Track identity is uncertain; keeping the submitted labels")
 		return
 	}

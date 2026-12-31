@@ -270,7 +270,11 @@ func Run(
 	defer stopStreams()
 	// Pages without an image ask this fetcher; it stays idle until the startup import is settled.
 	imageFetcher := catalog.NewImageFetcher(store, importer.PackageRestoreActive)
-	playback := catalog.NewPlaybackResolver(store)
+	playbackStore, ok := store.(catalog.PlaybackStore)
+	if !ok {
+		return errors.New("store does not support playing now")
+	}
+	playback := catalog.NewPlaybackResolver(playbackStore, mbzC)
 	bindRoutes(mux, &ready, store, mbzC, imageFetcher, playback, streamCtx)
 
 	httpServer := newHTTPServer(cfg.ListenAddr(), mux)

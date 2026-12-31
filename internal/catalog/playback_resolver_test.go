@@ -58,20 +58,20 @@ func store102(t *testing.T) *sqlite.Sqlite {
 	return store
 }
 
-func resolver102(t *testing.T, store listenCatalogStore) *PlaybackResolver {
+func resolver102(t *testing.T, store PlaybackStore, caller mbz.MusicBrainzCaller) *PlaybackResolver {
 	t.Helper()
-	r := NewPlaybackResolver(store)
+	r := NewPlaybackResolver(store, caller)
 	r.Start(context.Background())
 	t.Cleanup(func() { <-r.Shutdown() })
 	return r
 }
 
 // notice102 names an unknown release, so only MusicBrainz can tell which edition it is.
-func notice102(caller mbz.MusicBrainzCaller, profile int32, title string) SubmitListenOpts {
-	return SubmitListenOpts{
-		MbzCaller: caller, ProfileID: profile, Artist: "Fictional Artist", TrackTitle: title, ReleaseTitle: "Fictional Album",
-		ReleaseMbzID: uuid.MustParse("00000000-0000-0000-0000-000000000102"), Duration: 200, SkipCacheImage: true,
-	}
+func notice102(profile int32, title string) PlaybackNotice {
+	return PlaybackNotice{ProfileID: profile, Snapshot: ingest.Snapshot{
+		Artist: "Fictional Artist", Title: title, Release: "Fictional Album",
+		ReleaseMBID: "00000000-0000-0000-0000-000000000102", DurationMS: 200000,
+	}}
 }
 
 func requireCatalog102(t *testing.T, store *sqlite.Sqlite, artists, releases, tracks int) {
@@ -95,12 +95,12 @@ func TestPublishDoesNotWaitForExternalSources(t *testing.T) {
 	require.NoError(t, err)
 
 	caller := &blockedMbz{release: make(chan struct{})}
-	r := resolver102(t, store)
+	r := resolver102(t, store, caller)
 	signal, release, ok := listening.Subscribe(1, "test-102")
 	require.True(t, ok)
 	defer release()
 	for _, profile := range []int32{1, 2} {
-		require.NoError(t, r.Publish(t.Context(), notice102(caller, profile, "New Track")))
+		require.NoError(t, r.Publish(t.Context(), notice102(profile, "New Track")))
 	}
 	<-signal
 	require.Eventually(t, func() bool { return caller.calls.Load() == 2 }, wait102, time.Millisecond)
@@ -111,9 +111,9 @@ func TestPublishDoesNotWaitForExternalSources(t *testing.T) {
 	token, deadline := listening.State(1)
 
 	// A known track is linked by the notice itself, while the lookups are still blocked.
-	require.NoError(t, r.Publish(t.Context(), SubmitListenOpts{MbzCaller: caller, ProfileID: 2, Artist: "Known Artist", TrackTitle: "Known Track", ReleaseTitle: "Known Album"}))
+	require.NoError(t, r.Publish(t.Context(), PlaybackNotice{ProfileID: 2, Snapshot: ingest.Snapshot{Artist: "Known Artist", Title: "Known Track", Release: "Known Album"}}))
 	require.Equal(t, track.ID, playback189(t, 2).TrackID)
-	require.NoError(t, r.Publish(t.Context(), notice102(caller, 2, "New Track")))
+	require.NoError(t, r.Publish(t.Context(), notice102(2, "New Track")))
 	require.Empty(t, signal)
 
 	close(caller.release)
@@ -139,19 +139,19 @@ func TestLocalResolutionNeitherAsksNorWrites(t *testing.T) {
 	artistCalls, albumCalls := fakeLookups(t, false, nil)
 	store := store102(t)
 	ctx := t.Context()
+	recording := uuid.New()
 	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Fictional Artist"})
 	require.NoError(t, err)
 	album, err := store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Fictional Album", ArtistIDs: []int32{artist.ID}})
 	require.NoError(t, err)
-	track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Track", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}})
+	track, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Track", AlbumID: album.ID, ArtistIDs: []int32{artist.ID}, RecordingMbzID: recording})
 	require.NoError(t, err)
-	recording := uuid.New()
 	caller := &mbz.MbzMockCaller{Tracks: map[uuid.UUID]*mbz.MusicBrainzTrack{recording: {Title: "Track", LengthMs: 180000}}}
-	opts := SubmitListenOpts{
-		MbzCaller: caller, ProfileID: 1, Artist: "Fictional Artist", TrackTitle: "Track", ReleaseTitle: "Fictional Album",
-		RecordingMbzID: recording, ArtistMbidMappings: []ArtistMbidMap{{Artist: "Fictional Artist", Mbid: uuid.New()}},
-	}
-	version, started, err := publishNowPlaying(ctx, store, opts)
+	declared := uuid.New()
+	caller.Artists = map[uuid.UUID]*mbz.MusicBrainzArtist{declared: {Name: "Fictional Artist"}}
+	job, started, err := publishNowPlaying(ctx, store, PlaybackNotice{ProfileID: 1, Snapshot: ingest.Snapshot{
+		Artist: "Fictional Artist", Title: "Track", Release: "Fictional Album", Recording: recording.String(), ArtistMBIDs: []string{declared.String()},
+	}})
 	require.NoError(t, err)
 	require.True(t, started)
 	before := playback189(t, 1)
@@ -159,12 +159,15 @@ func TestLocalResolutionNeitherAsksNorWrites(t *testing.T) {
 	_, deadline := listening.State(1)
 	require.Equal(t, before.StartedAt.Add(10*time.Minute), deadline)
 	written, err := store.Count(`SELECT (SELECT count(*) FROM artists WHERE musicbrainz_id IS NOT NULL)
-		+(SELECT count(*) FROM tracks WHERE musicbrainz_id IS NOT NULL OR duration>0)`)
+		+(SELECT count(*) FROM tracks WHERE duration>0)`)
 	require.NoError(t, err)
 	require.Zero(t, written)
 
-	// The background fills the IDs and the duration, which then sets the deadline.
-	require.NoError(t, NewPlaybackResolver(store).resolve(ctx, playbackJob{opts: opts, version: version}))
+	// The background fills the artist ID and the duration, which then sets the deadline.
+	require.NoError(t, NewPlaybackResolver(store, caller).resolve(ctx, job))
+	confirmed, err := store.Count("SELECT count(*) FROM artists WHERE musicbrainz_id=?", declared.String())
+	require.NoError(t, err)
+	require.Equal(t, 1, confirmed)
 	after := playback189(t, 1)
 	require.Equal(t, track.ID, after.TrackID)
 	require.Equal(t, before.StartedAt, after.StartedAt)
@@ -178,8 +181,8 @@ func TestRepeatedNoticeBeforeAndAfterLinking(t *testing.T) {
 	fakeLookups(t, false, nil)
 	store := store102(t)
 	caller := &blockedMbz{release: make(chan struct{})}
-	r := resolver102(t, store)
-	opts := notice102(caller, 1, "New Track")
+	r := resolver102(t, store, caller)
+	opts := notice102(1, "New Track")
 	require.NoError(t, r.Publish(t.Context(), opts))
 	first := playback189(t, 1)
 	token, _ := listening.State(1)
@@ -202,24 +205,26 @@ func TestRepeatedNoticeBeforeAndAfterLinking(t *testing.T) {
 	require.Equal(t, deadline, sameDeadline)
 	require.Equal(t, first.StartedAt, playback189(t, 1).StartedAt)
 
-	// Equal labels with another recording ID are another track.
-	require.True(t, listening.ClearNowPlaying(1, ""))
-	opts.RecordingMbzID = uuid.New()
-	require.NoError(t, r.Publish(t.Context(), opts))
-	other := opts
-	other.RecordingMbzID = uuid.New()
-	before, _ := listening.State(1)
-	require.NoError(t, r.Publish(t.Context(), other))
-	changed, _ := listening.State(1)
-	require.NotEqual(t, before, changed)
+	// Without a catalog track, equal labels with another recording ID or position are another track.
+	unlinked := &models.Track{Title: "Intro"}
+	labels := listening.SubmittedIdentity{Title: "Intro", RecordingID: uuid.New(), Disc: 1, Position: 1}
+	byRecording, byDisc := labels, labels
+	byRecording.RecordingID, byDisc.Disc = uuid.New(), 2
+	for _, other := range []listening.SubmittedIdentity{byRecording, byDisc} {
+		require.True(t, listening.ClearNowPlaying(1, ""))
+		_, outcome := setNowPlaying(1, unlinked, time.Time{}, time.Now(), listening.SubmittedMetadata{}, labels)
+		require.Equal(t, playbackStarted, outcome)
+		_, outcome = setNowPlaying(1, unlinked, time.Time{}, time.Now(), listening.SubmittedMetadata{}, other)
+		require.Equal(t, playbackStarted, outcome)
+	}
 }
 
 // TestRepeatLinksTrackThatReachedTheCatalog covers a failed lookup followed by the listen of the track.
 func TestRepeatLinksTrackThatReachedTheCatalog(t *testing.T) {
 	store := store102(t)
-	r := NewPlaybackResolver(store)
-	opts := notice102(&mbz.MbzErrorCaller{}, 1, "New Track")
-	opts.ReleaseMbzID = uuid.Nil
+	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{})
+	opts := notice102(1, "New Track")
+	opts.Snapshot.ReleaseMBID = ""
 	require.NoError(t, r.Publish(t.Context(), opts))
 	first := playback189(t, 1)
 	require.Zero(t, first.TrackID)
@@ -234,8 +239,8 @@ func TestLateResultChangesNothing(t *testing.T) {
 	for name, end := range map[string]func(*testing.T, *sqlite.Sqlite, mbz.MusicBrainzCaller){
 		"another track": func(t *testing.T, store *sqlite.Sqlite, caller mbz.MusicBrainzCaller) {
 			// Published without the resolver, so its job does not cancel the late one.
-			other := NewPlaybackResolver(store)
-			require.NoError(t, other.Publish(t.Context(), notice102(caller, 1, "Next Track")))
+			other := NewPlaybackResolver(store, caller)
+			require.NoError(t, other.Publish(t.Context(), notice102(1, "Next Track")))
 		},
 		"stopped": func(t *testing.T, _ *sqlite.Sqlite, _ mbz.MusicBrainzCaller) {
 			require.True(t, listening.ClearNowPlaying(1, ""))
@@ -248,10 +253,10 @@ func TestLateResultChangesNothing(t *testing.T) {
 			fakeLookups(t, false, nil)
 			store := store102(t)
 			caller := &blockedMbz{release: make(chan struct{})}
-			r := resolver102(t, store)
-			opts := notice102(caller, 1, "Late Track")
+			r := resolver102(t, store, caller)
+			opts := notice102(1, "Late Track")
 			if name == "expired" {
-				opts.Duration = 1
+				opts.Snapshot.DurationMS = 1000
 			}
 			require.NoError(t, r.Publish(t.Context(), opts))
 			require.Eventually(t, func() bool { return caller.calls.Load() == 1 }, wait102, time.Millisecond)
@@ -274,21 +279,20 @@ func TestLateResultChangesNothing(t *testing.T) {
 func TestSkippedTracksKeepOneJob(t *testing.T) {
 	fakeLookups(t, false, nil)
 	store := store102(t)
-	caller := &blockedMbz{release: make(chan struct{})}
-	r := NewPlaybackResolver(store)
+	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{})
 	r.started = true // Without workers, only the queue is observed.
 	canceled := false
 	r.running[1] = runningPlayback{0, func() { canceled = true }}
 	for i := range 5 {
-		require.NoError(t, r.Publish(t.Context(), notice102(caller, 1, fmt.Sprintf("Track %d", i))))
+		require.NoError(t, r.Publish(t.Context(), notice102(1, fmt.Sprintf("Track %d", i))))
 	}
-	require.NoError(t, r.Publish(t.Context(), notice102(caller, 2, "Other")))
+	require.NoError(t, r.Publish(t.Context(), notice102(2, "Other")))
 	require.True(t, canceled)
 	require.Len(t, r.waiting, 2)
-	require.Equal(t, "Track 4", r.waiting[0].opts.TrackTitle)
+	require.Equal(t, "Track 4", r.waiting[0].notice.Snapshot.Title)
 	job, ctx, ok := r.next(context.Background())
 	require.True(t, ok)
-	require.EqualValues(t, 2, job.opts.ProfileID, "a busy profile waits for its running job")
+	require.EqualValues(t, 2, job.notice.ProfileID, "a busy profile waits for its running job")
 	_, limited := ctx.Deadline()
 	require.True(t, limited)
 	r.finish(2)
@@ -299,9 +303,9 @@ func TestRequestCancellationKeepsResolution(t *testing.T) {
 	fakeLookups(t, false, nil)
 	store := store102(t)
 	caller := &blockedMbz{release: make(chan struct{})}
-	r := resolver102(t, store)
+	r := resolver102(t, store, caller)
 	ctx, cancel := context.WithCancel(context.Background())
-	require.NoError(t, r.Publish(ctx, notice102(caller, 1, "New Track")))
+	require.NoError(t, r.Publish(ctx, notice102(1, "New Track")))
 	cancel()
 	close(caller.release)
 	require.Eventually(t, r.Idle, wait102, time.Millisecond)
@@ -313,8 +317,8 @@ func TestShutdownEndsBlockedLookup(t *testing.T) {
 	fakeLookups(t, false, nil)
 	store := store102(t)
 	caller := &blockedMbz{release: make(chan struct{})}
-	r := resolver102(t, store)
-	require.NoError(t, r.Publish(t.Context(), notice102(caller, 1, "New Track")))
+	r := resolver102(t, store, caller)
+	require.NoError(t, r.Publish(t.Context(), notice102(1, "New Track")))
 	require.Eventually(t, func() bool { return caller.calls.Load() == 1 }, wait102, time.Millisecond)
 	select {
 	case <-r.Shutdown():
@@ -322,7 +326,7 @@ func TestShutdownEndsBlockedLookup(t *testing.T) {
 		t.Fatal("blocked lookup held the shutdown")
 	}
 	require.Zero(t, playback189(t, 1).TrackID)
-	require.NoError(t, r.Publish(t.Context(), notice102(caller, 2, "New Track")))
+	require.NoError(t, r.Publish(t.Context(), notice102(2, "New Track")))
 	require.True(t, r.Idle())
 	require.EqualValues(t, 1, caller.calls.Load())
 }
@@ -340,7 +344,9 @@ func (s goneTrack) GetTrack(ctx context.Context, opts db.GetTrackOpts) (*models.
 func TestTrackRemovedDuringResolutionKeepsLabels(t *testing.T) {
 	fakeLookups(t, false, nil)
 	store := goneTrack{store102(t)}
-	err := PublishAndResolve(t.Context(), store, notice102(&mbz.MbzErrorCaller{}, 1, "New Track"))
+	job, _, err := publishNowPlaying(t.Context(), store, notice102(1, "New Track"))
+	require.NoError(t, err)
+	err = NewPlaybackResolver(store, &mbz.MbzErrorCaller{}).resolve(t.Context(), job)
 	require.ErrorIs(t, err, db.ErrNotFound)
 	require.Zero(t, playback189(t, 1).TrackID)
 }
@@ -374,9 +380,9 @@ func TestListenIngestedDuringLookupCreatesNoDuplicate(t *testing.T) {
 			}
 			lookupArtistImage = func(context.Context, images.ArtistImageOpts) (string, error) { return block("artist") }
 			lookupAlbumImage = func(context.Context, images.AlbumImageOpts) (string, error) { return block("album") }
-			r := resolver102(t, store)
-			opts := notice102(&mbz.MbzErrorCaller{}, 1, "New Track")
-			opts.ReleaseMbzID = uuid.Nil
+			r := resolver102(t, store, &mbz.MbzErrorCaller{})
+			opts := notice102(1, "New Track")
+			opts.Snapshot.ReleaseMBID = ""
 			require.NoError(t, r.Publish(t.Context(), opts))
 			<-entered
 			admitListen102(t, store, "New Track")
@@ -413,7 +419,7 @@ func TestLinkedDuration(t *testing.T) {
 				version, _ := setNowPlaying(profile, &models.Track{Title: "New"}, time.Time{}, start,
 					listening.SubmittedMetadata{TrackMeta: []byte(tc.meta)}, listening.SubmittedIdentity{Title: "New"})
 				time.Sleep(tc.elapsed)
-				linkNowPlaying(profile, version, &models.Track{ID: 7, Duration: tc.catalog})
+				linkRepeatedPlayback(profile, version, &models.Track{ID: 7, Duration: tc.catalog})
 				token, expiresAt := listening.State(profile)
 				if tc.expiry == 0 {
 					require.Equal(t, "none", token)
@@ -444,8 +450,8 @@ func TestRepeatAfterDurationBecomesKnown(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := store102(t)
 			ctx := t.Context()
-			opts := SubmitListenOpts{
-				MbzCaller: &mbz.MbzErrorCaller{}, ProfileID: 1, Artist: "Fictional Artist", TrackTitle: "Track", ReleaseTitle: "Fictional Album",
+			opts := PlaybackNotice{
+				ProfileID: 1, Snapshot: ingest.Snapshot{Artist: "Fictional Artist", Title: "Track", Release: "Fictional Album"},
 				ReceivedAt: time.Now().Add(-4 * time.Minute),
 			}
 			saveTrack := func() {
@@ -493,11 +499,11 @@ func TestRepeatAfterDurationBecomesKnown(t *testing.T) {
 // TestOlderNoticeArrivingLateIsIgnored ends the local reads of two notices out of order.
 func TestOlderNoticeArrivingLateIsIgnored(t *testing.T) {
 	store := store102(t)
-	r := NewPlaybackResolver(store)
+	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{})
 	r.started = true // Without workers, only the queue is observed.
-	newer := notice102(&mbz.MbzErrorCaller{}, 1, "Newer")
+	newer := notice102(1, "Newer")
 	newer.ReceivedAt = time.Now()
-	older := notice102(&mbz.MbzErrorCaller{}, 1, "Older")
+	older := notice102(1, "Older")
 	older.ReceivedAt = newer.ReceivedAt.Add(-time.Second)
 	require.NoError(t, r.Publish(t.Context(), newer))
 	token, _ := listening.State(1)
@@ -505,5 +511,5 @@ func TestOlderNoticeArrivingLateIsIgnored(t *testing.T) {
 	same, _ := listening.State(1)
 	require.Equal(t, token, same)
 	require.Len(t, r.waiting, 1)
-	require.Equal(t, "Newer", r.waiting[0].opts.TrackTitle)
+	require.Equal(t, "Newer", r.waiting[0].notice.Snapshot.Title)
 }

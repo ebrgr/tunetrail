@@ -17,10 +17,8 @@ import (
 	"github.com/ebrgr/tunetrail/internal/listenbrainz"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/logger"
-	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/ebrgr/tunetrail/internal/relay"
 	"github.com/ebrgr/tunetrail/internal/utils"
-	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 )
 
@@ -145,7 +143,7 @@ type submitListenHandlerStore interface {
 
 // LbzSubmitListenHandler applies the upstream 10,240,000-byte bound before decoding or relaying.
 // A playing-now notice is answered after local reads; playback resolves its track later (#102).
-func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainzCaller, playback *catalog.PlaybackResolver) func(w http.ResponseWriter, r *http.Request) {
+func LbzSubmitListenHandler(store submitListenHandlerStore, playback *catalog.PlaybackResolver) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		receivedAt := time.Now()
 		l := logger.FromContext(r.Context())
@@ -214,55 +212,11 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 		}
 
 		for i, payload := range req.Payload {
-			if payload.TrackMeta.ArtistName == "" || payload.TrackMeta.TrackName == "" {
+			item, err := listenIngestItem(i, payload)
+			if err != nil {
 				l.Debug().Msg("LbzSubmitListenHandler: Artist name or track name are missing")
-				listenbrainz.WriteError(w, "Artist name or track name are missing", http.StatusBadRequest)
+				listenbrainz.WriteError(w, err.Error(), http.StatusBadRequest)
 				return
-			}
-
-			artistMbzIDs, err := utils.ParseUUIDSlice(payload.TrackMeta.AdditionalInfo.ArtistMBIDs)
-			if err != nil {
-				l.Debug().AnErr("error", err).Msg("LbzSubmitListenHandler: Failed to parse one or more UUIDs")
-			}
-			if len(artistMbzIDs) < 1 {
-				l.Debug().AnErr("error", err).Msg("LbzSubmitListenHandler: Attempting to parse artist UUIDs from mbid_mapping")
-				// ISSUE-170: keep the mapped IDs; the previous call discarded its result.
-				artistMbzIDs, err = utils.ParseUUIDSlice(payload.TrackMeta.MBIDMapping.ArtistMBIDs)
-				if err != nil {
-					l.Debug().AnErr("error", err).Msg("LbzSubmitListenHandler: Failed to parse one or more UUIDs")
-				}
-			}
-			rgMbzID, err := uuid.Parse(payload.TrackMeta.AdditionalInfo.ReleaseGroupMBID)
-			if err != nil {
-				rgMbzID = uuid.Nil
-			}
-			releaseMbzID, err := uuid.Parse(payload.TrackMeta.AdditionalInfo.ReleaseMBID)
-			if err != nil {
-				releaseMbzID, err = uuid.Parse(payload.TrackMeta.MBIDMapping.ReleaseMBID)
-				if err != nil {
-					releaseMbzID = uuid.Nil
-				}
-			}
-			recordingMbzID, err := uuid.Parse(payload.TrackMeta.AdditionalInfo.RecordingMBID)
-			if err != nil {
-				recordingMbzID, err = uuid.Parse(payload.TrackMeta.MBIDMapping.RecordingMBID)
-				if err != nil {
-					recordingMbzID = uuid.Nil
-				}
-			}
-
-			var client string
-			if payload.TrackMeta.AdditionalInfo.MediaPlayer != "" {
-				client = payload.TrackMeta.AdditionalInfo.MediaPlayer
-			} else if payload.TrackMeta.AdditionalInfo.SubmissionClient != "" {
-				client = payload.TrackMeta.AdditionalInfo.SubmissionClient
-			}
-
-			var duration int32
-			if payload.TrackMeta.AdditionalInfo.Duration != 0 {
-				duration = payload.TrackMeta.AdditionalInfo.Duration
-			} else if payload.TrackMeta.AdditionalInfo.DurationMs != 0 {
-				duration = payload.TrackMeta.AdditionalInfo.DurationMs / 1000
 			}
 
 			// A zero value distinguishes a timestamp-free repeat from an explicit start.
@@ -275,46 +229,17 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				}
 			}
 
-			var artistMbidMap []catalog.ArtistMbidMap
-			for _, a := range payload.TrackMeta.MBIDMapping.Artists {
-				if a.ArtistMBID == "" || a.ArtistName == "" {
-					continue
-				}
-				mbid, err := uuid.Parse(a.ArtistMBID)
-				if err != nil {
-					l.Debug().AnErr("error", err).Msgf("LbzSubmitListenHandler: Failed to parse UUID for artist '%s'", a.ArtistName)
-				}
-				artistMbidMap = append(artistMbidMap, catalog.ArtistMbidMap{Artist: a.ArtistName, Mbid: mbid})
-			}
-
 			// The now-playing endpoint echoes the submitted track_metadata
 			// verbatim; the raw capture above keeps every unknown key.
 			var nowPlayingMeta listening.SubmittedMetadata
 			if i < len(req.rawTrackMeta) {
 				nowPlayingMeta.TrackMeta = req.rawTrackMeta[i]
 			}
-			opts := catalog.SubmitListenOpts{
-				MbzCaller: mbzc,
-				// A comma-joined credit splits only when Spotify artist IDs confirm the count (ISSUE-299).
-				ArtistNames:        payload.TrackMeta.InferredArtistNames(),
-				Artist:             payload.TrackMeta.ArtistName,
-				ArtistMbzIDs:       artistMbzIDs,
-				TrackTitle:         payload.TrackMeta.TrackName,
-				RecordingMbzID:     recordingMbzID,
-				ReleaseTitle:       payload.TrackMeta.ReleaseName,
-				ReleaseMbzID:       releaseMbzID,
-				ReleaseGroupMbzID:  rgMbzID,
-				ArtistMbidMappings: artistMbidMap,
-				Duration:           duration,
-				Time:               listenedAt,
-				ReceivedAt:         receivedAt,
-				ProfileID:          profile.ID,
-				Client:             client,
-				NowPlayingMeta:     nowPlayingMeta,
-			}
 
 			// Each notification updates playback, even when other requests resolve the same track.
-			err = playback.Publish(r.Context(), opts)
+			err = playback.Publish(r.Context(), catalog.PlaybackNotice{
+				ProfileID: profile.ID, Snapshot: item.Snapshot, Time: listenedAt, ReceivedAt: receivedAt, Metadata: nowPlayingMeta,
+			})
 			if err != nil {
 				l.Err(err).Msg("LbzSubmitListenHandler: Failed to submit listen")
 				// Set the content type before committing the response status.
@@ -391,17 +316,27 @@ func listenIngestBatch(profile int32, req LbzSubmitListenRequest, key string, re
 		invalid = errors.New("unexpected data after listen request")
 	}
 	for ordinal, payload := range req.Payload {
-		meta := payload.TrackMeta
-		if meta.ArtistName == "" || meta.TrackName == "" {
-			return batch, errors.New("Artist name or track name are missing")
-		}
-		item := ingest.Item{Ordinal: ordinal, Snapshot: ingest.ListenBrainzSnapshot(meta)}
-		// Zero seconds use the receipt time, matching the legacy submission path.
-		if payload.ListenedAt != 0 {
-			item.Snapshot.OriginalTime = payload.OriginalListenedAt
-			item.ListenedAt = time.Unix(int64(payload.ListenedAt), 0)
+		item, err := listenIngestItem(ordinal, payload)
+		if err != nil {
+			return batch, err
 		}
 		batch.Items = append(batch.Items, item)
 	}
 	return batch, invalid
+}
+
+// listenIngestItem reads one payload. Listens and playing-now notices share it, so both reach the catalog
+// rules with equal data (#152).
+func listenIngestItem(ordinal int, payload LbzSubmitListenPayload) (ingest.Item, error) {
+	meta := payload.TrackMeta
+	if meta.ArtistName == "" || meta.TrackName == "" {
+		return ingest.Item{}, errors.New("Artist name or track name are missing")
+	}
+	item := ingest.Item{Ordinal: ordinal, Snapshot: ingest.ListenBrainzSnapshot(meta)}
+	// Zero seconds use the receipt time, matching the legacy submission path.
+	if payload.ListenedAt != 0 {
+		item.Snapshot.OriginalTime = payload.OriginalListenedAt
+		item.ListenedAt = time.Unix(int64(payload.ListenedAt), 0)
+	}
+	return item, nil
 }

@@ -32,6 +32,7 @@ type NowPlayingEntry struct {
 	ReceivedAt    time.Time // Orders notices whose requests overlap (#102).
 	Metadata      SubmittedMetadata
 	Submitted     SubmittedIdentity // Kept after linking, to recognize a repeat (#102).
+	Uncertain     bool              // The history rules left the track undecided, so a repeat does not link it (#152).
 }
 
 // SubmittedIdentity is what the player declared about the track, before any catalog association.
@@ -39,14 +40,18 @@ type SubmittedIdentity struct {
 	Title, Album           string
 	Artists                string // Credited names joined with NUL, which keeps the value comparable.
 	RecordingID, ReleaseID uuid.UUID
+	TrackID                uuid.UUID // The track within its release.
+	Disc, Position         int
 }
 
 // SamePlayback reports whether two notices declare the same track: equal labels and no
-// MusicBrainz ID that differs in both (#102).
+// MusicBrainz ID or position that differs in both (#102, #152).
 func (s SubmittedIdentity) SamePlayback(other SubmittedIdentity) bool {
 	conflict := func(a, b uuid.UUID) bool { return a != uuid.Nil && b != uuid.Nil && a != b }
+	moved := func(a, b int) bool { return a > 0 && b > 0 && a != b }
 	return s.Title != "" && s.Title == other.Title && s.Album == other.Album && s.Artists == other.Artists &&
-		!conflict(s.RecordingID, other.RecordingID) && !conflict(s.ReleaseID, other.ReleaseID)
+		!conflict(s.RecordingID, other.RecordingID) && !conflict(s.ReleaseID, other.ReleaseID) &&
+		!conflict(s.TrackID, other.TrackID) && !moved(s.Disc, other.Disc) && !moved(s.Position, other.Position)
 }
 
 type NowPlaying struct {

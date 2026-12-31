@@ -173,9 +173,8 @@ func TestIssue291PanoReadJourney(t *testing.T) {
 	require.Equal(t, "1.40", requireField(t, npInfo, "submission_client_version", "string"))
 	// The client did not send artist_names; the resolved catalog completes it.
 	require.Equal(t, []any{"Now Artist"}, requireField(t, npInfo, "artist_names", "array"))
-	// No mbid_mapping was submitted, so the catalog supplies the recording MBID.
-	npMapping := requireMap(t, npMeta["mbid_mapping"], "np mbid_mapping")
-	require.Equal(t, mbidRec191, requireField(t, npMapping, "recording_mbid", "string"))
+	// No mbid_mapping was submitted and MusicBrainz did not confirm the ID, so none is invented (#152).
+	require.NotContains(t, npMeta, "mbid_mapping")
 
 	// Drawer counter.
 	w = panoRequest191(a, "GET", "/apis/listenbrainz/1/user/default/listen-count", "", "first-key", "")
@@ -318,10 +317,9 @@ func TestIssue291PanoNowPlayingEcho(t *testing.T) {
 	require.Equal(t, "keep-this", info["custom_app_key"])
 	require.Equal(t, "EchoPlayer", info["media_player"])
 	require.EqualValues(t, 210000, requireInt64(t, info, "duration_ms"))
-	// Not submitted: artist_names and release_name come from the catalog
-	// (the album was created from the track title because no release arrived).
+	// Not submitted: artist_names comes from the catalog. No release arrived, so there is no album (#152).
 	require.Equal(t, []any{"Echo Artist"}, info["artist_names"])
-	require.Equal(t, "Echo Track", meta["release_name"])
+	require.NotContains(t, meta, "release_name")
 	// The submitted mbid_mapping stays verbatim.
 	mapping := requireMap(t, meta["mbid_mapping"], "mbid_mapping")
 	require.Equal(t, "mapped", mapping["custom_mapping"])

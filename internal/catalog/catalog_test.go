@@ -1,21 +1,17 @@
 package catalog_test
 
 import (
-	"fmt"
 	"log"
 	"os"
-	"regexp"
 	"testing"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/ebrgr/tunetrail/internal/utils"
 	_ "github.com/ebrgr/tunetrail/testing_init"
 	"github.com/google/uuid"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -341,93 +337,4 @@ func EqualTime(t testing.TB, t1, t2 time.Time) {
 		t1.In(time.UTC).Format(rfc3339Micro),
 		t2.In(time.UTC).Format(rfc3339Micro),
 	)
-}
-
-func TestArtistStringParse(t *testing.T) {
-	type input struct {
-		Name  string
-		Title string
-	}
-	cases := map[input][]string{
-		// only one artist
-		{"NELKE", ""}:                 {"NELKE"},
-		{"The Brook & The Bluff", ""}: {"The Brook & The Bluff"},
-		{"half·alive", ""}:            {"half·alive"},
-		// Earth, Wind, & Fire
-		{"Earth, Wind & Fire", "The Very Best of Earth, Wind & Fire"}: {"Earth, Wind & Fire"},
-		// only artists in artist string
-		{"Carly Rae Jepsen feat. Rufus Wainwright", ""}: {"Carly Rae Jepsen", "Rufus Wainwright"},
-		{"Mimi (feat. HATSUNE MIKU & KAFU)", ""}:        {"Mimi", "HATSUNE MIKU", "KAFU"},
-		{"Magnify Tokyo · Kanade Ishihara", ""}:         {"Magnify Tokyo", "Kanade Ishihara"},
-		{"Daft Punk [feat. Paul Williams]", ""}:         {"Daft Punk", "Paul Williams"},
-		// primary artist in artist string, features in title
-		{"Tyler, The Creator", "CA (feat. Alice Smith, Leon Ware & Clem Creevy)"}: {"Tyler, The Creator", "Alice Smith", "Leon Ware", "Clem Creevy"},
-		{"ONE OK ROCK", "C.U.R.I.O.S.I.T.Y. (feat. Paledusk and CHICO CARLITO)"}:  {"ONE OK ROCK", "Paledusk", "CHICO CARLITO"},
-		{"Rat Tally", "In My Car feat. Madeline Kenney"}:                          {"Rat Tally", "Madeline Kenney"},
-		// artists in both
-		{"Daft Punk feat. Julian Casablancas", "Instant Crush (feat. Julian Casablancas)"}:   {"Daft Punk", "Julian Casablancas"},
-		{"Paramore (feat. Joy Williams)", "Hate to See Your Heart Break feat. Joy Williams"}: {"Paramore", "Joy Williams"},
-		{"MINSU", "오해 금지 (Feat. BIG Naughty)"}:                                               {"MINSU", "BIG Naughty"},
-		{"MINSU", "오해 금지 [Feat. BIG Naughty]"}:                                               {"MINSU", "BIG Naughty"},
-		{"MINSU", "오해 금지 Feat. BIG Naughty"}:                                                 {"MINSU", "BIG Naughty"},
-
-		// custom separator
-		{"MIMiNARI//楠木ともり", "眠れない"}: {"MIMiNARI", "楠木ともり"},
-	}
-
-	for in, out := range cases {
-		artists := catalog.ParseArtists(in.Name, in.Title, []*regexp.Regexp{regexp.MustCompile(`\s*//\s*`), regexp.MustCompile(`\s+·\s+`)})
-		assert.ElementsMatch(t, out, artists)
-	}
-}
-
-// TestArtistStringParseFeaturedAnd keeps "and" inside a name from splitting it, and still
-// accepts it as a separate word between featured artists (#70).
-func TestArtistStringParseFeaturedAnd(t *testing.T) {
-	cases := []struct {
-		credit string
-		want   []string
-	}{
-		// "and" as part of a name
-		{"Ariana Grande", []string{"Ariana Grande"}},
-		{"Brandy", []string{"Brandy"}},
-		{"Timbaland", []string{"Timbaland"}},
-		{"Andy Grammer", []string{"Andy Grammer"}},
-		{"Alexander", []string{"Alexander"}},
-		{"Bertrand", []string{"Bertrand"}},
-		{"Sandro Cavazza", []string{"Sandro Cavazza"}},
-		{"Kelly Rowland", []string{"Kelly Rowland"}},
-		{"Pearl Andersson", []string{"Pearl Andersson"}},
-		{"TIMBALAND", []string{"TIMBALAND"}},
-		{"And One", []string{"And One"}},
-		// "and" as a separator
-		{"A, B and C", []string{"A", "B", "C"}},
-		{"A, B, and C", []string{"A", "B", "C"}},
-		{"Kid Cudi and Alexander", []string{"Kid Cudi", "Alexander"}},
-		{"Brandy, Timbaland, and Andy Grammer", []string{"Brandy", "Timbaland", "Andy Grammer"}},
-		{"Brandy, Andy Grammer", []string{"Brandy", "Andy Grammer"}},
-		{"A, B, AND C", []string{"A", "B", "C"}},
-		{"Brandy AND Timbaland", []string{"Brandy", "Timbaland"}},
-		{"A  ,  B  ,   and   C", []string{"A", "B", "C"}},
-		{"Brandy   and \t Timbaland", []string{"Brandy", "Timbaland"}},
-		{"Brandy\u00a0and\u00a0Timbaland", []string{"Brandy", "Timbaland"}},
-		// the other delimiters need no whitespace
-		{"Brandy&Timbaland,Alexander·Bertrand", []string{"Brandy", "Timbaland", "Alexander", "Bertrand"}},
-	}
-
-	for _, format := range []string{"%s (feat. %s)", "%s [feat. %s]", "%s feat. %s"} {
-		for _, tc := range cases {
-			want := append([]string{"Host"}, tc.want...)
-
-			inArtist := fmt.Sprintf(format, "Host", tc.credit)
-			t.Run("artist/"+inArtist, func(t *testing.T) {
-				assert.ElementsMatch(t, want, catalog.ParseArtists(inArtist, "Song", nil))
-			})
-
-			inTitle := fmt.Sprintf(format, "Song", tc.credit)
-			t.Run("title/"+inTitle, func(t *testing.T) {
-				assert.ElementsMatch(t, want, catalog.ParseArtists("Host", inTitle, nil))
-			})
-		}
-	}
 }

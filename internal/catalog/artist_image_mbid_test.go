@@ -13,7 +13,9 @@ import (
 
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/images"
+	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +33,7 @@ func TestNamesakeArtistPhotos(t *testing.T) {
 	first, second := uuid.New(), uuid.New()
 	for _, provider := range []string{"Navidrome", "Last.fm"} {
 		t.Run(provider, func(t *testing.T) {
-			for _, flow := range []string{"page", "startup", "creation", "mapped creation", "name-only creation"} {
+			for _, flow := range []string{"page", "startup", "creation", "unconfirmed creation"} {
 				t.Run(flow, func(t *testing.T) {
 					ctx := t.Context()
 					store, _, _ := fictionalCatalog(t, 0)
@@ -84,44 +86,31 @@ func TestNamesakeArtistPhotos(t *testing.T) {
 					}
 
 					switch flow {
-					case "creation":
-						credits := &mbz.MbzMockCaller{Artists: map[uuid.UUID]*mbz.MusicBrainzArtist{
-							first: {Name: sharedName}, second: {Name: sharedName},
-						}}
-						var ids []int32
-						for _, mbid := range []uuid.UUID{first, second} {
-							artists, err := AssociateArtists(ctx, store, AssociateArtistsOpts{
-								ArtistMbzIDs: []uuid.UUID{mbid}, ArtistNames: []string{sharedName}, Mbzc: credits, SkipCacheImage: true,
-							})
-							require.NoError(t, err)
-							require.Len(t, artists, 1)
-							checkPhoto(artists[0].ID, mbid)
-							ids = append(ids, artists[0].ID)
+					case "creation", "unconfirmed creation":
+						// Playing now creates the artist (#152). Only an ID that MusicBrainz confirms finds the photo.
+						var caller mbz.MusicBrainzCaller = &mbz.MbzErrorCaller{}
+						photo := first // What the name search returns.
+						if flow == "creation" {
+							caller = &mbz.MbzMockCaller{Artists: map[uuid.UUID]*mbz.MusicBrainzArtist{second: {Name: sharedName}}}
+							photo = second
 						}
-						require.NotEqual(t, ids[0], ids[1])
-					case "mapped creation":
-						// The mapping supplies the ID while MusicBrainz is unavailable.
-						opts := AssociateArtistsOpts{
-							ArtistMbidMap: []ArtistMbidMap{{Artist: sharedName, Mbid: second}},
-							Mbzc:          &mbz.MbzErrorCaller{}, SkipCacheImage: true, LocalOnly: true,
+						oldAlbum := lookupAlbumImage
+						t.Cleanup(func() { lookupAlbumImage = oldAlbum })
+						lookupAlbumImage = func(context.Context, images.AlbumImageOpts) (string, error) { return "", nil }
+						memkv.Store.Delete(listening.NowPlayingKey(1))
+						t.Cleanup(func() { memkv.Store.Delete(listening.NowPlayingKey(1)) })
+						require.NoError(t, PublishAndResolve(ctx, store, SubmitListenOpts{
+							MbzCaller: caller, ProfileID: 1, Artist: sharedName, ArtistMbzIDs: []uuid.UUID{second},
+							TrackTitle: "Fictional Track", ReleaseTitle: "Fictional Album",
+						}))
+						artist, err := store.GetArtist(ctx, db.GetArtistOpts{Name: sharedName})
+						require.NoError(t, err)
+						if flow == "creation" {
+							require.Equal(t, &second, artist.MbzID)
+						} else {
+							require.Nil(t, artist.MbzID)
 						}
-						_, err := AssociateArtists(ctx, store, opts)
-						require.ErrorIs(t, err, errNeedsLookup)
-						opts.LocalOnly = false
-						artists, err := AssociateArtists(ctx, store, opts)
-						require.NoError(t, err)
-						require.Len(t, artists, 1)
-						require.Equal(t, &second, artists[0].MbzID)
-						checkPhoto(artists[0].ID, second)
-					case "name-only creation":
-						artists, err := AssociateArtists(ctx, store, AssociateArtistsOpts{
-							ArtistMbzIDs: []uuid.UUID{second}, ArtistNames: []string{sharedName},
-							Mbzc: &mbz.MbzErrorCaller{}, SkipCacheImage: true,
-						})
-						require.NoError(t, err)
-						require.Len(t, artists, 1)
-						require.Nil(t, artists[0].MbzID)
-						checkPhoto(artists[0].ID, first)
+						checkPhoto(artist.ID, photo)
 					default:
 						one, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: sharedName, MusicBrainzID: first})
 						require.NoError(t, err)
@@ -151,9 +140,9 @@ func TestNamesakeArtistPhotos(t *testing.T) {
 
 					wantQueries := []string{first.String(), second.String()}
 					switch flow {
-					case "mapped creation":
+					case "creation":
 						wantQueries = []string{second.String()}
-					case "name-only creation":
+					case "unconfirmed creation":
 						wantQueries = []string{sharedName}
 					}
 					mu.Lock()

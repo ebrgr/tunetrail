@@ -6,6 +6,7 @@ import (
 	"github.com/ebrgr/tunetrail/engine/handlers"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminui"
+	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/importer"
@@ -47,6 +48,9 @@ var (
 	_ handlers.RelayManagementStore = (*sqlite.Sqlite)(nil)
 	_ db.ListeningImageStore        = (*sqlite.Sqlite)(nil)
 )
+
+// internal/catalog: Run refuses to start without it.
+var _ catalog.PlaybackStore = (*sqlite.Sqlite)(nil)
 
 // internal/admin
 var (

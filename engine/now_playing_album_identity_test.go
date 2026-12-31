@@ -9,6 +9,7 @@ import (
 
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -150,7 +151,7 @@ func TestAlbumIdentity88IgnoresIneligibleAliases(t *testing.T) {
 		{"different artist history", "single", "Guest", 0, 2},
 		{"foreign alias live", "playing_now", "Host", 2, 2},
 		{"foreign alias history", "single", "Host", 2, 2},
-		{"own alias live", "playing_now", "Host", 1, 1},
+		{"own secondary alias live", "playing_now", "Host", 1, 2},
 		{"own secondary alias history", "single", "Host", 1, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -171,26 +172,40 @@ func TestAlbumIdentity88IgnoresIneligibleAliases(t *testing.T) {
 	}
 }
 
-// TestAlbumIdentity88ReceivedMBIDs keeps the received release and recording ahead of primary names.
+// TestAlbumIdentity88ReceivedMBIDs keeps a release that MusicBrainz confirms ahead of primary names.
+// Without the confirmation the names decide, as in the history (#152).
 func TestAlbumIdentity88ReceivedMBIDs(t *testing.T) {
-	a := newProfileTestApp(t)
+	for _, confirmed := range []bool{true, false} {
+		t.Run(fmt.Sprint(confirmed), func(t *testing.T) { testReceivedMBIDs88(t, confirmed) })
+	}
+}
+
+func testReceivedMBIDs88(t *testing.T, confirmed bool) {
+	// The existing IDs point to the album and track whose submitted names are secondary.
+	release, recording := uuid.New(), uuid.New()
+	caller, want := &mbz.MbzMockCaller{}, 2
+	if confirmed {
+		want = 1
+		caller.Releases = map[uuid.UUID]*mbz.MusicBrainzRelease{release: {ID: release.String(), Title: "Alias Album"}}
+	}
+	a := newProfileTestAppWith(t, caller)
 	ctx := t.Context()
 	submitAlbumIdentity(t, a, "playing_now", "Original Album", "Original Song", 0, "Host")
 	require.NoError(t, a.store.SaveAlbumAliases(ctx, 1, []string{"Alias Album"}, "User"))
 	require.NoError(t, a.store.SaveTrackAliases(ctx, 1, []string{"Alias Song"}, "User"))
-	// The existing IDs point to the album and track whose submitted names are secondary.
-	release, recording := uuid.New(), uuid.New()
 	require.NoError(t, a.store.UpdateAlbum(ctx, db.UpdateAlbumOpts{ID: 1, MusicBrainzID: release}))
-	require.NoError(t, a.store.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, MusicBrainzID: recording, OnlyFillMusicBrainzID: true}))
+	require.NoError(t, a.store.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, MusicBrainzID: recording}))
 	other, err := a.store.SaveAlbum(ctx, db.SaveAlbumOpts{Title: "Alias Album", ArtistIDs: []int32{1}})
 	require.NoError(t, err)
 	require.NotZero(t, other.ID)
 	submitAlbumIdentity(t, a, "playing_now", "Alias Album", "Alias Song", 0, "Host")
+	require.True(t, listening.ClearNowPlaying(1, ""))
 	body := fmt.Sprintf(`{"listen_type":"playing_now","payload":[{"track_metadata":{"artist_name":"Host","track_name":"Alias Song","release_name":"Alias Album","additional_info":{"release_mbid":%q,"recording_mbid":%q,"duration":180}}}]}`, release, recording)
 	w := a.request(http.MethodPost, "/apis/listenbrainz/1/submit-listens", body, "first-key", false)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	a.settlePlayback(t)
 	shown := playingState333(t, a, 1)["track"].(map[string]any)
-	require.EqualValues(t, 1, shown["id"])
-	require.EqualValues(t, 1, shown["album_id"])
+	require.EqualValues(t, want, shown["id"])
+	require.EqualValues(t, want, shown["album_id"])
 	checkAlbumIdentityCounts(t, a, 2, 2, 0, 0)
 }
