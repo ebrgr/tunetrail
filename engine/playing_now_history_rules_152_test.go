@@ -258,3 +258,19 @@ func TestPlayingNowFollowsHistory152(t *testing.T) {
 		})
 	}
 }
+
+// TestPlayingTrackWithoutAlbumPage152 shows a track without an album: the page names it and has no link to
+// an album or artist that does not exist.
+func TestPlayingTrackWithoutAlbumPage152(t *testing.T) {
+	a := newProfileTestApp(t)
+	submit152(t, a, "playing_now", meta152("Lone Artist", "Loose Song", "", ""), 0)
+	require.NotZero(t, playingState333(t, a, 1)["track"].(map[string]any)["id"])
+	w := a.request(http.MethodGet, "/default?tz=UTC", "", "", true)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	page := w.Body.String()
+	require.Contains(t, page, "Loose Song")
+	require.Contains(t, page, "Lone Artist")
+	for _, link := range []string{"/album/0", "/artist/0", "/track/0"} {
+		require.NotContains(t, page, link)
+	}
+}
