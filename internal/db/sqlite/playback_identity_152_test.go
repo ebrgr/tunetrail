@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -139,4 +140,46 @@ func TestConfirmArtistFences152(t *testing.T) {
 	}
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM artists WHERE musicbrainz_id IS NOT NULL`))
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM artist_aliases WHERE alias='Extra'`))
+}
+
+// TestConcurrentCreation152 lets two notices and the listen of one new track compete for the writer lock of a
+// file, each on its own connection. One track is created and all three use it.
+func TestConcurrentCreation152(t *testing.T) {
+	s, _, _ := migrationDB(t, currentSchemaVersion)
+	s.db.SetMaxOpenConns(4)
+	seedMergeFixture(t, s)
+	for round := range 10 {
+		snapshot := ingest.Snapshot{Artist: fmt.Sprintf("Artist %d", round), Title: "Song", Release: "Album"}
+		if round%2 == 1 {
+			snapshot.Release = ""
+		}
+		stamp := int64(1700000000 + round*1000)
+		admitOccurrenceFixture(t, s, snapshot, stamp, fmt.Sprint(round))
+		before := scalar(t, s, `SELECT count(*) FROM occurrences`)
+		var tracks [2]int32
+		var errs [3]error
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := range tracks {
+			wg.Go(func() {
+				<-start
+				result, err := s.ResolvePlayback(t.Context(), int32(i+1), snapshot, &mbz.MbzErrorCaller{})
+				tracks[i], errs[i] = result.TrackID, err
+			})
+		}
+		wg.Go(func() {
+			<-start
+			_, errs[2] = s.ResolveNextIngest(t.Context(), &mbz.MbzErrorCaller{})
+		})
+		close(start)
+		wg.Wait()
+		for _, err := range errs {
+			require.NoError(t, err)
+		}
+		require.Equal(t, before+1, scalar(t, s, `SELECT count(*) FROM occurrences`))
+		require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM artist_aliases WHERE alias=?`, snapshot.Artist))
+		heard := scalar(t, s, `SELECT track_id FROM listens WHERE listened_at=?`, stamp)
+		require.EqualValues(t, heard, tracks[0])
+		require.EqualValues(t, heard, tracks[1])
+	}
 }

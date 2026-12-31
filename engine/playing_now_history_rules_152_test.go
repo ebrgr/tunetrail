@@ -65,7 +65,8 @@ func submit152(t *testing.T, a *profileTestApp, kind, meta string, at int64) {
 	}
 }
 
-// catalog152 describes every track with its album, position and credits, and counts the shared entries.
+// catalog152 describes every track with its album, position, credits and MusicBrainz IDs, and counts the shared
+// entries. Artist IDs stay out: the background step of a notice confirms them on purpose.
 func catalog152(t *testing.T, a *profileTestApp) []string {
 	t.Helper()
 	var tracks string
@@ -75,7 +76,9 @@ func catalog152(t *testing.T, a *profileTestApp) []string {
 		||' | '||coalesce((SELECT group_concat(name,' + ') FROM (
 			SELECT aa.alias AS name FROM artist_tracks at JOIN artist_aliases aa ON aa.artist_id=at.artist_id AND aa.is_primary=1
 			WHERE at.track_id=o.id UNION ALL SELECT oc.name||CASE WHEN oc.artist_id IS NULL THEN '?' ELSE '' END
-			FROM occurrence_credits oc WHERE oc.occurrence_id=o.id ORDER BY 1)),''),char(10)),'') FROM occurrences o`).Scan(&tracks))
+			FROM occurrence_credits oc WHERE oc.occurrence_id=o.id ORDER BY 1)),'')
+		||' | '||coalesce((SELECT musicbrainz_id FROM releases WHERE id=o.release_id),'no release ID')
+		||' | '||(SELECT coalesce(musicbrainz_id,'no recording ID')||' '||coalesce(mbid_source,'') FROM recordings WHERE id=o.recording_id),char(10)),'') FROM occurrences o`).Scan(&tracks))
 	lines := strings.Split(tracks, "\n")
 	slices.Sort(lines)
 	for _, table := range []string{"artists", "releases", "occurrences", "recordings", "listens"} {
@@ -273,4 +276,55 @@ func TestPlayingTrackWithoutAlbumPage152(t *testing.T) {
 	for _, link := range []string{"/album/0", "/artist/0", "/track/0"} {
 		require.NotContains(t, page, link)
 	}
+}
+
+// tables152 counts the rows of the tables that a notice must not touch.
+func tables152(t *testing.T, a *profileTestApp) map[string]int {
+	t.Helper()
+	var names string
+	require.NoError(t, a.store.QueryRow(`SELECT group_concat(name) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'
+		AND name NOT IN ('artists','artist_aliases','releases','release_aliases','artist_releases','tracks','track_aliases',
+			'artist_tracks','recordings','occurrences','occurrence_credits')`).Scan(&names))
+	counts := map[string]int{}
+	for name := range strings.SplitSeq(names, ",") {
+		n, err := a.store.Count(fmt.Sprintf("SELECT count(*) FROM %q", name))
+		require.NoError(t, err)
+		counts[name] = n
+	}
+	require.Contains(t, counts, "listens")
+	require.Contains(t, counts, "ingest_events")
+	return counts
+}
+
+// TestPlayingNowEndpointWritesOnlyTheCatalog152 runs the request and the whole background step, with IDs,
+// titles, artist names and a length from MusicBrainz, and finds no row outside the catalog.
+func TestPlayingNowEndpointWritesOnlyTheCatalog152(t *testing.T) {
+	const group = "a3000000-0000-4000-8000-000000000152"
+	a := newProfileTestAppWith(t, &mbz.MbzMockCaller{
+		Releases: map[uuid.UUID]*mbz.MusicBrainzRelease{
+			uuid.MustParse(releaseX152): release152(releaseX152, "Album", releaseTrack152(track152, "Song", recording152, 1))},
+		ReleaseGroups: map[uuid.UUID]*mbz.MusicBrainzReleaseGroup{uuid.MustParse(group): {Releases: []mbz.MusicBrainzRelease{{Title: "Album"}, {Title: "Album (Deluxe)"}}}},
+		Artists:       map[uuid.UUID]*mbz.MusicBrainzArtist{uuid.MustParse(artistA152): {Name: "Host"}},
+		Tracks:        map[uuid.UUID]*mbz.MusicBrainzTrack{uuid.MustParse(recording152): {ID: recording152, Title: "Song", LengthMs: 180000}},
+	})
+	before := tables152(t, a)
+	submit152(t, a, "playing_now", meta152("Host", "Song", "Album", info152(`"release_mbid":"`+releaseX152+`","recording_mbid":"`+recording152+
+		`","release_group_mbid":"`+group+`","artist_mbids":["`+artistA152+`"]`)), 0)
+	require.Equal(t, before, tables152(t, a))
+	// The background step did run to its end.
+	for _, check := range []string{
+		"SELECT count(*) FROM artists WHERE musicbrainz_id='" + artistA152 + "'",
+		"SELECT count(*) FROM release_aliases WHERE alias='Album (Deluxe)'",
+		"SELECT count(*) FROM tracks WHERE duration=180",
+	} {
+		n, err := a.store.Count(check)
+		require.NoError(t, err)
+		require.Equal(t, 1, n, check)
+	}
+	// Known limit, accepted for these names: a later listen that only names another title of the release
+	// group finds the album of the notice, while a history without the notice would add a second album.
+	submit152(t, a, "single", meta152("Host", "Bonus", "Album (Deluxe)", ""), 1700000000)
+	albums, err := a.store.Count("SELECT count(*) FROM releases")
+	require.NoError(t, err)
+	require.Equal(t, 1, albums)
 }
