@@ -38,6 +38,7 @@ var (
 	_ enrichmentStartupStore  = (*sqlite.Sqlite)(nil)
 	_ enrichmentHistorian     = (*sqlite.Sqlite)(nil)
 	_ reconciliation.Store    = (*sqlite.Sqlite)(nil)
+	_ retentionStore          = (*sqlite.Sqlite)(nil)
 )
 
 // engine/handlers

@@ -8,14 +8,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-var _ retentionStore = (*sqlite.Sqlite)(nil)
 
 type retentionTestStore struct {
 	sessions, receipts func(context.Context, time.Time, int) (int64, error)
