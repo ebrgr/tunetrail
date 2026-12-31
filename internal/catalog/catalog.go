@@ -131,7 +131,7 @@ func unlinkedPlaybackTrack(s ingest.Snapshot) *models.Track {
 	for _, name := range names {
 		artists = append(artists, models.SimpleArtist{Name: name})
 	}
-	return &models.Track{Title: s.Title, AlbumTitle: s.Release, Artists: artists, Duration: int32(min(s.DurationMS/1000, math.MaxInt32))}
+	return &models.Track{Title: s.Title, AlbumTitle: s.Release, Artists: artists, Duration: int32(max(0, min(s.DurationMS/1000, math.MaxInt32)))}
 }
 
 // playbackLifetime is the time a playback stays live after its start. It has the same source as

@@ -47,7 +47,7 @@ func (s *Sqlite) IdentifyPlayback(ctx context.Context, profile int32, snapshot i
 		}
 		settled, err := releaseSettledLocally(ctx, conn, r.snapshot, identity.match.release)
 		if settled {
-			track = int32(identity.match.id)
+			track = int32(identity.match.id) //nolint:gosec // catalog IDs are 32-bit in the public model
 		}
 		return err
 	})
@@ -142,13 +142,13 @@ func resolvePlayback(ctx context.Context, tx *sql.Conn, r claimedReceipt, proof 
 			return result, err
 		}
 		if newAlbum {
-			result.NewAlbum, result.ReleaseConfirmed = int32(match.release), identity.proof.release != ""
+			result.NewAlbum, result.ReleaseConfirmed = int32(match.release), identity.proof.release != "" //nolint:gosec // catalog IDs are 32-bit in the public model
 		}
 		if result.NewArtists, err = artistsAfter(ctx, tx, lastArtist); err != nil {
 			return result, err
 		}
 	}
-	result.TrackID = int32(match.id)
+	result.TrackID = int32(match.id) //nolint:gosec // catalog IDs are 32-bit in the public model
 	result.UnconfirmedArtists, err = unconfirmedArtists(ctx, tx, chosen, match.id)
 	return result, err
 }
