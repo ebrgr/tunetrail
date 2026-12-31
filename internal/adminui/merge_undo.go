@@ -75,9 +75,6 @@ func (h *Handler) describeMergeSide(ctx context.Context, id int32) (mergeUndoTra
 // undoTrackMerge reverses a listed pair. The pair comes from hidden fields, never typed, and must
 // include the track whose page submitted it; the service repeats the merge's authorization.
 func (h *Handler) undoTrackMerge(r *http.Request, m mediaMutation) error {
-	if m.kind != "track" {
-		return db.ErrInvalidInput
-	}
 	source, err := parseID(m.form.SingleValue("source"))
 	if err != nil {
 		return err

@@ -27,24 +27,25 @@ type mediaMutation struct {
 	returnTo string
 }
 
-// mediaActions associates every mutation with the fields accepted by the shared form checks.
+// mediaActions defines the item kinds and fields accepted by the shared form checks.
 var mediaActions = map[string]struct {
-	fields []string
-	run    func(*Handler, *http.Request, mediaMutation) error
+	onlyKind, excludedKind string
+	fields                 []string
+	run                    func(*Handler, *http.Request, mediaMutation) error
 }{
 	"alias-add":       {fields: []string{"alias"}, run: (*Handler).editMediaAlias},
 	"alias-primary":   {fields: []string{"alias"}, run: (*Handler).editMediaAlias},
 	"alias-delete":    {fields: []string{"alias"}, run: (*Handler).editMediaAlias},
 	"metadata":        {fields: []string{"mbid", "various"}, run: (*Handler).updateMediaMetadata},
-	"recording-mbid":  {fields: []string{"mbid"}, run: (*Handler).setMediaRecordingMBID},
-	"merge-undo":      {fields: []string{"source", "destination"}, run: (*Handler).undoTrackMerge},
-	"credit-link":     {fields: []string{"position", "credit_name", "artist_id"}, run: (*Handler).linkMediaCredit},
-	"artist-add":      {fields: []string{"artist_id"}, run: (*Handler).changeMediaTrackArtist},
-	"artist-remove":   {fields: []string{"artist_id"}, run: (*Handler).changeMediaTrackArtist},
+	"recording-mbid":  {onlyKind: "track", fields: []string{"mbid"}, run: (*Handler).setMediaRecordingMBID},
+	"merge-undo":      {onlyKind: "track", fields: []string{"source", "destination"}, run: (*Handler).undoTrackMerge},
+	"credit-link":     {onlyKind: "track", fields: []string{"position", "credit_name", "artist_id"}, run: (*Handler).linkMediaCredit},
+	"artist-add":      {onlyKind: "track", fields: []string{"artist_id"}, run: (*Handler).changeMediaTrackArtist},
+	"artist-remove":   {onlyKind: "track", fields: []string{"artist_id"}, run: (*Handler).changeMediaTrackArtist},
 	"primary-artist":  {fields: []string{"artist_id", "primary"}, run: (*Handler).setMediaPrimaryArtist},
-	"listen-add":      {fields: []string{"local_time", "timezone", "offset"}, run: (*Handler).addMediaListen},
-	"listen-delete":   {fields: []string{"unix", "event_id", "confirm"}, run: (*Handler).deleteMediaListen},
-	"artwork-refetch": {run: (*Handler).refetchMediaArtwork},
+	"listen-add":      {onlyKind: "track", fields: []string{"local_time", "timezone", "offset"}, run: (*Handler).addMediaListen},
+	"listen-delete":   {onlyKind: "track", fields: []string{"unix", "event_id", "confirm"}, run: (*Handler).deleteMediaListen},
+	"artwork-refetch": {excludedKind: "track", run: (*Handler).refetchMediaArtwork},
 	"artwork":         {fields: []string{"image", "image_url"}, run: (*Handler).replaceMediaArtwork},
 }
 
@@ -112,7 +113,9 @@ func (h *Handler) mediaAction(w http.ResponseWriter, r *http.Request, identity a
 		textError(w, "item not found", http.StatusNotFound)
 		return
 	}
-	if !fields(f, append([]string{"profile_id", "profile_slug"}, spec.fields...)...) {
+	// Keep kind restrictions ahead of each action's field allowlist.
+	kindAllowed := (spec.onlyKind == "" || kind == spec.onlyKind) && (spec.excludedKind == "" || kind != spec.excludedKind)
+	if !kindAllowed || !fields(f, append([]string{"profile_id", "profile_slug"}, spec.fields...)...) {
 		err = db.ErrInvalidInput
 	} else {
 		err = spec.run(h, r, m)
@@ -266,17 +269,11 @@ func (h *Handler) updateMediaMetadata(r *http.Request, m mediaMutation) error {
 
 // setMediaRecordingMBID edits the recording identity behind a track occurrence.
 func (h *Handler) setMediaRecordingMBID(r *http.Request, m mediaMutation) error {
-	if m.kind != "track" {
-		return db.ErrInvalidInput
-	}
 	return admin.SetOccurrenceRecordingMBID(r.Context(), h.store, m.identity.User, m.id, m.form.SingleValue("mbid"))
 }
 
 // linkMediaCredit identifies an existing occurrence credit by its position and name.
 func (h *Handler) linkMediaCredit(r *http.Request, m mediaMutation) error {
-	if m.kind != "track" {
-		return db.ErrInvalidInput
-	}
 	artist, err := parseID(m.form.SingleValue("artist_id"))
 	position, positionErr := strconv.Atoi(m.form.SingleValue("position"))
 	if positionErr != nil || position < 0 {
@@ -290,9 +287,6 @@ func (h *Handler) linkMediaCredit(r *http.Request, m mediaMutation) error {
 
 // changeMediaTrackArtist adds or removes a track's existing catalog artist association.
 func (h *Handler) changeMediaTrackArtist(r *http.Request, m mediaMutation) error {
-	if m.kind != "track" {
-		return db.ErrInvalidInput
-	}
 	artist, err := parseID(m.form.SingleValue("artist_id"))
 	if err != nil {
 		return err
@@ -316,9 +310,6 @@ func (h *Handler) setMediaPrimaryArtist(r *http.Request, m mediaMutation) error 
 // addMediaListen uses the editor's effective timezone when the form omits it.
 func (h *Handler) addMediaListen(r *http.Request, m mediaMutation) error {
 	f := m.form
-	if m.kind != "track" {
-		return db.ErrInvalidInput
-	}
 	zone := f.SingleValue("timezone")
 	if zone == "" {
 		zoneRequest := r.Clone(r.Context())
@@ -356,7 +347,7 @@ func (h *Handler) addMediaListen(r *http.Request, m mediaMutation) error {
 // deleteMediaListen supports exact event IDs as well as legacy timestamp-only forms.
 func (h *Handler) deleteMediaListen(r *http.Request, m mediaMutation) error {
 	f := m.form
-	if m.kind != "track" || f.SingleValue("confirm") != "1" {
+	if f.SingleValue("confirm") != "1" {
 		return db.ErrInvalidInput
 	}
 	unix, err := strconv.ParseInt(f.SingleValue("unix"), 10, 64)
@@ -389,9 +380,6 @@ func (h *Handler) deleteMediaListen(r *http.Request, m mediaMutation) error {
 
 // refetchMediaArtwork limits provider lookups to artists and albums.
 func (h *Handler) refetchMediaArtwork(r *http.Request, m mediaMutation) error {
-	if m.kind == "track" {
-		return db.ErrInvalidInput
-	}
 	return h.refetchImage(r.Context(), m.identity, m.profile.ID, m.kind, m.id)
 }
 
