@@ -27,7 +27,7 @@ func server392(t *testing.T) (*profileTestApp, *httptest.Server, context.CancelF
 	streams, stop := context.WithCancel(context.Background())
 	router := chi.NewRouter()
 	var ready atomic.Bool
-	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, streams)
+	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, a.playback, streams)
 	server := httptest.NewServer(router)
 	server.Config.RegisterOnShutdown(stop)
 	t.Cleanup(func() { stop(); server.Close() })
@@ -76,6 +76,12 @@ func TestDisplayEventsStateAndExpiry392(t *testing.T) {
 	require.Equal(t, 200, w.Code, w.Body.String())
 	pushed := next392(t, stream)
 	require.Equal(t, "Song 392", pushed["trackName"])
+	// The submitted labels come first and the linked track follows (#102); a quick link sends one event.
+	a.settlePlayback(t)
+	if token, _ := listening.State(1); pushed["token"] != token {
+		pushed = next392(t, stream)
+		require.Equal(t, "Song 392", pushed["trackName"])
+	}
 	// The event carries exactly what the poll answers.
 	require.Equal(t, state389(t, a, "user=default", ""), pushed)
 	// Nothing announces the end of a track; the stream reports it by itself.

@@ -11,7 +11,9 @@ import (
 	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,41 +26,23 @@ func (s failedAlbumLink) AddArtistsToAlbum(context.Context, db.AddArtistsToAlbum
 	return errAssociation
 }
 
-// TestPublishNowPlayingReportsAlbumAssociationFailure rejects success without a required relation.
-func TestPublishNowPlayingReportsAlbumAssociationFailure(t *testing.T) {
+// TestAlbumAssociationFailureKeepsSubmittedLabels shows the playback although its resolution fails,
+// and records no listen (#102).
+func TestAlbumAssociationFailureKeepsSubmittedLabels(t *testing.T) {
 	s, err := sqlite.NewInMemory()
 	require.NoError(t, err)
 	defer s.Close(context.Background())
 	testfixtures.Profile(t, s, 1, "alpha", "Alpha", 1)
-	err = catalog.PublishNowPlaying(context.Background(), failedAlbumLink{s}, catalog.SubmitListenOpts{MbzCaller: &mbz.MbzErrorCaller{}, Artist: "Test artist", TrackTitle: "Test track", ReleaseTitle: "Test album", Time: time.Unix(1700000000, 0), ProfileID: 1, SkipCacheImage: true})
+	t.Cleanup(func() { memkv.Store.Delete(listening.NowPlayingKey(1)) })
+	memkv.Store.Delete(listening.NowPlayingKey(1))
+	err = catalog.PublishAndResolve(context.Background(), failedAlbumLink{s}, catalog.SubmitListenOpts{MbzCaller: &mbz.MbzErrorCaller{}, Artist: "Test artist", TrackTitle: "Test track", ReleaseTitle: "Test album", Time: time.Unix(1700000000, 0), ProfileID: 1, SkipCacheImage: true})
 	require.ErrorIs(t, err, errAssociation)
+	playing, err := listening.ReadNowPlaying(db.WithProfile(context.Background(), 1), s)
+	require.NoError(t, err)
+	require.True(t, playing.CurrentlyPlaying)
+	require.Zero(t, playing.Track.ID)
+	require.Equal(t, "Test track", playing.Track.Title)
 	n, err := s.ProfileListenCount(context.Background(), 1)
 	require.NoError(t, err)
 	require.Zero(t, n)
-}
-
-// TestAssociationGateWaitRespectsCancellation proves one blocked request cannot prevent shutdown forever.
-func TestAssociationGateWaitRespectsCancellation(t *testing.T) {
-	unlock, err := catalog.LockAssociations(context.Background())
-	require.NoError(t, err)
-	defer unlock()
-	ctx, cancel := context.WithCancel(context.Background())
-	started := make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		close(started)
-		release, err := catalog.LockAssociations(ctx)
-		if err == nil {
-			release()
-		}
-		done <- err
-	}()
-	<-started
-	cancel()
-	select {
-	case err := <-done:
-		require.ErrorIs(t, err, context.Canceled)
-	case <-time.After(time.Second):
-		t.Fatal("waiting association gate did not cancel")
-	}
 }

@@ -144,7 +144,8 @@ type submitListenHandlerStore interface {
 }
 
 // LbzSubmitListenHandler applies the upstream 10,240,000-byte bound before decoding or relaying.
-func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainzCaller) func(w http.ResponseWriter, r *http.Request) {
+// A playing-now notice is answered after local reads; playback resolves its track later (#102).
+func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainzCaller, playback *catalog.PlaybackResolver) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		receivedAt := time.Now()
 		l := logger.FromContext(r.Context())
@@ -313,7 +314,7 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 			}
 
 			// Each notification updates playback, even when other requests resolve the same track.
-			err = catalog.PublishNowPlaying(r.Context(), store, opts)
+			err = playback.Publish(r.Context(), opts)
 			if err != nil {
 				l.Err(err).Msg("LbzSubmitListenHandler: Failed to submit listen")
 				// Set the content type before committing the response status.

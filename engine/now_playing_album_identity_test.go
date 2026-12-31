@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -24,6 +25,7 @@ func submitAlbumIdentity(t *testing.T, a *profileTestApp, kind, album, track str
 	if kind == "single" {
 		resolveFixtureHistory(t, a)
 	}
+	a.settlePlayback(t)
 }
 
 // checkAlbumIdentityCounts checks each column of the issue's reproduction table.
@@ -108,6 +110,8 @@ func TestAlbumIdentity88PrimaryAndTie(t *testing.T) {
 			}
 			track, err := a.store.SaveTrack(ctx, db.SaveTrackOpts{AlbumID: album, Title: "Other Song", ArtistIDs: []int32{1}})
 			require.NoError(t, err)
+			// End the first playback: a repeat of it would keep its track (#102).
+			require.True(t, listening.ClearNowPlaying(1, ""))
 			submitAlbumIdentity(t, a, "playing_now", "Other Album", "Other Song", 0, "Host")
 			playing := playingState333(t, a, 1)
 			require.Equal(t, true, playing["currently_playing"])

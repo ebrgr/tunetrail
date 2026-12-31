@@ -11,6 +11,7 @@
 
 - Imported listens are processed as soon as they are saved, without the previous limit of 32 per second (#101).
 - Relayed listens and token tests now identify TuneTrail with its version and public project address (#96).
+- Now playing appears at once, even when MusicBrainz or an image source is slow: a track that is new to the catalog first shows the player's own title, artist and album, and its cover and links appear by themselves when they are found (#102).
 
 ### Fixed
 

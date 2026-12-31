@@ -73,12 +73,26 @@ func (s *InMemoryStore) Update(key string, update func(any, bool) (any, time.Tim
 }
 
 // SetUnless stores value unless keep accepts the live entry, which then stays
-// untouched: same value, deadline and version (ISSUE-393). It reports a write.
-func (s *InMemoryStore) SetUnless(key string, keep func(any) bool, value any, expiresAt time.Time) bool {
+// untouched: same value, deadline and version (ISSUE-393). It returns the version of the
+// entry now stored, kept or written, and reports a write (#102).
+func (s *InMemoryStore) SetUnless(key string, keep func(any) bool, value any, expiresAt time.Time) (uint64, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous, found := s.data[key]
 	if found && (previous.expiresAt.IsZero() || time.Now().Before(previous.expiresAt)) && keep(previous.value) {
+		return previous.version, false
+	}
+	s.setLocked(key, value, expiresAt)
+	return s.nextVersion, true
+}
+
+// ReplaceVersion stores value only over the observed entry while it is still live: a later
+// replacement, a removed entry or an expired one stays as it is (#102). It reports a write.
+func (s *InMemoryStore) ReplaceVersion(key string, version uint64, value any, expiresAt time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	it, ok := s.data[key]
+	if !ok || version == 0 || it.version != version || (!it.expiresAt.IsZero() && !time.Now().Before(it.expiresAt)) {
 		return false
 	}
 	s.setLocked(key, value, expiresAt)

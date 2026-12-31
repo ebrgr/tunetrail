@@ -38,6 +38,7 @@ func play389(t *testing.T, a *profileTestApp, track string) {
 	t.Helper()
 	w := a.request("POST", "/apis/listenbrainz/1/submit-listens", playingBody189(track, 0, 180), "first-key", false)
 	require.Equal(t, 200, w.Code, w.Body.String())
+	a.settlePlayback(t)
 }
 
 // makePrivate389 requires a credential for reads of the default profile.

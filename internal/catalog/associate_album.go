@@ -23,8 +23,11 @@ type AssociateAlbumOpts struct {
 	TrackName         string // required
 	Mbzc              mbz.MusicBrainzCaller
 	SkipCacheImage    bool
+	LocalOnly         bool // See SubmitListenOpts.localOnly.
 }
 
+// AssociateAlbum matches the release and creates an unknown one. With LocalOnly it neither asks an
+// external source nor writes, and reports errNeedsLookup instead (#102).
 func AssociateAlbum(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, error) {
 	l := logger.FromContext(ctx)
 	if opts.TrackName == "" {
@@ -43,6 +46,8 @@ func AssociateAlbum(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpt
 	}
 }
 
+// matchAlbumByMbzReleaseID never falls back to the title with LocalOnly: only MusicBrainz can tell
+// another edition from an unconfirmed ID (#88, #102).
 func matchAlbumByMbzReleaseID(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, error) {
 	l := logger.FromContext(ctx)
 	a, err := d.GetAlbum(ctx, db.GetAlbumOpts{MusicBrainzID: opts.ReleaseMbzID})
@@ -59,11 +64,16 @@ func matchAlbumByMbzReleaseID(ctx context.Context, d db.AlbumStore, opts Associa
 		return nil, fmt.Errorf("matchAlbumByMbzReleaseID: %w", err)
 	} else {
 		l.Debug().Msgf("Album '%s' could not be found by MusicBrainz Release ID", opts.ReleaseName)
+		if opts.LocalOnly {
+			return nil, errNeedsLookup
+		}
 		// A failed identity check must reach now playing before it attempts any catalog writes.
 		return createOrUpdateAlbumWithMbzReleaseID(ctx, d, opts)
 	}
 }
 
+// createOrUpdateAlbumWithMbzReleaseID reports ErrCatalogChanged when another writer added the album
+// during the external lookups (#102).
 func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, error) {
 	l := logger.FromContext(ctx)
 
@@ -141,7 +151,7 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 
 		l.Debug().Msg("Searching for album images...")
 		var imgid uuid.UUID
-		imgUrl, err := images.GetAlbumImage(ctx, images.AlbumImageOpts{
+		imgUrl, err := lookupAlbumImage(ctx, images.AlbumImageOpts{
 			Artists:      utils.UniqueIgnoringCase(slices.Concat(utils.FlattenMbzArtistCreditNames(release.ArtistCredit), utils.FlattenArtistNames(opts.Artists))),
 			Album:        release.Title,
 			ReleaseMbzID: &opts.ReleaseMbzID,
@@ -163,6 +173,7 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 				VariousArtists: variousArtists,
 				Image:          imgid,
 				ImageSrc:       imgUrl,
+				OnlyIfAbsent:   &db.GetAlbumOpts{ArtistIDs: utils.FlattenArtistIDs(opts.Artists), Titles: titles, WithoutReleaseMBID: true},
 			})
 		})
 		if err != nil {
@@ -193,6 +204,7 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 	}, nil
 }
 
+// matchAlbumByTitle creates an unknown album, except with LocalOnly (#102).
 func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbumOpts) (*models.Album, error) {
 	l := logger.FromContext(ctx)
 
@@ -219,9 +231,11 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 		}
 	} else if !errors.Is(err, db.ErrNotFound) {
 		return nil, fmt.Errorf("matchAlbumByTitle: %w", err)
+	} else if opts.LocalOnly {
+		return nil, errNeedsLookup
 	} else {
 		var imgid uuid.UUID
-		imgUrl, err := images.GetAlbumImage(ctx, images.AlbumImageOpts{
+		imgUrl, err := lookupAlbumImage(ctx, images.AlbumImageOpts{
 			Artists:      utils.FlattenArtistNames(opts.Artists),
 			Album:        opts.ReleaseName,
 			ReleaseMbzID: &opts.ReleaseMbzID,
@@ -240,6 +254,7 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 				Image:         imgid,
 				MusicBrainzID: opts.ReleaseMbzID,
 				ImageSrc:      imgUrl,
+				OnlyIfAbsent:  &db.GetAlbumOpts{ArtistIDs: utils.FlattenArtistIDs(opts.Artists), Titles: []string{releaseName}},
 			})
 		})
 		if err != nil {

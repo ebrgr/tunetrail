@@ -91,7 +91,7 @@ func TestNowPlayingStreamsEnforceScopeLimitsAndShutdown(t *testing.T) {
 	defer stop()
 	router := chi.NewRouter()
 	var ready atomic.Bool
-	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, streams)
+	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, a.playback, streams)
 	server := httptest.NewServer(router)
 	defer func() { stop(); server.Close() }()
 	server.Config.RegisterOnShutdown(stop)
@@ -100,6 +100,7 @@ func TestNowPlayingStreamsEnforceScopeLimitsAndShutdown(t *testing.T) {
 		t.Helper()
 		r := a.request("POST", submit, playingBody189(track, 0, 180), key, false)
 		require.Equal(t, 200, r.Code, r.Body.String())
+		a.settlePlayback(t)
 	}
 	fragment := func(path string) (int, string) {
 		t.Helper()
@@ -117,6 +118,11 @@ func TestNowPlayingStreamsEnforceScopeLimitsAndShutdown(t *testing.T) {
 	play("Live 084", "first-key")
 	token := first.token(t)
 	require.NotEqual(t, "none", token)
+	// The submitted labels come first and the linked track follows (#102); a quick link sends one event.
+	if current, _ := listening.State(1); token != current {
+		token = first.token(t)
+		require.Equal(t, current, token)
+	}
 	// The other profile's next event is its own playback, never the first one.
 	play("Other 084", "second-key")
 	require.NotEqual(t, token, second.token(t))

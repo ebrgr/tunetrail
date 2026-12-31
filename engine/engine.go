@@ -270,7 +270,8 @@ func Run(
 	defer stopStreams()
 	// Pages without an image ask this fetcher; it stays idle until the startup import is settled.
 	imageFetcher := catalog.NewImageFetcher(store, importer.PackageRestoreActive)
-	bindRoutes(mux, &ready, store, mbzC, imageFetcher, streamCtx)
+	playback := catalog.NewPlaybackResolver(store)
+	bindRoutes(mux, &ready, store, mbzC, imageFetcher, playback, streamCtx)
 
 	httpServer := newHTTPServer(cfg.ListenAddr(), mux)
 	httpServer.RegisterOnShutdown(stopStreams)
@@ -312,6 +313,8 @@ func Run(
 	pendingIdentityDone := startPendingIdentityRecovery(ingestCtx, store, mbzC, pendingIdentityRecoveryInterval)
 	// Confirmed reconciliation work resumes independently of requests and metadata enrichment.
 	reconciliationDone := startReconciliation(ingestCtx, store)
+	// Notices are answered at once; their external lookups run here and end with the receipts (#102).
+	playback.Start(ingestCtx)
 	serveErr := make(chan error, 1)
 	go func() {
 		ready.Store(true)
@@ -411,7 +414,7 @@ func Run(
 	for _, worker := range []struct {
 		name string
 		done <-chan struct{}
-	}{{"relay delivery", relayDone}, {"receipt recovery", ingestDone}, {"pending identity recovery", pendingIdentityDone}, {"enrichment", enrichmentDone}, {"reconciliation", reconciliationDone}, {"image lookup", imageFetcher.Shutdown()}} {
+	}{{"relay delivery", relayDone}, {"receipt recovery", ingestDone}, {"pending identity recovery", pendingIdentityDone}, {"enrichment", enrichmentDone}, {"reconciliation", reconciliationDone}, {"image lookup", imageFetcher.Shutdown()}, {"now playing", playback.Shutdown()}} {
 		select {
 		case <-worker.done:
 		case <-workerCtx.Done():

@@ -31,7 +31,7 @@ func (s *Sqlite) GetTrack(ctx context.Context, opts db.GetTrackOpts) (*models.Tr
 		}
 		opts.ID = id
 	} else if len(opts.ArtistIDs) > 0 && opts.ReleaseID != 0 {
-		id, err := s.trackByTrackInfo(ctx, opts.Title, opts.ReleaseID, opts.ArtistIDs)
+		id, err := trackByTrackInfo(ctx, s.db, opts.Title, opts.ReleaseID, opts.ArtistIDs)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("GetTrack: by track info: %w", db.ErrNotFound)
 		}
@@ -132,7 +132,8 @@ func (s *Sqlite) getTrackByID(ctx context.Context, id int32, allowUnplayed bool)
 }
 
 // trackByTrackInfo matches every exact alias and requires all supplied artists, in any order.
-func (s *Sqlite) trackByTrackInfo(ctx context.Context, title string, releaseID int32, artistIDs []int32) (int32, error) {
+// It reads no listens, so it needs no profile scope and also runs inside a transaction (#102).
+func trackByTrackInfo(ctx context.Context, q catalogQuerier, title string, releaseID int32, artistIDs []int32) (int32, error) {
 	if len(artistIDs) == 0 {
 		return 0, errors.New("trackByTrackInfo: no artist IDs provided")
 	}
@@ -154,7 +155,7 @@ func (s *Sqlite) trackByTrackInfo(ctx context.Context, title string, releaseID i
 		args = append(args, id)
 	}
 	args = append(args, len(artistIDs))
-	rows, err := s.queryContext(ctx, query, args...)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -185,6 +186,7 @@ func (s *Sqlite) trackByTrackInfo(ctx context.Context, title string, releaseID i
 }
 
 // SaveTrack keeps owner-import identities out of the global MBID namespace.
+// OnlyIfAbsent never creates a track that another writer added after the caller's lookup (#102).
 func (s *Sqlite) SaveTrack(ctx context.Context, opts db.SaveTrackOpts) (*models.Track, error) {
 	if db.ImportedCatalogProfile(ctx) > 0 {
 		opts.RecordingMbzID = uuid.Nil
@@ -218,7 +220,22 @@ func (s *Sqlite) SaveTrack(ctx context.Context, opts db.SaveTrackOpts) (*models.
 		mbid = nil
 	}
 	if err := tx.QueryRowContext(ctx, insertBridgedTrackSQL, mbid, opts.AlbumID, opts.Duration).Scan(&id64); err != nil {
+		// The recording read above may predate another writer's commit, which SQLite reports as a stale snapshot.
+		if opts.OnlyIfAbsent && (matchesSQLiteError(err, sqlitecodes.SQLITE_BUSY_SNAPSHOT, "") ||
+			matchesSQLiteError(err, sqlitecodes.SQLITE_CONSTRAINT_UNIQUE, "tracks.musicbrainz_id")) {
+			return nil, fmt.Errorf("SaveTrack: %w", db.ErrCatalogChanged)
+		}
 		return nil, fmt.Errorf("SaveTrack: insert: %w", err)
+	}
+	// The insert took the write lock and the new row has no alias yet, so a match is another track.
+	if opts.OnlyIfAbsent {
+		_, err := trackByTrackInfo(ctx, tx, opts.Title, opts.AlbumID, opts.ArtistIDs)
+		if err == nil || errors.Is(err, db.ErrAmbiguousTrack) {
+			return nil, fmt.Errorf("SaveTrack: %w", db.ErrCatalogChanged)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("SaveTrack: repeat lookup: %w", err)
+		}
 	}
 	if recording != 0 {
 		if err := attachBridgedRecording(ctx, tx, id64, recording); err != nil {

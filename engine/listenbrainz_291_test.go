@@ -303,6 +303,7 @@ func TestIssue291PanoNowPlayingEcho(t *testing.T) {
 	body := `{"listen_type":"playing_now","payload":[{"track_metadata":{"artist_name":"Echo Artist","track_name":"Echo Track","custom_top":"keep-top","additional_info":{"custom_app_key":"keep-this","media_player":"EchoPlayer","duration_ms":210000},"mbid_mapping":{"custom_mapping":"mapped"}}}]}`
 	w := panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens?return_msid=true", body, "first-key", "")
 	require.Equal(t, 200, w.Code, w.Body.String())
+	a.settlePlayback(t)
 	w = panoRequest191(a, "GET", "/apis/listenbrainz/1/user/default/playing-now", "", "first-key", "")
 	require.Equal(t, 200, w.Code, w.Body.String())
 	var page map[string]any

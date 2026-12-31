@@ -40,6 +40,8 @@ type SaveTrackOpts struct {
 	ArtistIDs      []int32
 	RecordingMbzID uuid.UUID
 	Duration       int32
+	// OnlyIfAbsent repeats the caller's lookup under the write lock and returns ErrCatalogChanged on a match (#102).
+	OnlyIfAbsent bool
 }
 
 type SaveAlbumOpts struct {
@@ -51,6 +53,9 @@ type SaveAlbumOpts struct {
 	Image          uuid.UUID
 	ImageSrc       string
 	Aliases        []string
+	// OnlyIfAbsent holds the lookup that found no album. The save repeats it under the write lock
+	// and returns ErrCatalogChanged on a match (#102). Only ArtistIDs, Titles and WithoutReleaseMBID apply.
+	OnlyIfAbsent *GetAlbumOpts
 }
 
 type SaveArtistOpts struct {
@@ -59,6 +64,8 @@ type SaveArtistOpts struct {
 	Aliases       []string
 	Image         uuid.UUID
 	ImageSrc      string
+	// OnlyIfAbsent repeats the caller's lookup under the write lock and returns ErrCatalogChanged on a match (#102).
+	OnlyIfAbsent bool
 }
 
 type SaveUserOpts struct {

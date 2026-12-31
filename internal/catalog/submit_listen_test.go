@@ -27,7 +27,7 @@ func publishCatalogFixture(t *testing.T, ctx context.Context, store *sqlite.Sqli
 	const cacheKey = "now-playing:1"
 	memkv.Store.Delete(cacheKey)
 	t.Cleanup(func() { memkv.Store.Delete(cacheKey) })
-	if err := catalog.PublishNowPlaying(ctx, store, opts); err != nil {
+	if err := catalog.PublishAndResolve(ctx, store, opts); err != nil {
 		return err
 	}
 	value, ok := memkv.Store.Get(cacheKey)
@@ -369,7 +369,7 @@ func TestNowPlayingCatalog_ReleaseMBIDDisagreement88(t *testing.T) {
 					MbzCaller: client, Artist: "ATARASHII GAKKO!", ProfileID: 1,
 					TrackTitle: song, ReleaseTitle: tc.submittedTitle, ReleaseMbzID: received, Duration: 180,
 				}
-				require.NoError(t, catalog.PublishNowPlaying(ctx, store, opts))
+				require.NoError(t, catalog.PublishAndResolve(ctx, store, opts))
 				playing, err := listening.ReadNowPlaying(ctx, store)
 				require.NoError(t, err)
 				require.True(t, playing.CurrentlyPlaying)
@@ -433,7 +433,8 @@ func TestNowPlayingCatalog_ReleaseMBIDTie88(t *testing.T) {
 			MbzCaller: client, Artist: "ATARASHII GAKKO!", ProfileID: 1,
 			TrackTitle: "Tokyo Calling", ReleaseTitle: "AG! Calling", ReleaseMbzID: received,
 		}
-		require.NoError(t, catalog.PublishNowPlaying(ctx, store, opts))
+		memkv.Store.Delete("now-playing:1") // Each client resolves its own playback.
+		require.ErrorIs(t, catalog.PublishAndResolve(ctx, store, opts), db.ErrUncertainAlbum)
 		playing, err := listening.ReadNowPlaying(ctx, store)
 		require.NoError(t, err)
 		require.True(t, playing.CurrentlyPlaying)

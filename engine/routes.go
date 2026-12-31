@@ -34,6 +34,7 @@ func bindRoutes(
 	db dbstore.DB,
 	mbz mbz.MusicBrainzCaller,
 	imageFetcher *catalog.ImageFetcher,
+	playback *catalog.PlaybackResolver, // #102: publishes notices and resolves their tracks later.
 	streams ...context.Context, // ISSUE-084: ends live streams on shutdown.
 ) {
 	// Retired URLs bypass CORS preflight and the document wildcard's 405 fallback.
@@ -176,7 +177,7 @@ func bindRoutes(
 			r.Options(path, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 		}
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
-			Post("/submit-listens", handlers.LbzSubmitListenHandler(db, mbz))
+			Post("/submit-listens", handlers.LbzSubmitListenHandler(db, mbz, playback))
 		// Deletion uses the submission key and group budget; the profile is the key's.
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
 			Post("/delete-listen", handlers.LbzDeleteListenHandler(db))

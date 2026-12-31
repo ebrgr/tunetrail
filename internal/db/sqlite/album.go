@@ -14,6 +14,7 @@ import (
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/ebrgr/tunetrail/internal/utils"
 	"github.com/google/uuid"
+	sqlitecodes "modernc.org/sqlite/lib"
 )
 
 // GetAlbum resolves names only through trusted or destination-owned aliases.
@@ -31,7 +32,7 @@ func (s *Sqlite) GetAlbum(ctx context.Context, opts db.GetAlbumOpts) (*models.Al
 		opts.ID = id
 	} else if len(opts.ArtistIDs) > 0 && len(opts.Titles) > 0 {
 		// Live association uses aliases and detects ties. Legacy title and ID lookups keep their contract.
-		id, err := s.releaseByAliasesAndCredits(ctx, opts.Titles, opts.ArtistIDs, opts.WithoutReleaseMBID)
+		id, err := releaseByAliasesAndCredits(ctx, s.db, opts.Titles, opts.ArtistIDs, opts.WithoutReleaseMBID)
 		if err != nil {
 			return nil, fmt.Errorf("GetAlbum: by aliases and credits: %w", err)
 		}
@@ -136,7 +137,8 @@ func (s *Sqlite) getAlbumByID(ctx context.Context, id int32) (*models.Album, err
 
 // releaseByAliasesAndCredits ranks eligible matches once per release, across all credits.
 // An incoming confirmed release ID can only be attached to an unbound candidate.
-func (s *Sqlite) releaseByAliasesAndCredits(ctx context.Context, titles []string, artists []int32, unboundOnly bool) (int32, error) {
+// It reads no listens, so it needs no profile scope and also runs inside a transaction (#102).
+func releaseByAliasesAndCredits(ctx context.Context, q catalogQuerier, titles []string, artists []int32, unboundOnly bool) (int32, error) {
 	names, err := json.Marshal(titles)
 	if err != nil {
 		return 0, err
@@ -146,7 +148,7 @@ func (s *Sqlite) releaseByAliasesAndCredits(ctx context.Context, titles []string
 		return 0, err
 	}
 	// Keep the credit checks correlated to the matching releases so unrelated albums are not scanned.
-	rows, err := s.queryContext(ctx, `
+	rows, err := q.QueryContext(ctx, `
 		SELECT ra.release_id, max(ra.is_primary) AS primary_match
 		FROM release_aliases ra JOIN releases r ON r.id=ra.release_id
 		WHERE ra.alias IN (SELECT value FROM json_each(?))
@@ -234,6 +236,7 @@ func (s *Sqlite) GetAlbumWithNoMbzIDByTitles(ctx context.Context, artistId int32
 
 // SaveAlbum keeps owner-import identities out of the global MBID namespace.
 // A failure to save the extra aliases is returned, as SaveArtist does (#86).
+// OnlyIfAbsent never creates an album that another writer added after the caller's lookup (#102).
 func (s *Sqlite) SaveAlbum(ctx context.Context, opts db.SaveAlbumOpts) (*models.Album, error) {
 	if db.ImportedCatalogProfile(ctx) > 0 {
 		opts.MusicBrainzID = uuid.Nil
@@ -261,7 +264,20 @@ func (s *Sqlite) SaveAlbum(ctx context.Context, opts db.SaveAlbumOpts) (*models.
 		sql.NullString{String: opts.ImageSrc, Valid: opts.ImageSrc != ""},
 	)
 	if err != nil {
+		if opts.OnlyIfAbsent != nil && matchesSQLiteError(err, sqlitecodes.SQLITE_CONSTRAINT_UNIQUE, "releases.musicbrainz_id") {
+			return nil, fmt.Errorf("SaveAlbum: %w", db.ErrCatalogChanged)
+		}
 		return nil, fmt.Errorf("SaveAlbum: insert: %w", err)
+	}
+	// The insert took the write lock and the new row has no alias yet, so a match is another album.
+	if absent := opts.OnlyIfAbsent; absent != nil {
+		_, err := releaseByAliasesAndCredits(ctx, tx, absent.Titles, absent.ArtistIDs, absent.WithoutReleaseMBID)
+		if err == nil || errors.Is(err, db.ErrUncertainAlbum) {
+			return nil, fmt.Errorf("SaveAlbum: %w", db.ErrCatalogChanged)
+		}
+		if !errors.Is(err, db.ErrNotFound) {
+			return nil, fmt.Errorf("SaveAlbum: repeat lookup: %w", err)
+		}
 	}
 	id64, _ := res.LastInsertId()
 	id := int32(id64)

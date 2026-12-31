@@ -25,8 +25,11 @@ type AssociateArtistsOpts struct {
 	Mbzc          mbz.MusicBrainzCaller
 
 	SkipCacheImage bool
+	LocalOnly      bool // See SubmitListenOpts.localOnly.
 }
 
+// AssociateArtists matches the credited artists and creates the unknown ones. With LocalOnly it
+// neither asks an external source nor writes, and reports errNeedsLookup instead (#102).
 func AssociateArtists(ctx context.Context, d db.ArtistStore, opts AssociateArtistsOpts) ([]*models.Artist, error) {
 	l := logger.FromContext(ctx)
 
@@ -89,6 +92,7 @@ func parseAssociationArtistNames(ctx context.Context, d db.ArtistStore, opts Ass
 	return names, nil
 }
 
+// matchArtistsByMBIDMappings leaves the ID of an artist found by name unsaved with LocalOnly (#102).
 func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts AssociateArtistsOpts) ([]*models.Artist, error) {
 	l := logger.FromContext(ctx)
 	var result []*models.Artist
@@ -111,6 +115,11 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 		})
 		if err == nil {
 			l.Debug().Msgf("Artist '%s' found by Name", a.Artist)
+			if opts.LocalOnly {
+				artist.MbzID = &a.Mbid
+				result = append(result, artist)
+				continue
+			}
 			if artist.MbzID == nil {
 				err := d.UpdateArtist(ctx, db.UpdateArtistOpts{
 					ID:            artist.ID,
@@ -136,13 +145,19 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 		if !errors.Is(err, db.ErrNotFound) {
 			return nil, fmt.Errorf("matchArtistsByMBIDMappings: %w", err)
 		}
+		if opts.LocalOnly {
+			return nil, errNeedsLookup
+		}
 
 		artist, err = resolveAliasOrCreateArtist(ctx, a.Mbid, opts.ArtistNames, d, opts)
+		if errors.Is(err, db.ErrCatalogChanged) {
+			return nil, fmt.Errorf("matchArtistsByMBIDMappings: %w", err)
+		}
 		if err != nil {
 			l.Warn().AnErr("error", err).Msg("matchArtistsByMBIDMappings: MusicBrainz unreachable, creating new artist with provided MusicBrainz ID mapping")
 
 			var imgid uuid.UUID
-			imgUrl, imgErr := images.GetArtistImage(ctx, images.ArtistImageOpts{
+			imgUrl, imgErr := lookupArtistImage(ctx, images.ArtistImageOpts{
 				Aliases: []string{a.Artist},
 			})
 			if imgErr == nil && imgUrl != "" {
@@ -157,6 +172,7 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 					MusicBrainzID: a.Mbid,
 					Image:         imgid,
 					ImageSrc:      imgUrl,
+					OnlyIfAbsent:  true,
 				})
 			})
 			if err != nil {
@@ -171,6 +187,7 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 	return result, nil
 }
 
+// matchArtistsByMBID never falls back to names with LocalOnly: MusicBrainz decides first (#102).
 func matchArtistsByMBID(ctx context.Context, d db.ArtistStore, opts AssociateArtistsOpts, existing []*models.Artist) ([]*models.Artist, error) {
 	l := logger.FromContext(ctx)
 	var result []*models.Artist
@@ -195,6 +212,9 @@ func matchArtistsByMBID(ctx context.Context, d db.ArtistStore, opts AssociateArt
 		if !errors.Is(err, db.ErrNotFound) {
 			return nil, err
 		}
+		if opts.LocalOnly {
+			return nil, errNeedsLookup
+		}
 
 		if len(opts.ArtistNames) < 1 {
 			// MusicBrainz still gets priority; its spelling and name fallback use intact credits.
@@ -205,6 +225,9 @@ func matchArtistsByMBID(ctx context.Context, d db.ArtistStore, opts AssociateArt
 		}
 
 		a, err = resolveAliasOrCreateArtist(ctx, id, opts.ArtistNames, d, opts)
+		if errors.Is(err, db.ErrCatalogChanged) {
+			return nil, err
+		}
 		if err != nil {
 			l.Warn().Msg("MusicBrainz unreachable, falling back to artist name matching")
 			return matchArtistsByNames(ctx, opts.ArtistNames, result, d, opts)
@@ -216,6 +239,8 @@ func matchArtistsByMBID(ctx context.Context, d db.ArtistStore, opts AssociateArt
 	return result, nil
 }
 
+// resolveAliasOrCreateArtist reports ErrCatalogChanged when another writer added the artist
+// during the external lookups; the caller must look it up again (#102).
 func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []string, d db.ArtistStore, opts AssociateArtistsOpts) (*models.Artist, error) {
 	l := logger.FromContext(ctx)
 
@@ -254,7 +279,7 @@ func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []st
 	}
 
 	var imgid uuid.UUID
-	imgUrl, err := images.GetArtistImage(ctx, images.ArtistImageOpts{
+	imgUrl, err := lookupArtistImage(ctx, images.ArtistImageOpts{
 		Aliases: aliases,
 	})
 	if err == nil && imgUrl != "" {
@@ -270,6 +295,7 @@ func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []st
 			Aliases:       aliases,
 			Image:         imgid,
 			ImageSrc:      imgUrl,
+			OnlyIfAbsent:  true,
 		})
 	})
 	if err != nil {
@@ -279,6 +305,7 @@ func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []st
 	return u, nil
 }
 
+// matchArtistsByNames creates unknown artists, except with LocalOnly (#102).
 func matchArtistsByNames(ctx context.Context, names []string, existing []*models.Artist, d db.ArtistStore, opts AssociateArtistsOpts) ([]*models.Artist, error) {
 	l := logger.FromContext(ctx)
 	var result []*models.Artist
@@ -297,8 +324,11 @@ func matchArtistsByNames(ctx context.Context, names []string, existing []*models
 			continue
 		}
 		if errors.Is(err, db.ErrNotFound) {
+			if opts.LocalOnly {
+				return nil, errNeedsLookup
+			}
 			var imgid uuid.UUID
-			imgUrl, err := images.GetArtistImage(ctx, images.ArtistImageOpts{
+			imgUrl, err := lookupArtistImage(ctx, images.ArtistImageOpts{
 				Aliases: []string{name},
 			})
 			if err == nil && imgUrl != "" {
@@ -307,7 +337,7 @@ func matchArtistsByNames(ctx context.Context, names []string, existing []*models
 				l.Debug().AnErr("error", err).Msgf("Failed to get artist images for %s", name)
 			}
 			a, err = saveWithAutomaticImage(ctx, imgid, imgUrl, opts.SkipCacheImage, func() (*models.Artist, error) {
-				return d.SaveArtist(ctx, db.SaveArtistOpts{Name: name, Image: imgid, ImageSrc: imgUrl})
+				return d.SaveArtist(ctx, db.SaveArtistOpts{Name: name, Image: imgid, ImageSrc: imgUrl, OnlyIfAbsent: true})
 			})
 			if err != nil {
 				return nil, fmt.Errorf("matchArtistsByNames: %w", err)

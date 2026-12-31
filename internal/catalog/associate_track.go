@@ -19,9 +19,11 @@ type AssociateTrackOpts struct {
 	TrackName  string
 	Duration   int32
 	Mbzc       mbz.MusicBrainzCaller
+	LocalOnly  bool // See SubmitListenOpts.localOnly.
 }
 
 // AssociateTrack resolves a recording ID or an unambiguous alias in its release context.
+// With LocalOnly it neither asks an external source nor writes, and reports errNeedsLookup instead (#102).
 func AssociateTrack(ctx context.Context, d db.TrackStore, opts AssociateTrackOpts) (*models.Track, error) {
 	l := logger.FromContext(ctx)
 	if opts.TrackName == "" {
@@ -43,7 +45,8 @@ func AssociateTrack(ctx context.Context, d db.TrackStore, opts AssociateTrackOpt
 	}
 }
 
-// matchTrackByMbzID fills missing IDs without replacing a concurrent identity.
+// matchTrackByMbzID fills missing IDs without replacing a concurrent identity; LocalOnly leaves
+// them for the background resolution (#102).
 func matchTrackByMbzID(ctx context.Context, d db.TrackStore, opts AssociateTrackOpts) (*models.Track, error) {
 	track, err := d.GetTrack(ctx, db.GetTrackOpts{MusicBrainzID: opts.TrackMbzID})
 	if err == nil {
@@ -56,7 +59,7 @@ func matchTrackByMbzID(ctx context.Context, d db.TrackStore, opts AssociateTrack
 	if err != nil {
 		return nil, fmt.Errorf("matchTrackByMbzID: %w", err)
 	}
-	if track.MbzID == nil || *track.MbzID == uuid.Nil {
+	if !opts.LocalOnly && (track.MbzID == nil || *track.MbzID == uuid.Nil) {
 		if err := d.UpdateTrack(ctx, db.UpdateTrackOpts{
 			ID: track.ID, MusicBrainzID: opts.TrackMbzID, OnlyFillMusicBrainzID: true,
 		}); err != nil {
@@ -90,6 +93,8 @@ func matchTrackByTrackInfo(ctx context.Context, d db.TrackStore, opts AssociateT
 		return validateTrackIdentity(track, opts.TrackMbzID)
 	} else if !errors.Is(err, db.ErrNotFound) {
 		return nil, fmt.Errorf("matchTrackByTrackInfo: %w", err)
+	} else if opts.LocalOnly {
+		return nil, errNeedsLookup
 	} else {
 		if opts.TrackMbzID != uuid.Nil && opts.Mbzc != nil {
 			mbzTrack, err := opts.Mbzc.GetTrack(ctx, opts.TrackMbzID)
@@ -114,6 +119,7 @@ func matchTrackByTrackInfo(ctx context.Context, d db.TrackStore, opts AssociateT
 			Title:          opts.TrackName,
 			ArtistIDs:      opts.ArtistIDs,
 			Duration:       opts.Duration,
+			OnlyIfAbsent:   true,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("matchTrackByTrackInfo: %w", err)

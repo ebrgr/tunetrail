@@ -15,6 +15,7 @@ import (
 	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
+	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/mbz"
@@ -30,6 +31,8 @@ type profileTestApp struct {
 	store  *sqlite.Sqlite
 	router http.Handler
 	cookie string
+	// playback resolves playing-now tracks in the background, as in production (#102).
+	playback *catalog.PlaybackResolver
 }
 
 // newProfileTestApp wires the same runtime operations as the production engine.
@@ -60,12 +63,22 @@ func newProfileTestApp(t *testing.T) *profileTestApp {
 	}
 	session, err := s.SaveSession(context.Background(), admin.ID, time.Now().Add(time.Hour), false)
 	require.NoError(t, err)
+	playback := catalog.NewPlaybackResolver(s)
+	playback.Start(context.Background())
+	t.Cleanup(func() { <-playback.Shutdown() })
 	router := chi.NewRouter()
 	var ready atomic.Bool
 	ready.Store(true)
-	bindRoutes(router, &ready, s, &mbz.MbzErrorCaller{}, nil)
-	return &profileTestApp{s, router, session.ID.String()}
+	bindRoutes(router, &ready, s, &mbz.MbzErrorCaller{}, nil, playback)
+	return &profileTestApp{s, router, session.ID.String(), playback}
 }
+
+// settlePlayback waits until the background linked, or gave up on, every submitted playback (#102).
+func (a *profileTestApp) settlePlayback(t *testing.T) {
+	t.Helper()
+	require.Eventually(t, a.playback.Idle, 5*time.Second, time.Millisecond)
+}
+
 func (a *profileTestApp) request(method, url, body, key string, admin bool) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "http://koito.test"+url, strings.NewReader(body))
 	r.RemoteAddr = fmt.Sprintf("[2001:db8::%x]:1234", profileRequestSequence.Add(1))

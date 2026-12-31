@@ -47,6 +47,7 @@ func TestNowPlayingFeaturedCredit(t *testing.T) {
 				"additional_info":{"duration":180%s}}}]}`, tc.artist, tc.title, tc.info)
 			response := a.request(http.MethodPost, "/apis/listenbrainz/1/submit-listens", body, "first-key", false)
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			a.settlePlayback(t)
 			playing, err := listening.ReadNowPlaying(db.WithProfile(ctx, 1), a.store)
 			require.NoError(t, err)
 			require.True(t, playing.CurrentlyPlaying)

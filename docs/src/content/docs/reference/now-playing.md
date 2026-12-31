@@ -37,6 +37,12 @@ Check the count rather than the envelope's `playing_now`, which is always true.
 The upstream shape has no `started_at`, local catalog ID or playback progress.
 See [dashboard API compatibility](/reference/dashboard-api/).
 
+A `playing_now` submission is answered without waiting for external sources. A
+track that is new to the catalog is shown with the submitted title, artist and
+album first. Its cover and links appear when the background lookup finishes, as
+a new state of the same playback with the same start time. Live pages and
+network displays receive that change by themselves.
+
 ## Clear the current track
 
 `POST /apis/listenbrainz/1/playing-now/delete` ends the current track at once,

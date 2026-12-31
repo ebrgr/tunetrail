@@ -138,6 +138,7 @@ func TestNowPlayingArtworkBeforeHistory(t *testing.T) {
 	a := newProfileTestApp(t)
 	response := a.request("POST", "/apis/listenbrainz/1/submit-listens", playingBody189("Artwork 189", 0, 180), "first-key", false)
 	require.Equal(t, 200, response.Code, response.Body.String())
+	a.settlePlayback(t)
 	track := playingState333(t, a, 1)["track"].(map[string]any)
 	imageID := uuid.New()
 	require.NoError(t, a.store.Exec("UPDATE releases SET image=? WHERE id=?", imageID.String(), int64(track["album_id"].(float64))))

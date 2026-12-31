@@ -53,9 +53,11 @@ func TestSubmitPlayingNowSplitsCommaJoinedCreditWithSpotifyIDs(t *testing.T) {
 	require.Equal(t, 200, a.request("POST", "/apis/listenbrainz/1/submit-listens",
 		`{"listen_type":"playing_now","payload":[{"track_metadata":{"artist_name":"A, B","track_name":"Now Song","release_name":"Now Album","additional_info":{"spotify_artist_ids":["s1","s2"],"duration":180}}}]}`,
 		"first-key", false).Code)
+	a.settlePlayback(t)
 	require.Equal(t, 200, a.request("POST", "/apis/listenbrainz/1/submit-listens",
 		`{"listen_type":"playing_now","payload":[{"track_metadata":{"artist_name":"Tyler, The Creator","track_name":"Now Flower","release_name":"Whole Album","additional_info":{"spotify_artist_ids":["s1"],"duration":180}}}]}`,
 		"first-key", false).Code)
+	a.settlePlayback(t)
 
 	split, err := a.store.Count(`SELECT count(*) FROM artist_tracks at
 		JOIN tracks t ON t.id=at.track_id

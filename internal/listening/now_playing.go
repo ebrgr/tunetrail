@@ -12,6 +12,7 @@ import (
 	"github.com/ebrgr/tunetrail/internal/imageurl"
 	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/google/uuid"
 )
 
 // SubmittedMetadata carries the playing_now submission that the public
@@ -29,6 +30,22 @@ type NowPlayingEntry struct {
 	UnlinkedTrack *models.Track // Submitted labels when there is no catalog association.
 	StartedAt     time.Time
 	Metadata      SubmittedMetadata
+	Submitted     SubmittedIdentity // Kept after linking, to recognize a repeat (#102).
+}
+
+// SubmittedIdentity is what the player declared about the track, before any catalog association.
+type SubmittedIdentity struct {
+	Title, Album           string
+	Artists                string // Credited names joined with NUL, which keeps the value comparable.
+	RecordingID, ReleaseID uuid.UUID
+}
+
+// SamePlayback reports whether two notices declare the same track: equal labels and no
+// MusicBrainz ID that differs in both (#102).
+func (s SubmittedIdentity) SamePlayback(other SubmittedIdentity) bool {
+	conflict := func(a, b uuid.UUID) bool { return a != uuid.Nil && b != uuid.Nil && a != b }
+	return s.Title != "" && s.Title == other.Title && s.Album == other.Album && s.Artists == other.Artists &&
+		!conflict(s.RecordingID, other.RecordingID) && !conflict(s.ReleaseID, other.ReleaseID)
 }
 
 type NowPlaying struct {
@@ -94,7 +111,7 @@ func (m SubmittedMetadata) fields() submittedFields {
 // that names a different submission_client: it reports false and keeps that entry.
 // It reports true when the entry was removed or nothing was playing.
 func ClearNowPlaying(profile int32, client string) bool {
-	key := fmt.Sprintf("now-playing:%d", profile)
+	key := NowPlayingKey(profile)
 	for {
 		value, version, ok := memkv.Store.GetVersioned(key)
 		if !ok {
@@ -113,9 +130,12 @@ func ClearNowPlaying(profile int32, client string) bool {
 	}
 }
 
+// NowPlayingKey names the live playback of one profile in the in-memory store.
+func NowPlayingKey(profile int32) string { return fmt.Sprintf("now-playing:%d", profile) }
+
 // ReadNowPlaying pairs the token with the submitted snapshot and clears only the stale entry observed.
 func ReadNowPlaying(ctx context.Context, s db.TrackStore) (NowPlaying, error) {
-	key := fmt.Sprintf("now-playing:%d", db.ProfileID(ctx))
+	key := NowPlayingKey(db.ProfileID(ctx))
 	value, version, ok := memkv.Store.GetVersioned(key)
 	if !ok {
 		return NowPlaying{Token: "none"}, nil

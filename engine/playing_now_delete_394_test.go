@@ -21,6 +21,7 @@ func play394(t *testing.T, a *profileTestApp, key, track, client string) {
 	}
 	w := a.request("POST", "/apis/listenbrainz/1/submit-listens", body, key, false)
 	require.Equal(t, 200, w.Code, w.Body.String())
+	a.settlePlayback(t)
 }
 
 // TestPlayingNowDeleteClient394 covers which client values clear or keep the entry.

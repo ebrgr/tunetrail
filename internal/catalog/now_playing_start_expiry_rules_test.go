@@ -44,12 +44,12 @@ func TestNowPlayingPlausibility(t *testing.T) {
 			{"negative duration fallback", -1, time.Time{}, receivedAt},
 		} {
 			memkv.Store.Delete("now-playing:18901")
-			setNowPlaying(18901, &models.Track{ID: 1, Duration: tc.duration}, tc.requested, receivedAt, listening.SubmittedMetadata{})
+			setNowPlaying(18901, &models.Track{ID: 1, Duration: tc.duration}, tc.requested, receivedAt, listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
 			require.Equal(t, tc.want, playback189(t, 18901).StartedAt, tc.name)
 		}
 		// An exactly exhausted duration is plausible, but already expired.
 		memkv.Store.Delete("now-playing:18901")
-		setNowPlaying(18901, &models.Track{ID: 1, Duration: 180}, receivedAt.Add(-180*time.Second), receivedAt, listening.SubmittedMetadata{})
+		setNowPlaying(18901, &models.Track{ID: 1, Duration: 180}, receivedAt.Add(-180*time.Second), receivedAt, listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
 		_, found := memkv.Store.Get("now-playing:18901")
 		require.False(t, found)
 	})
@@ -63,22 +63,22 @@ func TestNowPlayingRepeatsAndChanges(t *testing.T) {
 		a := &models.Track{ID: 1, Duration: 180}
 		b := &models.Track{ID: 2, Duration: 180}
 		first := time.Now()
-		setNowPlaying(18902, a, time.Time{}, first, listening.SubmittedMetadata{})
+		setNowPlaying(18902, a, time.Time{}, first, listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
 		token, deadline := listening.State(18902)
 		time.Sleep(10 * time.Second)
 		// Neither a newer timestamp nor new metadata changes a live repeat.
 		meta := listening.SubmittedMetadata{TrackMeta: []byte(`{"additional_info":{"duration":600}}`)}
-		setNowPlaying(18902, a, time.Now(), time.Now(), meta)
+		setNowPlaying(18902, a, time.Now(), time.Now(), meta, listening.SubmittedIdentity{})
 		require.Equal(t, listening.NowPlayingEntry{TrackID: 1, StartedAt: first}, playback189(t, 18902))
 		sameToken, sameDeadline := listening.State(18902)
 		require.Equal(t, token, sameToken)
 		require.Equal(t, deadline, sameDeadline)
-		setNowPlaying(18903, a, time.Time{}, time.Now(), listening.SubmittedMetadata{})
+		setNowPlaying(18903, a, time.Time{}, time.Now(), listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
 		require.Equal(t, time.Now(), playback189(t, 18903).StartedAt)
-		setNowPlaying(18902, b, time.Time{}, time.Now(), listening.SubmittedMetadata{})
+		setNowPlaying(18902, b, time.Time{}, time.Now(), listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
 		require.Equal(t, listening.NowPlayingEntry{TrackID: 2, StartedAt: time.Now()}, playback189(t, 18902))
 		explicit := time.Now().Add(-5 * time.Second)
-		setNowPlaying(18902, a, explicit, time.Now(), listening.SubmittedMetadata{})
+		setNowPlaying(18902, a, explicit, time.Now(), listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
 		require.Equal(t, explicit, playback189(t, 18902).StartedAt)
 	})
 }
@@ -104,17 +104,17 @@ func TestNowPlayingExpiry(t *testing.T) {
 				a := &models.Track{ID: 1, Duration: tc.catalog}
 				meta := listening.SubmittedMetadata{TrackMeta: []byte(tc.meta)}
 				first := time.Now()
-				setNowPlaying(18904, a, time.Time{}, first, meta)
+				setNowPlaying(18904, a, time.Time{}, first, meta, listening.SubmittedIdentity{})
 				_, expiresAt := listening.State(18904)
 				require.Equal(t, first.Add(tc.lifetime), expiresAt)
 				time.Sleep(tc.lifetime - time.Second)
-				setNowPlaying(18904, a, time.Time{}, time.Now(), meta)
+				setNowPlaying(18904, a, time.Time{}, time.Now(), meta, listening.SubmittedIdentity{})
 				_, expiresAt = listening.State(18904)
 				require.Equal(t, first.Add(tc.lifetime), expiresAt)
 				time.Sleep(time.Second)
 				_, found := memkv.Store.Get("now-playing:18904")
 				require.False(t, found)
-				setNowPlaying(18904, a, time.Time{}, time.Now(), meta)
+				setNowPlaying(18904, a, time.Time{}, time.Now(), meta, listening.SubmittedIdentity{})
 				require.Equal(t, time.Now(), playback189(t, 18904).StartedAt)
 			})
 		})
@@ -127,11 +127,13 @@ func TestNowPlayingConcurrentRepeats(t *testing.T) {
 		t.Cleanup(func() { memkv.Store.Delete("now-playing:18905") })
 		a := &models.Track{ID: 1, Duration: 180}
 		first := time.Now()
-		setNowPlaying(18905, a, time.Time{}, first, listening.SubmittedMetadata{})
+		setNowPlaying(18905, a, time.Time{}, first, listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
 		time.Sleep(time.Second)
 		var wg sync.WaitGroup
 		for range 32 {
-			wg.Go(func() { setNowPlaying(18905, a, time.Time{}, time.Now(), listening.SubmittedMetadata{}) })
+			wg.Go(func() {
+				setNowPlaying(18905, a, time.Time{}, time.Now(), listening.SubmittedMetadata{}, listening.SubmittedIdentity{})
+			})
 		}
 		wg.Wait()
 		require.Equal(t, first, playback189(t, 18905).StartedAt)
