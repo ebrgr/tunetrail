@@ -351,8 +351,10 @@ streaks use local calendar days. Weekly activity begins on Monday.
 - Required: `true` if TUNETRAIL_SUBSONIC_URL is set
 - Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request.
   :::caution
-  If TuneTrail is unable to validate your Subsonic configuration, it will fail to start. If you notice your container isn't running after
-  changing these parameters, check the logs!
+  Set the Subsonic URL and parameters together. Missing or malformed settings stop startup with a configuration error.
+  :::
+  :::note
+  TuneTrail checks the connection in the background at startup and logs a warning if it fails. You can submit listens while the server is unavailable. Image and metadata lookups can use it again once it responds, without restarting TuneTrail.
   :::
 
 ##### TUNETRAIL_LASTFM_API_KEY

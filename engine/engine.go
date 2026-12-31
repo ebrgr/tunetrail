@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -125,6 +126,7 @@ func runStartupTask(ctx context.Context, name string, task func(context.Context)
 	logger.FromContext(ctx).Error().Err(err).Str("task", name).Msg("Engine: Startup task failed")
 }
 
+// Run starts TuneTrail and owns its background tasks through shutdown.
 func Run(
 	getenv func(string) string,
 	w io.Writer,
@@ -236,14 +238,6 @@ func Run(
 		l.Warn().Msg("Engine: MusicBrainz client disabled")
 	}
 
-	if cfg.SubsonicEnabled() {
-		// Bound the startup probe and use the same policy as the administrative test.
-		if err := images.TestSubsonic(ctx, cfg.SubsonicUrl(), cfg.SubsonicParams()); err != nil {
-			return fmt.Errorf("Subsonic configuration check failed; correct settings offline and restart: %w", err)
-		}
-		l.Info().Msg("Engine: Subsonic connection validated successfully")
-	}
-
 	l.Debug().Msg("Engine: Initializing image sources")
 	images.Initialize(images.ImageSourceOpts{
 		UserAgent:      cfg.UserAgent(),
@@ -328,7 +322,16 @@ func Run(
 	l.Info().Msg("Engine: Beginning startup tasks...")
 	// The shutdown cancels these tasks before the database closes (#86).
 	tasksCtx, stopTasks := context.WithCancel(ctx)
-	defer stopTasks()
+	var subsonicProbe sync.WaitGroup
+	defer func() {
+		stopTasks()
+		subsonicProbe.Wait()
+	}()
+
+	// The optional connection check never gates readiness or provider registration.
+	if cfg.SubsonicEnabled() {
+		subsonicProbe.Go(func() { checkSubsonicConnection(tasksCtx) })
+	}
 
 	// #141: ask GitHub for a newer release in the background; no page or startup step waits for it.
 	if cfg.CheckUpdates() {
@@ -421,6 +424,21 @@ func Run(
 		l.Info().Msg("Engine: Shutdown successful")
 	}
 	return runErr
+}
+
+// checkSubsonicConnection reports the result of one startup probe without exposing credentials.
+func checkSubsonicConnection(ctx context.Context) {
+	err := images.TestSubsonic(ctx, cfg.SubsonicUrl(), cfg.SubsonicParams())
+	if ctx.Err() != nil {
+		return
+	}
+	l := logger.FromContext(ctx)
+	if err != nil {
+		// TestSubsonic returns sanitized errors, without the request URL or response body.
+		l.Warn().Err(err).Msg("Engine: Subsonic connection check failed; TuneTrail continues serving")
+		return
+	}
+	l.Info().Msg("Engine: Subsonic connection validated successfully")
 }
 
 func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) (packagePending bool) {

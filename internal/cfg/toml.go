@@ -362,32 +362,9 @@ func validateManaged(v map[string]string) error {
 			return fmt.Errorf("%s must be true or false", key)
 		}
 	}
-	surl, params := v[SUBSONIC_URL_ENV], v[SUBSONIC_PARAMS_ENV]
-	if (surl == "") != (params == "") {
-		return fmt.Errorf("subsonic.url and subsonic.params must both be set or empty")
-	}
-	if surl != "" {
-		v[SUBSONIC_URL_ENV], err = baseURL(surl, "subsonic.url")
-		if err != nil {
-			return err
-		}
-		q, parseErr := url.ParseQuery(params)
-		if parseErr != nil {
-			return fmt.Errorf("invalid subsonic.params")
-		}
-		for k, values := range q {
-			// Preserve non-reserved provider extensions while rejecting ambiguous query fields.
-			switch strings.ToLower(k) {
-			case "f", "v", "c", "query", "id", "artistcount", "songcount", "albumcount":
-				return fmt.Errorf("invalid subsonic.params")
-			}
-			if k == "" || len(values) != 1 || values[0] == "" {
-				return fmt.Errorf("invalid subsonic.params")
-			}
-		}
-		if q.Get("u") == "" || !((q.Get("p") != "" && q.Get("t") == "" && q.Get("s") == "") || (q.Get("p") == "" && q.Get("t") != "" && q.Get("s") != "")) {
-			return fmt.Errorf("subsonic.params requires u and either p or t+s")
-		}
+	v[SUBSONIC_URL_ENV], err = validateSubsonic(v[SUBSONIC_URL_ENV], v[SUBSONIC_PARAMS_ENV])
+	if err != nil {
+		return err
 	}
 	if tz := v[FORCE_TZ]; tz != "" {
 		if _, err := time.LoadLocation(tz); err != nil {
@@ -395,6 +372,52 @@ func validateManaged(v map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// validateSubsonicPair refuses settings that can never work and returns the normalized base URL.
+// Environment-only installations use it alone: their parameters may carry v, c and f copied from a
+// browser request, which the clients replace (#100).
+func validateSubsonicPair(rawURL, params string) (string, error) {
+	if (rawURL == "") != (params == "") {
+		return "", fmt.Errorf("subsonic.url and subsonic.params must both be set or empty")
+	}
+	if rawURL == "" {
+		return "", nil
+	}
+	base, err := baseURL(rawURL, "subsonic.url")
+	if err != nil {
+		return "", err
+	}
+	if _, err := url.ParseQuery(params); err != nil {
+		return "", fmt.Errorf("invalid subsonic.params")
+	}
+	return base, nil
+}
+
+// validateSubsonic also applies the stricter parameter rules of the managed settings.
+func validateSubsonic(rawURL, params string) (string, error) {
+	base, err := validateSubsonicPair(rawURL, params)
+	if err != nil || base == "" {
+		return "", err
+	}
+	q, err := url.ParseQuery(params)
+	if err != nil {
+		return "", fmt.Errorf("invalid subsonic.params")
+	}
+	for k, values := range q {
+		// Preserve non-reserved provider extensions while rejecting ambiguous query fields.
+		switch strings.ToLower(k) {
+		case "f", "v", "c", "query", "id", "artistcount", "songcount", "albumcount":
+			return "", fmt.Errorf("invalid subsonic.params")
+		}
+		if k == "" || len(values) != 1 || values[0] == "" {
+			return "", fmt.Errorf("invalid subsonic.params")
+		}
+	}
+	if q.Get("u") == "" || !((q.Get("p") != "" && q.Get("t") == "" && q.Get("s") == "") || (q.Get("p") == "" && q.Get("t") != "" && q.Get("s") != "")) {
+		return "", fmt.Errorf("subsonic.params requires u and either p or t+s")
+	}
+	return base, nil
 }
 
 // prepareTOML loads both the stored and effective configurations without writing files.

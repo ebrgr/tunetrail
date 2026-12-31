@@ -15,6 +15,22 @@ import (
 	"github.com/rs/zerolog"
 )
 
+// TestSubsonicRequestErrorRedactsCredentials checks that an invalid request cannot echo its query.
+func TestSubsonicRequestErrorRedactsCredentials(t *testing.T) {
+	const secret = "fixture-navidrome-password"
+	var logs bytes.Buffer
+	l := zerolog.New(&logs).Level(zerolog.DebugLevel)
+	client := &SubsonicClient{url: "http://127.0.0.1:1"}
+	var response SubsonicAlbumResponse
+	err := client.getEntity(logger.NewContext(&l), "/rest/search3?u=user&p="+secret+"\n", &response)
+	if err == nil || err.Error() != "Subsonic request could not be created" {
+		t.Fatal("expected a sanitized Subsonic request error")
+	}
+	if bytes.Contains(logs.Bytes(), []byte(secret)) {
+		t.Fatal("credential appeared in logs")
+	}
+}
+
 // TestProviderFailureDoesNotLogCredentials checks HTTP and transport errors with a fictional key.
 func TestProviderFailureDoesNotLogCredentials(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }))

@@ -91,10 +91,10 @@ func TestTOMLValidation(t *testing.T) {
 	}
 }
 
-// TestLegacyAndFileErrors verifies that missing TOML retains legacy parsing and missing _FILE fails.
+// TestLegacyAndFileErrors verifies legacy parsing for logs and MusicBrainz limits and rejects a missing _FILE.
 func TestLegacyAndFileErrors(t *testing.T) {
 	dir := t.TempDir()
-	env := map[string]string{CONFIG_DIR_ENV: dir, LOG_LEVEL_ENV: "unknown", MUSICBRAINZ_RATE_LIMIT_ENV: "bad", SUBSONIC_URL_ENV: "http://localhost"}
+	env := map[string]string{CONFIG_DIR_ENV: dir, LOG_LEVEL_ENV: "unknown", MUSICBRAINZ_RATE_LIMIT_ENV: "bad"}
 	r := &envReader{getenv: func(k string) string { return env[k] }}
 	doc, values, err := prepareTOML(r)
 	if err != nil || doc.Present || values != nil {

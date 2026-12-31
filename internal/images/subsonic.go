@@ -125,13 +125,14 @@ func (c *SubsonicClient) queue(ctx context.Context, req *http.Request) ([]byte, 
 	return result.Body, result.Err
 }
 
+// getEntity reads a Subsonic response and keeps credentials out of request errors.
 func (c *SubsonicClient) getEntity(ctx context.Context, endpoint string, result any) error {
 	l := logger.FromContext(ctx)
 	url := c.url + endpoint
 	l.Debug().Msg("Sending request to ImageSrc")
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
-		return fmt.Errorf("getEntity: %w", err)
+		return fmt.Errorf("Subsonic request could not be created")
 	}
 	l.Debug().Msg("Adding ImageSrc request to queue")
 	body, err := c.queue(ctx, req)

@@ -253,12 +253,13 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	cfg.disableDeezer = parseBool(getenv(DISABLE_DEEZER_ENV))
 	cfg.disableCAA = parseBool(getenv(DISABLE_COVER_ART_ARCHIVE_ENV))
 	cfg.disableMusicBrainz = parseBool(getenv(DISABLE_MUSICBRAINZ_ENV))
-	cfg.subsonicUrl = getenv(SUBSONIC_URL_ENV)
+	// Refuse a pair that can never work; an unreachable server is only reported later (#100).
 	cfg.subsonicParams = getenv(SUBSONIC_PARAMS_ENV)
-	cfg.subsonicEnabled = cfg.subsonicUrl != "" && cfg.subsonicParams != ""
-	if cfg.subsonicEnabled && (cfg.subsonicUrl == "" || cfg.subsonicParams == "") {
-		return nil, fmt.Errorf("loadConfig: invalid configuration: both %s and %s must be set in order to use subsonic image fetching", SUBSONIC_URL_ENV, SUBSONIC_PARAMS_ENV)
+	cfg.subsonicUrl, err = validateSubsonicPair(getenv(SUBSONIC_URL_ENV), cfg.subsonicParams)
+	if err != nil {
+		return nil, err
 	}
+	cfg.subsonicEnabled = cfg.subsonicUrl != ""
 	cfg.lastfmApiKey = getenv(LASTFM_API_KEY_ENV)
 	// Keep the master ingestion switch fixed for this process.
 	cfg.skipImport = parseBool(getenv(SKIP_IMPORT_ENV))

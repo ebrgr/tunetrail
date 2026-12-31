@@ -6,6 +6,10 @@
 
 - Signed-in accounts see a bar below the profile header when a newer TuneTrail version is available; the server asks GitHub once a day, sending only its version, and the check can be turned off in Server configuration (#141).
 
+### Fixed
+
+- TuneTrail starts and accepts listens while Navidrome is unavailable and uses its images and metadata again once it returns; setting only one of the Subsonic URL and parameters now stops startup with a clear message (#100).
+
 ## [0.2.0] - 2026-12-28
 
 This version changes how metadata is collected after an import (#85). The database schema does not change.
