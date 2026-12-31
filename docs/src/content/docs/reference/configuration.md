@@ -93,6 +93,7 @@ schema_version = 1
 
 [interface]
 show_news = true
+check_updates = true
 
 [logging]
 level = "info"
@@ -241,6 +242,12 @@ If the environment variable is defined without and with the suffix at the same t
 - TOML: `[interface] show_news = true`
 - Description: Automatically opens new release notes after an update for every visitor. Change this in **Server configuration → General**, beside the log level. Restart the server to apply a change; saving does not change the running process. An environment override locks the checkbox and shows its origin. The TOML key is written only when changed in the panel.
 - When disabled, no automatic request or popup occurs. Each visiting browser records the current version, so enabling the option again does not replay old updates. **About TuneTrail** always opens the release notes manually. The first visit remains silent, and the browser remembers viewed versions locally.
+
+##### TUNETRAIL_CHECK_UPDATES
+
+- Default: `true`
+- TOML: `[interface] check_updates = true`
+- Description: Asks GitHub for the latest TuneTrail release when the server starts and once a day. When it is newer than the running version, signed-in accounts see a bar below the profile header with a link to the release. The **×** hides that version in the current browser; a later version appears again. The request sends only the TuneTrail version as the User-Agent, nothing about accounts or listening. Change this in **Server configuration → General** and restart the server to apply. When disabled, no request is made.
 
 ##### TUNETRAIL_LOGIN_GATE (removed)
 

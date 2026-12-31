@@ -296,6 +296,15 @@ One-line explanation: basic server behavior: log verbosity and automatic release
 - **Persistence:** written to `conf.toml` only when the value changes.
 - **Effect:** disabled servers skip automatic requests and popups and advance each visiting browser's seen-version marker. About TuneTrail still opens the notes manually.
 
+### `interface.check_updates` — Announce new versions
+
+- **Environment variable:** `TUNETRAIL_CHECK_UPDATES` (also `_FILE`).
+- **Type:** boolean, shown as a checkbox.
+- **Default:** `true`.
+- **Restart needed:** yes.
+- **Precedence:** environment > `_FILE` > TOML > default. Overrides lock the checkbox.
+- **Effect:** asks GitHub for the latest release at startup and once a day; signed-in accounts see a bar when it is newer. Disabled servers make no request.
+
 ## Time (card: time)
 
 One-line explanation: the application-wide forced time zone (`internal/adminui/settings.go:104`).

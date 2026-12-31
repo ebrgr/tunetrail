@@ -65,6 +65,8 @@ func getTestGetenv() func(string) string {
 			return "https://relay.invalid/1"
 		case "KOITO_LBZ_RELAY_TOKEN":
 			return "fictional-removed-token"
+		case cfg.CHECK_UPDATES_ENV: // tests never contact GitHub
+			return "false"
 		case cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.DISABLE_MUSICBRAINZ_ENV, cfg.SKIP_IMPORT_ENV:
 			return "true"
 		default:

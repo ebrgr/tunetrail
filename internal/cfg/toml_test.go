@@ -286,6 +286,7 @@ func TestEveryManagedSettingHasATOMLKey(t *testing.T) {
 	doc, err := decodeTOML([]byte(`schema_version = 1
 [interface]
 show_news = true
+check_updates = true
 [logging]
 level = "debug"
 structured = false

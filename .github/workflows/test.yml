@@ -94,7 +94,7 @@ jobs:
           smoke tunetrail-ci \
             -e TUNETRAIL_DEFAULT_PASSWORD="$(openssl rand -hex 24)" \
             -e TUNETRAIL_LOG_LEVEL=warn -e TUNETRAIL_SKIP_IMPORT=true \
-            -e TUNETRAIL_DISABLE_MUSICBRAINZ=true -e TUNETRAIL_DISABLE_DEEZER=true \
+            -e TUNETRAIL_DISABLE_MUSICBRAINZ=true -e TUNETRAIL_DISABLE_DEEZER=true -e TUNETRAIL_CHECK_UPDATES=false \
             -e TUNETRAIL_DISABLE_COVER_ART_ARCHIVE=true
           docker exec tunetrail-ci sh -c '! apk info -e vips >/dev/null 2>&1 && test -s /etc/ssl/certs/ca-certificates.crt && test -f /etc/tunetrail/tunetrail.db'
           # Read logs first: grep -q closing the pipe early would fail under pipefail.
@@ -106,7 +106,7 @@ jobs:
             -e TUNETRAIL_CONFIG_DIR=/data \
             -e TUNETRAIL_DEFAULT_PASSWORD="$(openssl rand -hex 24)" \
             -e TUNETRAIL_LOG_LEVEL=warn -e TUNETRAIL_SKIP_IMPORT=true \
-            -e TUNETRAIL_DISABLE_MUSICBRAINZ=true -e TUNETRAIL_DISABLE_DEEZER=true \
+            -e TUNETRAIL_DISABLE_MUSICBRAINZ=true -e TUNETRAIL_DISABLE_DEEZER=true -e TUNETRAIL_CHECK_UPDATES=false \
             -e TUNETRAIL_DISABLE_COVER_ART_ARCHIVE=true
           docker exec tunetrail-ci-custom sh -c 'test -f /data/tunetrail.db && test ! -e /etc/tunetrail/tunetrail.db'
           logs=$(docker logs tunetrail-ci-custom 2>&1)

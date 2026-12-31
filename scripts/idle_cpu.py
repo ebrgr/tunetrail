@@ -328,7 +328,7 @@ class Fixture:
         self.sources = Sources(fail=name == "failed")
         self.settings = {"TUNETRAIL_DISABLE_MUSICBRAINZ": "false", "TUNETRAIL_MUSICBRAINZ_URL": self.sources.url,
                          "TUNETRAIL_ENRICHMENT_ENABLED": "true", "TUNETRAIL_ENRICHMENT_HISTORY_ENABLED": "true",
-                         "TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP": "false", "TUNETRAIL_SHOW_NEWS": "false",
+                         "TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP": "false", "TUNETRAIL_SHOW_NEWS": "false", "TUNETRAIL_CHECK_UPDATES": "false",
                          "TUNETRAIL_LOG_LEVEL": "debug", "TUNETRAIL_ENABLE_STRUCTURED_LOGGING": "true", "TUNETRAIL_FORCE_TZ": "UTC"}
         # The active queue must last, so it keeps the default pace from the start.
         self.server = validation.Server(binary, root / name, environment={**self.settings, **({} if name == "active" else FAST)})

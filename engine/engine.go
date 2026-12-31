@@ -26,6 +26,7 @@ import (
 	"github.com/ebrgr/tunetrail/internal/relay"
 	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 	"github.com/ebrgr/tunetrail/internal/relayoutbox"
+	"github.com/ebrgr/tunetrail/internal/updatecheck"
 	"github.com/ebrgr/tunetrail/internal/utils"
 	"github.com/ebrgr/tunetrail/internal/webassets"
 	"github.com/go-chi/chi/v5"
@@ -328,6 +329,11 @@ func Run(
 	// The shutdown cancels these tasks before the database closes (#86).
 	tasksCtx, stopTasks := context.WithCancel(ctx)
 	defer stopTasks()
+
+	// #141: ask GitHub for a newer release in the background; no page or startup step waits for it.
+	if cfg.CheckUpdates() {
+		go updatecheck.Run(tasksCtx)
+	}
 
 	l.Debug().Msg("Engine: Checking import configuration")
 	// The cover search starts after the folder import, so it cannot give a restored item a guessed

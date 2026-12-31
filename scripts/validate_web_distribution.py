@@ -20,7 +20,7 @@ def environment(data):
     env.pop('TUNETRAIL_WEB_DIR', None)
     env.update(TUNETRAIL_CONFIG_DIR=str(data), TUNETRAIL_DEFAULT_PASSWORD='fixture-password',
                TUNETRAIL_BIND_ADDR='127.0.0.1', TUNETRAIL_SKIP_IMPORT='true',
-               TUNETRAIL_DISABLE_MUSICBRAINZ='true', TUNETRAIL_DISABLE_DEEZER='true',
+               TUNETRAIL_DISABLE_MUSICBRAINZ='true', TUNETRAIL_DISABLE_DEEZER='true', TUNETRAIL_CHECK_UPDATES='false',
                TUNETRAIL_DISABLE_COVER_ART_ARCHIVE='true', TUNETRAIL_LOG_LEVEL='error')
     return env
 

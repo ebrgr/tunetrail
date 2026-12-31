@@ -102,6 +102,7 @@ var settingsFields = []settingSpec{
 	{settings.LOG_LEVEL_ENV, "Log level", "Controls the detail written to the application log.", "level", "general"},
 	// This ordinary managed boolean deliberately requires a restart.
 	{settings.SHOW_NEWS_ENV, "Open release notes automatically", "Show new release notes after an update. About TuneTrail remains available when disabled. Restart to apply.", "checkbox", "general"},
+	{settings.CHECK_UPDATES_ENV, "Announce new versions", "Ask GitHub once a day for the latest release and show a bar to signed-in accounts when it is newer. Only the TuneTrail version is sent. Restart to apply.", "checkbox", "general"},
 	{settings.ENABLE_STRUCTURED_LOGGING_ENV, "Structured logging", "Write logs as JSON. Restart to apply.", "checkbox", "general"},
 	{settings.MUSICBRAINZ_URL_ENV, "MusicBrainz URL", "Base URL of the MusicBrainz server.", "text", "musicbrainz"},
 	{settings.MUSICBRAINZ_RATE_LIMIT_ENV, "MusicBrainz rate limit", "Requests per second; the official server requires 1.", "number", "musicbrainz"},

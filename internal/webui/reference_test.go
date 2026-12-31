@@ -84,7 +84,7 @@ func (referenceSettings) EnrichmentSettings(values map[string]string) []cfg.Enri
 
 func (referenceSettings) Read(context.Context) (cfg.SettingsSnapshot, error) {
 	// The presentation fixture includes the enabled default without reading operational settings.
-	values := map[string]string{cfg.ENABLE_STRUCTURED_LOGGING_ENV: "false", cfg.SHOW_NEWS_ENV: "true", "TUNETRAIL_ENRICHMENT_ENABLED": "true", "TUNETRAIL_ENRICHMENT_HISTORY_ENABLED": "true"}
+	values := map[string]string{cfg.ENABLE_STRUCTURED_LOGGING_ENV: "false", cfg.SHOW_NEWS_ENV: "true", cfg.CHECK_UPDATES_ENV: "true", "TUNETRAIL_ENRICHMENT_ENABLED": "true", "TUNETRAIL_ENRICHMENT_HISTORY_ENABLED": "true"}
 	for _, source := range []string{"NAVIDROME", "MUSICBRAINZ", "LISTENBRAINZ"} {
 		prefix := "TUNETRAIL_ENRICHMENT_" + source
 		values[prefix+"_ENABLED"] = "true"

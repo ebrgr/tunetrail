@@ -171,7 +171,7 @@ def start(args):
                # No outbound traffic: sources, enrichment, startup backfill, news and imports stay off.
                TUNETRAIL_DISABLE_MUSICBRAINZ="true", TUNETRAIL_DISABLE_DEEZER="true", TUNETRAIL_DISABLE_COVER_ART_ARCHIVE="true",
                TUNETRAIL_ENRICHMENT_ENABLED="false", TUNETRAIL_ENRICHMENT_HISTORY_ENABLED="false",
-               TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP="false", TUNETRAIL_SHOW_NEWS="false", TUNETRAIL_SKIP_IMPORT="true",
+               TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP="false", TUNETRAIL_SHOW_NEWS="false", TUNETRAIL_CHECK_UPDATES="false", TUNETRAIL_SKIP_IMPORT="true",
                TUNETRAIL_DISABLE_RATE_LIMIT="true")
     with open(root / "server.log", "ab") as log:
         os.chmod(root / "server.log", 0o600)

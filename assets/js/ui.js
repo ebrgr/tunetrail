@@ -128,3 +128,24 @@ document.addEventListener('pointerdown', event => {
     opener = null;
   });
 })();
+
+// #141: the server announces a newer release; each browser remembers only the version it dismissed.
+(() => {
+  const bar = document.querySelector('[data-update-version]');
+  if (!bar) return;
+  const key = 'tunetrail.update.dismissed';
+  const version = bar.dataset.updateVersion;
+  function refresh() {
+    let dismissed = null;
+    try { dismissed = localStorage.getItem(key); } catch { /* Storage can be disabled. */ }
+    if (dismissed === version) bar.hidden = true;
+    return dismissed === version;
+  }
+  if (!refresh()) bar.hidden = false;
+  // A page restored by Back must respect a dismissal made on a later page.
+  window.addEventListener('pageshow', refresh);
+  bar.querySelector('[data-update-dismiss]').addEventListener('click', () => {
+    bar.hidden = true;
+    try { localStorage.setItem(key, version); } catch { /* It stays hidden on this page only. */ }
+  });
+})();

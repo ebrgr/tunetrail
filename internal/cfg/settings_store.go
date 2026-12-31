@@ -95,7 +95,7 @@ func managedFromConfig(c *config) map[string]string {
 		tz = c.forceTZ.String()
 	}
 	// Keep the active automatic-opening flag pinned to startup until restart.
-	values := map[string]string{ENABLE_STRUCTURED_LOGGING_ENV: strconv.FormatBool(c.structuredLogging), SHOW_NEWS_ENV: strconv.FormatBool(c.showNews), LOG_LEVEL_ENV: level, MUSICBRAINZ_URL_ENV: c.musicBrainzUrl, MUSICBRAINZ_RATE_LIMIT_ENV: strconv.Itoa(c.musicBrainzRateLimit), DISABLE_MUSICBRAINZ_ENV: strconv.FormatBool(c.disableMusicBrainz), DISABLE_DEEZER_ENV: strconv.FormatBool(c.disableDeezer), DISABLE_COVER_ART_ARCHIVE_ENV: strconv.FormatBool(c.disableCAA), LASTFM_API_KEY_ENV: c.lastfmApiKey, SUBSONIC_URL_ENV: c.subsonicUrl, SUBSONIC_PARAMS_ENV: c.subsonicParams, FORCE_TZ: tz, RelayAllowHTTPKey: strconv.FormatBool(c.relayHTTP), RelayAllowPrivateKey: strconv.FormatBool(c.relayPrivate)}
+	values := map[string]string{ENABLE_STRUCTURED_LOGGING_ENV: strconv.FormatBool(c.structuredLogging), SHOW_NEWS_ENV: strconv.FormatBool(c.showNews), CHECK_UPDATES_ENV: strconv.FormatBool(c.checkUpdates), LOG_LEVEL_ENV: level, MUSICBRAINZ_URL_ENV: c.musicBrainzUrl, MUSICBRAINZ_RATE_LIMIT_ENV: strconv.Itoa(c.musicBrainzRateLimit), DISABLE_MUSICBRAINZ_ENV: strconv.FormatBool(c.disableMusicBrainz), DISABLE_DEEZER_ENV: strconv.FormatBool(c.disableDeezer), DISABLE_COVER_ART_ARCHIVE_ENV: strconv.FormatBool(c.disableCAA), LASTFM_API_KEY_ENV: c.lastfmApiKey, SUBSONIC_URL_ENV: c.subsonicUrl, SUBSONIC_PARAMS_ENV: c.subsonicParams, FORCE_TZ: tz, RelayAllowHTTPKey: strconv.FormatBool(c.relayHTTP), RelayAllowPrivateKey: strconv.FormatBool(c.relayPrivate)}
 	for k, def := range managedDefaults {
 		if strings.HasPrefix(k, "TUNETRAIL_ENRICHMENT_") {
 			values[k] = def

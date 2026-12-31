@@ -230,7 +230,7 @@ body[data-admin-ui] { padding-bottom: var(--nav-bottom); }
 }
 /* ISSUE-156: the profile header shares the single navigation offset. */
 @media(min-width:40rem) {
-  body > .profile-header { width: auto; margin-left: var(--nav-width); }
+  body > .profile-header,body > .update-bar { width: auto; margin-left: var(--nav-width); }
 }
 
 /* Server configuration reuses the administrative shell and stacks field state clearly. */

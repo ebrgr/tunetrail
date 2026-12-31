@@ -98,6 +98,7 @@ class Server:
         if self.legacy_env:
             settings = {k.replace("TUNETRAIL_", "KOITO_", 1) if k.startswith("TUNETRAIL_") and k not in ("TUNETRAIL_WEB_DIR", "TUNETRAIL_LANGS_DIR") else k: v for k, v in settings.items()}
         self.env.update(settings)
+        self.env.setdefault("TUNETRAIL_CHECK_UPDATES", "false")  # no KOITO_ alias; never contact GitHub
         for prefix in ('TUNETRAIL_', 'KOITO_'):
             password = settings.get(prefix + 'DEFAULT_PASSWORD')
             if password:

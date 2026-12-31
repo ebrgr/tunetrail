@@ -70,7 +70,7 @@ jobs:
           docker run -d --name tunetrail-release-smoke -p 127.0.0.1:14110:4110 \
             -e TUNETRAIL_DEFAULT_PASSWORD="$(openssl rand -hex 24)" \
             -e TUNETRAIL_LOG_LEVEL=warn -e TUNETRAIL_SKIP_IMPORT=true \
-            -e TUNETRAIL_DISABLE_MUSICBRAINZ=true -e TUNETRAIL_DISABLE_DEEZER=true \
+            -e TUNETRAIL_DISABLE_MUSICBRAINZ=true -e TUNETRAIL_DISABLE_DEEZER=true -e TUNETRAIL_CHECK_UPDATES=false \
             -e TUNETRAIL_DISABLE_COVER_ART_ARCHIVE=true "$IMAGE"
           trap 'docker rm -f tunetrail-release-smoke >/dev/null' EXIT
           healthy=false

@@ -53,7 +53,7 @@ def main():
                '--health-retries=15', '-p', '127.0.0.1::4110', '-v', f'{volume}:/etc/tunetrail',
                '-e', 'TUNETRAIL_DEFAULT_USERNAME=default', '-e', 'TUNETRAIL_DEFAULT_PASSWORD=fictional-validation-password',
                '-e', 'TUNETRAIL_FORCE_TZ=America/Sao_Paulo', '-e', 'TUNETRAIL_SKIP_IMPORT=true',
-               '-e', 'TUNETRAIL_DISABLE_MUSICBRAINZ=true', '-e', 'TUNETRAIL_DISABLE_DEEZER=true',
+               '-e', 'TUNETRAIL_DISABLE_MUSICBRAINZ=true', '-e', 'TUNETRAIL_DISABLE_DEEZER=true', '-e', 'TUNETRAIL_CHECK_UPDATES=false',
                '-e', 'TUNETRAIL_DISABLE_COVER_ART_ARCHIVE=true', '-e', 'TUNETRAIL_LOG_LEVEL=warn', args.image)
         created_container = True
         address = docker('port', container, '4110/tcp').stdout.strip().splitlines()[0]

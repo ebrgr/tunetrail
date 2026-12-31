@@ -39,7 +39,8 @@ func ManagedSettingNames() []string {
 }
 
 var settingFields = map[string]settingField{
-	SHOW_NEWS_ENV: {"interface", "show_news", "bool"},
+	SHOW_NEWS_ENV:     {"interface", "show_news", "bool"},
+	CHECK_UPDATES_ENV: {"interface", "check_updates", "bool"},
 	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE": {"enrichment", "listenbrainz_per_minute", "int"},
 	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE":  {"enrichment", "musicbrainz_per_minute", "int"},
 	"TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE":    {"enrichment", "navidrome_per_minute", "int"},

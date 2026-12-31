@@ -34,7 +34,8 @@ type Document struct {
 
 type tomlDocument struct {
 	Interface struct {
-		ShowNews *bool `toml:"show_news"`
+		ShowNews     *bool `toml:"show_news"`
+		CheckUpdates *bool `toml:"check_updates"`
 	} `toml:"interface"`
 	Version *int `toml:"schema_version"`
 	Logging struct {
@@ -85,6 +86,7 @@ type tomlDocument struct {
 
 var managedDefaults = map[string]string{
 	SHOW_NEWS_ENV:                                  "true",
+	CHECK_UPDATES_ENV:                              "true",
 	ENABLE_STRUCTURED_LOGGING_ENV:                  "false",
 	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE": "60",
 	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE":  "60",
@@ -247,6 +249,7 @@ func documentValues(d *tomlDocument) map[string]string {
 	}
 	// The optional pointer distinguishes an absent key from an explicit false.
 	putBool(SHOW_NEWS_ENV, d.Interface.ShowNews)
+	putBool(CHECK_UPDATES_ENV, d.Interface.CheckUpdates)
 	putString(LOG_LEVEL_ENV, d.Logging.Level)
 	// Structured logging is a startup setting with the same precedence as the log level.
 	putBool(ENABLE_STRUCTURED_LOGGING_ENV, d.Logging.Structured)
@@ -354,7 +357,7 @@ func validateManaged(v map[string]string) error {
 	if strings.EqualFold(u.Hostname(), "musicbrainz.org") && (port == "" || (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80")) && rate != 1 {
 		return fmt.Errorf("official MusicBrainz requires rate_limit 1")
 	}
-	for _, key := range []string{ENABLE_STRUCTURED_LOGGING_ENV, SHOW_NEWS_ENV, DISABLE_MUSICBRAINZ_ENV, DISABLE_DEEZER_ENV, DISABLE_COVER_ART_ARCHIVE_ENV, RelayAllowHTTPKey, RelayAllowPrivateKey} {
+	for _, key := range []string{ENABLE_STRUCTURED_LOGGING_ENV, SHOW_NEWS_ENV, CHECK_UPDATES_ENV, DISABLE_MUSICBRAINZ_ENV, DISABLE_DEEZER_ENV, DISABLE_COVER_ART_ARCHIVE_ENV, RelayAllowHTTPKey, RelayAllowPrivateKey} {
 		if v[key] != "true" && v[key] != "false" {
 			return fmt.Errorf("%s must be true or false", key)
 		}

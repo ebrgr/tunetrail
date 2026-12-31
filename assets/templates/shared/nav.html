@@ -129,6 +129,16 @@
         <span>{{tr "ui.listening_profile" "Listening profile"}} · /{{.Profile.Slug}}</span>
       </div>
     </header>
+    {{- /* #141: ui.js reveals the bar unless this browser dismissed the version. */}}
+    {{- with .Update}}
+    <aside class="update-bar" data-update-version="{{.Version}}" aria-label="TuneTrail {{.Version}} {{tr "ui.update_available" "available"}}" hidden>
+      <p>TuneTrail {{.Version}} {{tr "ui.update_available" "available"}}
+        <a href="{{.URL}}" target="_blank" rel="noopener">{{tr "ui.update_release" "View release"}} ↗
+          {{- /**/}}<span class="sr-only"> ({{tr "ui.opens_new_tab" "opens in a new tab"}})</span></a></p>
+      <button type="button" data-update-dismiss aria-label="{{tr "ui.update_dismiss" "Don't show this version again"}}"
+        title="{{tr "ui.update_dismiss" "Don't show this version again"}}">×</button>
+    </aside>
+    {{- end}}
   {{end}}
 {{end}}
 

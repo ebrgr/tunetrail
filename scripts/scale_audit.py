@@ -718,7 +718,7 @@ def run(args):
     sources = idle_cpu.Sources()
     settings = {"TUNETRAIL_DEFAULT_USERNAME": PROFILES[0], "TUNETRAIL_DISABLE_MUSICBRAINZ": "false", "TUNETRAIL_MUSICBRAINZ_URL": sources.url,
                 "TUNETRAIL_ENRICHMENT_ENABLED": "true", "TUNETRAIL_ENRICHMENT_HISTORY_ENABLED": "true", "TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP": "false",
-                "TUNETRAIL_SHOW_NEWS": "false", "TUNETRAIL_FORCE_TZ": "UTC", "TUNETRAIL_LOG_LEVEL": "warn"}
+                "TUNETRAIL_SHOW_NEWS": "false", "TUNETRAIL_CHECK_UPDATES": "false", "TUNETRAIL_FORCE_TZ": "UTC", "TUNETRAIL_LOG_LEVEL": "warn"}
     report = {"started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "hardware": idle_cpu.hardware(),
               "revision": subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True).stdout.strip(),
               "settings": {"listens": args.listens, "tracks": args.tracks, "feedback": args.feedback, "repeat": args.repeat, "slow_s": args.slow}, "budgets": BUDGETS, "types": TYPES, "load": {}}

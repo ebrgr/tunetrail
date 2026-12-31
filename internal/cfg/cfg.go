@@ -29,6 +29,7 @@ const (
 	ENABLE_STRUCTURED_LOGGING_ENV  = settings.ENABLE_STRUCTURED_LOGGING_ENV
 	LOG_LEVEL_ENV                  = settings.LOG_LEVEL_ENV
 	SHOW_NEWS_ENV                  = settings.SHOW_NEWS_ENV
+	CHECK_UPDATES_ENV              = settings.CHECK_UPDATES_ENV
 	MUSICBRAINZ_URL_ENV            = settings.MUSICBRAINZ_URL_ENV
 	MUSICBRAINZ_RATE_LIMIT_ENV     = settings.MUSICBRAINZ_RATE_LIMIT_ENV
 	CONFIG_DIR_ENV                 = "KOITO_CONFIG_DIR"
@@ -71,6 +72,7 @@ type config struct {
 	defaultUsername        string
 	defaultTheme           string
 	showNews               bool
+	checkUpdates           bool
 	disableDeezer          bool
 	disableCAA             bool
 	disableMusicBrainz     bool
@@ -297,6 +299,15 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 		return nil, fmt.Errorf("%s must be true or false", SHOW_NEWS_ENV)
 	}
 	cfg.showNews = showNews == "true"
+	// The daily question to GitHub about a newer release is also fixed at startup (#141).
+	checkUpdates := getenv(CHECK_UPDATES_ENV)
+	if checkUpdates == "" {
+		checkUpdates = managedDefaults[CHECK_UPDATES_ENV]
+	}
+	if checkUpdates != "true" && checkUpdates != "false" {
+		return nil, fmt.Errorf("%s must be true or false", CHECK_UPDATES_ENV)
+	}
+	cfg.checkUpdates = checkUpdates == "true"
 
 	cfg.configDir = getenv(CONFIG_DIR_ENV)
 	if cfg.configDir == "" {

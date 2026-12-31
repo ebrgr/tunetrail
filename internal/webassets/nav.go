@@ -7,6 +7,7 @@ import (
 
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/models"
+	"github.com/ebrgr/tunetrail/internal/updatecheck"
 )
 
 // NavProfile is the profile shown by the shared sidebar, whatever page model it came from.
@@ -110,3 +111,11 @@ func (n Nav) DefaultPeriods() []NavPeriod {
 
 // AutomaticNews shares the server startup switch with every visitor, including administration.
 func (n Nav) AutomaticNews() bool { return cfg.ShowNews() }
+
+// Update returns the newer release for any signed-in account; visitors never see it (#141).
+func (n Nav) Update() *updatecheck.Release {
+	if n.Account == nil {
+		return nil
+	}
+	return updatecheck.Available()
+}

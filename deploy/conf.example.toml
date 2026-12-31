@@ -2,9 +2,11 @@
 # All values here are fictional examples. Environment variables take precedence.
 schema_version = 1
 
-# Restart after changing automatic release-note opening.
+# Restart after changing these options.
 [interface]
 show_news = true
+# Ask GitHub once a day for a newer release.
+check_updates = true
 
 [logging]
 level = "info"

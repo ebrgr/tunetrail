@@ -19,7 +19,7 @@ import (
 
 // newsSettingsSnapshot supplies only the two general controls, with explicit startup state.
 func newsSettingsSnapshot() cfg.SettingsSnapshot {
-	return cfg.SettingsSnapshot{Revision: strings.Repeat("a", 64), Saved: map[string]string{cfg.LOG_LEVEL_ENV: "info", cfg.SHOW_NEWS_ENV: "true", cfg.FORCE_TZ: "", cfg.ENABLE_STRUCTURED_LOGGING_ENV: "false"}, Effective: map[string]string{cfg.LOG_LEVEL_ENV: "info", cfg.SHOW_NEWS_ENV: "true", cfg.FORCE_TZ: "", cfg.ENABLE_STRUCTURED_LOGGING_ENV: "false"}, Active: map[string]string{cfg.LOG_LEVEL_ENV: "info", cfg.SHOW_NEWS_ENV: "true", cfg.FORCE_TZ: "", cfg.ENABLE_STRUCTURED_LOGGING_ENV: "false"}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}, Sources: map[string]string{}}
+	return cfg.SettingsSnapshot{Revision: strings.Repeat("a", 64), Saved: map[string]string{cfg.LOG_LEVEL_ENV: "info", cfg.SHOW_NEWS_ENV: "true", cfg.CHECK_UPDATES_ENV: "true", cfg.FORCE_TZ: "", cfg.ENABLE_STRUCTURED_LOGGING_ENV: "false"}, Effective: map[string]string{cfg.LOG_LEVEL_ENV: "info", cfg.SHOW_NEWS_ENV: "true", cfg.CHECK_UPDATES_ENV: "true", cfg.FORCE_TZ: "", cfg.ENABLE_STRUCTURED_LOGGING_ENV: "false"}, Active: map[string]string{cfg.LOG_LEVEL_ENV: "info", cfg.SHOW_NEWS_ENV: "true", cfg.CHECK_UPDATES_ENV: "true", cfg.FORCE_TZ: "", cfg.ENABLE_STRUCTURED_LOGGING_ENV: "false"}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}, Sources: map[string]string{}}
 }
 
 // TestNewsSettingsCheckboxLocalizationAndLock verifies the native control and ordinary field metadata.
@@ -81,7 +81,7 @@ func TestNewsSettingsUncheckedAndUnchanged(t *testing.T) {
 			t.Fatal(err)
 		}
 		identity := admin.Identity{User: &models.User{ID: 1, Username: "admin", Role: models.UserRoleAdmin}, SessionID: uuid.New()}
-		values := url.Values{"revision": {recorder.state.Revision}, "tab": {"general"}, cfg.LOG_LEVEL_ENV: {"info"}, cfg.FORCE_TZ: {""}}
+		values := url.Values{"revision": {recorder.state.Revision}, "tab": {"general"}, cfg.LOG_LEVEL_ENV: {"info"}, cfg.FORCE_TZ: {""}, cfg.CHECK_UPDATES_ENV: {"true"}}
 		if checked {
 			values.Set(cfg.SHOW_NEWS_ENV, "true")
 		}
