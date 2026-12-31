@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+Happy New Year, and thank you for listening with TuneTrail!
+
+This version adds sign-in to Navidrome with an API key, shows Now playing at once and does much less work when idle. The database schema does not change.
+
+**Navidrome API key:** paste a key created in Navidrome instead of using a username and password. It works in Server configuration and in `conf.toml`, on servers that support OpenSubsonic API keys, such as recent versions of Navidrome (#97).
+
+**Navidrome problems no longer stop the server:** TuneTrail now starts and accepts listens when Navidrome is unavailable or its settings are wrong. The log says what is wrong, such as a missing setting, a refused connection or a wrong password. When Navidrome was only offline, its images and metadata work again once it returns, without a restart (#100, #154).
+
+**Now playing:** a new track appears at once with the player's own title, artist and album, and its cover and links follow. It now uses the same rules as your history, so it no longer creates duplicates (#102, #152).
+
+**Less work when idle:** an idle server now makes about 80% fewer database queries and uses over 40% less CPU than 0.2.0 (#101). In a test with 400 processed listens and nobody connected:
+
+| Idle server | 0.2.0 | 0.3.0 |
+| --- | ---: | ---: |
+| Database queries by background tasks, per minute | 72 | 14 |
+| CPU, percent of one core | 0.111% | 0.063% |
+| Process wakeups per second | 22.3 | 12.4 |
+
+**Large histories:** with 200,000 generated listens, loading the data of Home for "All time" after a new listen drops from 2.9 s to 1.2 s. Small histories stay as fast as before (#108).
+
+**New version notice:** signed-in accounts see a bar when a newer version is available. The server asks GitHub once a day, and the check can be turned off (#141).
+
+**Before updating:** `TUNETRAIL_ARTIST_SEPARATORS_REGEX` was removed. If you set it, you can delete it from your configuration (#152).
+
 ### Added
 
 - Signed-in accounts see a bar below the profile header when a newer TuneTrail version is available; the server asks GitHub once a day, sending only its version, and the check can be turned off in Server configuration (#141).
