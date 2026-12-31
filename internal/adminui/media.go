@@ -676,78 +676,22 @@ func (h *Handler) mediaAction(w http.ResponseWriter, r *http.Request, identity a
 		h.fail(w, db.ErrConflict)
 		return
 	}
+	m := mediaMutation{identity: identity, profile: p, kind: kind, id: id, action: action, form: f, returnTo: returnTo}
 	switch action {
 	case "alias-add", "alias-primary", "alias-delete":
-		if !fields(f, "profile_id", "profile_slug", "alias") {
-			err = db.ErrInvalidInput
-			break
-		}
-		op := strings.TrimPrefix(action, "alias-")
-		err = admin.EditAlias(r.Context(), h.store, identity.User, kind, id, op, f.SingleValue("alias"))
+		err = h.editMediaAlias(r, m)
 	case "metadata":
-		if !fields(f, "profile_id", "profile_slug", "mbid", "various") {
-			err = db.ErrInvalidInput
-			break
-		}
-		var various *bool
-		if kind == "album" {
-			v := f.SingleValue("various")
-			if v != "0" && v != "1" {
-				err = db.ErrInvalidInput
-				break
-			}
-			b := v == "1"
-			various = &b
-		}
-		err = admin.UpdateMediaMetadata(r.Context(), h.store, identity.User, kind, id, f.SingleValue("mbid"), various)
+		err = h.updateMediaMetadata(r, m)
 	case "recording-mbid":
-		if kind != "track" || !fields(f, "profile_id", "profile_slug", "mbid") {
-			err = db.ErrInvalidInput
-			break
-		}
-		err = admin.SetOccurrenceRecordingMBID(r.Context(), h.store, identity.User, id, f.SingleValue("mbid"))
+		err = h.setMediaRecordingMBID(r, m)
 	case "merge-undo":
 		err = h.undoTrackMerge(r, identity, p, f, kind, id)
 	case "credit-link":
-		if kind != "track" || !fields(f, "profile_id", "profile_slug", "position", "credit_name", "artist_id") {
-			err = db.ErrInvalidInput
-			break
-		}
-		var artist int32
-		artist, err = parseID(f.SingleValue("artist_id"))
-		position, positionErr := strconv.Atoi(f.SingleValue("position"))
-		if positionErr != nil || position < 0 {
-			err = db.ErrInvalidInput
-		}
-		if err == nil {
-			err = admin.LinkOccurrenceCredit(r.Context(), h.store, identity.User, id, position, f.SingleValue("credit_name"), artist)
-		}
+		err = h.linkMediaCredit(r, m)
 	case "artist-add", "artist-remove":
-		if kind != "track" || !fields(f, "profile_id", "profile_slug", "artist_id") {
-			err = db.ErrInvalidInput
-			break
-		}
-		var artist int32
-		artist, err = parseID(f.SingleValue("artist_id"))
-		if err == nil {
-			err = admin.ChangeTrackArtist(r.Context(), h.store, identity.User, id, artist, action == "artist-add")
-		}
+		err = h.changeMediaTrackArtist(r, m)
 	case "primary-artist":
-		if !fields(f, "profile_id", "profile_slug", "artist_id", "primary") {
-			err = db.ErrInvalidInput
-			break
-		}
-		var a int32
-		a, err = parseID(f.SingleValue("artist_id"))
-		if err != nil {
-			break
-		}
-		v := f.SingleValue("primary")
-		if v != "0" && v != "1" {
-			err = db.ErrInvalidInput
-			break
-		}
-		err = admin.SetMediaArtistPrimary(r.Context(), h.store, identity.User, kind, id, a, v == "1")
+		err = h.setMediaPrimaryArtist(r, m)
 	case "listen-add":
 		if kind != "track" || !fields(f, "profile_id", "profile_slug", "local_time", "timezone", "offset") {
 			err = db.ErrInvalidInput
