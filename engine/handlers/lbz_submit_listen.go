@@ -343,11 +343,16 @@ func writeListenOK(w http.ResponseWriter) {
 // nowPlayingRelaySlots bounds best-effort work without delaying the player.
 var nowPlayingRelaySlots = make(chan struct{}, 4)
 
+// NowPlayingRelayStore selects the approved destination of a playing-now notice. It stays out of
+// submitListenHandlerStore because the notice is best effort: without it nothing is forwarded.
+// The production store must have it, and the engine checks that at build time (#106).
+type NowPlayingRelayStore interface {
+	NowPlayingRelayTarget(context.Context, int32) (string, string, relay.NetworkPolicy, error)
+}
+
 // relayListenRequest schedules a single policy-checked attempt when capacity is available.
 func relayListenRequest(ctx context.Context, store submitListenHandlerStore, profile int32, body []byte, l *zerolog.Logger) {
-	target, ok := store.(interface {
-		NowPlayingRelayTarget(context.Context, int32) (string, string, relay.NetworkPolicy, error)
-	})
+	target, ok := store.(NowPlayingRelayStore)
 	if !ok {
 		return
 	}

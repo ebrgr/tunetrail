@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/ebrgr/tunetrail/engine/handlers"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/db"
@@ -14,6 +15,13 @@ import (
 // narrower than the production store or because tests use partial stores. A renamed method
 // would only turn the feature off. These checks make it a build error instead (#106). They
 // live here because only engine may import the SQLite store.
+
+// engine/handlers
+var (
+	_ handlers.NowPlayingRelayStore = (*sqlite.Sqlite)(nil)
+	_ handlers.RelayManagementStore = (*sqlite.Sqlite)(nil)
+	_ db.ListeningImageStore        = (*sqlite.Sqlite)(nil)
+)
 
 // internal/admin
 var (

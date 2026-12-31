@@ -15,7 +15,8 @@ import (
 )
 
 // imageAccessStore covers profile resolution, session authorization and image association.
-// Listening eligibility stays an optional capability, checked per request.
+// Listening eligibility is looked up per request, and a store without it serves no image. The
+// production store must have it, and the engine checks that at build time (#106).
 type imageAccessStore interface {
 	db.ProfileStore
 	db.UserStore
