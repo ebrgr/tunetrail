@@ -37,7 +37,7 @@ var aliasedKeys = []string{
 	SUBSONIC_PARAMS_ENV, LASTFM_API_KEY_ENV, SKIP_IMPORT_ENV,
 	CORS_ORIGINS_ENV, DISABLE_RATE_LIMIT_ENV, THROTTLE_IMPORTS_MS,
 	IMPORT_BEFORE_UNIX_ENV, IMPORT_AFTER_UNIX_ENV, FETCH_IMAGES_DURING_IMPORT_ENV,
-	ARTIST_SEPARATORS_ENV, FORCE_TZ, BACKFILL_MEDIA_ON_STARTUP_ENV,
+	FORCE_TZ, BACKFILL_MEDIA_ON_STARTUP_ENV,
 }
 
 // removedLoginGateNames are the names the removed LOGIN_GATE setting accepted
@@ -60,6 +60,13 @@ var removedRelayNames = func() []string {
 	return names
 }()
 
+// removedArtistSeparatorNames are the names of the setting that split guests out of the artist name of a
+// playing-now notice (#152). Notices follow the rules of listens, which keep the text whole.
+var removedArtistSeparatorNames = []string{
+	"TUNETRAIL_ARTIST_SEPARATORS_REGEX", "KOITO_ARTIST_SEPARATORS_REGEX",
+	"TUNETRAIL_ARTIST_SEPARATORS_REGEX_FILE", "KOITO_ARTIST_SEPARATORS_REGEX_FILE",
+}
+
 // removedVariableNotices reports removed variables that are still defined, so
 // operators see why the setting no longer applies. It checks presence only and
 // never reads the value: conflicting prefixes and unreadable _FILE paths must
@@ -72,6 +79,7 @@ func removedVariableNotices(getenv func(string) string) []string {
 	}{
 		{removedLoginGateNames, "use the profile's \"Require login to view listens\" option instead"},
 		{removedRelayNames, "configure the relay in the profile settings and allow the destination there"},
+		{removedArtistSeparatorNames, "artist names are no longer split; let the player send a list of artists instead"},
 	} {
 		var set []string
 		for _, name := range removed.names {
@@ -122,6 +130,7 @@ func EnvironmentNames() []string {
 	}
 	names = append(names, removedLoginGateNames...)
 	names = append(names, removedRelayNames...)
+	names = append(names, removedArtistSeparatorNames...)
 	sort.Strings(names)
 	out := names[:0]
 	for i, n := range names {

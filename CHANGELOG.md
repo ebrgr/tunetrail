@@ -14,6 +14,10 @@
 - Relayed listens and token tests now identify TuneTrail with its version and public project address (#96).
 - Now playing appears at once, even when MusicBrainz or an image source is slow: a track that is new to the catalog first shows the player's own title, artist and album, and its cover and links appear by themselves when they are found (#102).
 
+### Removed
+
+- The `TUNETRAIL_ARTIST_SEPARATORS_REGEX` setting, which only split artist names in Now playing; a server that still defines it starts normally and mentions it in the log (#152).
+
 ### Fixed
 
 - TuneTrail automatically clears expired sign-ins and removes unprotected variants of invalid receipts after 90 days (#103).

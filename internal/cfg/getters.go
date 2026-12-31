@@ -3,7 +3,6 @@ package cfg
 import (
 	"fmt"
 	"net"
-	"regexp"
 	"strconv"
 	"time"
 
@@ -15,7 +14,7 @@ import (
 const ProjectURL = settings.ProjectURL
 
 // DeprecationNotices returns the configuration warnings found at startup:
-// deprecated or removed variables and ignored artist separators (ISSUE-295).
+// deprecated or removed variables.
 // Load runs before the logger exists, so initLogger reports them once.
 func DeprecationNotices() []string {
 	lock.RLock()
@@ -192,12 +191,6 @@ func FetchImagesDuringImport() bool {
 	lock.RLock()
 	defer lock.RUnlock()
 	return globalConfig.fetchImageDuringImport
-}
-
-func ArtistSeparators() []*regexp.Regexp {
-	lock.RLock()
-	defer lock.RUnlock()
-	return globalConfig.artistSeparators
 }
 
 func ForceTZ() *time.Location {

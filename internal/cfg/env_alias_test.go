@@ -123,8 +123,8 @@ func TestLegacyOnlyKeysHaveNoAlias(t *testing.T) {
 			t.Fatalf("%s accepted the TUNETRAIL_ name", key)
 		}
 	}
-	if len(aliasedKeys) != 26 {
-		t.Fatalf("%d aliased keys, want 26", len(aliasedKeys))
+	if len(aliasedKeys) != 25 {
+		t.Fatalf("%d aliased keys, want 25", len(aliasedKeys))
 	}
 }
 
@@ -236,5 +236,23 @@ func TestRemovedRelayVariables(t *testing.T) {
 	reader, err := scanEnvironment(envMap(map[string]string{"TUNETRAIL_LBZ_RELAY_TOKEN": "secret-value-a", "KOITO_LBZ_RELAY_TOKEN": "secret-value-b"}))
 	if err != nil || len(reader.notices) != 1 || strings.Contains(reader.notices[0], "secret-value") {
 		t.Fatalf("conflict: %v %q", err, reader.notices)
+	}
+}
+
+// TestRemovedArtistSeparators: the setting that split guests out of a playing-now notice (#152) is
+// reported once, without its value, and never stops startup.
+func TestRemovedArtistSeparators(t *testing.T) {
+	for _, name := range removedArtistSeparatorNames {
+		reader, err := scanEnvironment(envMap(map[string]string{name: "/nonexistent/some-value"}))
+		if err != nil {
+			t.Fatalf("%s must not fail startup: %v", name, err)
+		}
+		if len(reader.notices) != 1 || !strings.Contains(reader.notices[0], name+" is still defined and will be ignored") ||
+			strings.Contains(reader.notices[0], "some-value") {
+			t.Fatalf("%s: notices %q", name, reader.notices)
+		}
+		if !slices.Contains(EnvironmentNames(), name) {
+			t.Fatalf("%s is not cleared by tests", name)
+		}
 	}
 }

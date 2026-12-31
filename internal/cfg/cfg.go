@@ -3,8 +3,6 @@ package cfg
 import (
 	"fmt"
 	"maps"
-	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,7 +47,6 @@ const (
 	IMPORT_BEFORE_UNIX_ENV         = "KOITO_IMPORT_BEFORE_UNIX"
 	IMPORT_AFTER_UNIX_ENV          = "KOITO_IMPORT_AFTER_UNIX"
 	FETCH_IMAGES_DURING_IMPORT_ENV = "KOITO_FETCH_IMAGES_DURING_IMPORT"
-	ARTIST_SEPARATORS_ENV          = "KOITO_ARTIST_SEPARATORS_REGEX"
 	FORCE_TZ                       = settings.FORCE_TZ
 	BACKFILL_MEDIA_ON_STARTUP_ENV  = "KOITO_BACKFILL_MEDIA_ON_STARTUP"
 )
@@ -88,17 +85,15 @@ type config struct {
 	userAgent              string
 	importBefore           time.Time
 	importAfter            time.Time
-	artistSeparators       []*regexp.Regexp
 	forceTZ                *time.Location
 	backfillMedia          bool
-	notices                []string
 }
 
 var (
 	globalConfig    *config
 	startupDocument Document
 	// startupNotices holds the configuration warnings found by Load: deprecated or
-	// removed variables (ISSUE-111) and ignored artist separators (ISSUE-295).
+	// removed variables (ISSUE-111).
 	startupNotices []string
 	loadErr        error
 	once           sync.Once
@@ -165,7 +160,7 @@ func Load(getenv func(string) string, version string) error {
 		lock.Lock()
 		globalConfig = loaded
 		startupDocument = *document
-		startupNotices = slices.Concat(reader.notices, loaded.notices)
+		startupNotices = reader.notices
 		lock.Unlock()
 	})
 	if loadErr != nil {
@@ -317,9 +312,6 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	rawCors := getenv(CORS_ORIGINS_ENV)
 	cfg.allowedOrigins = strings.Split(rawCors, ",")
 
-	// Bad separator pieces never stop startup; they become startup notices (ISSUE-295).
-	cfg.artistSeparators, cfg.notices = parseArtistSeparators(getenv(ARTIST_SEPARATORS_ENV))
-
 	if getenv(FORCE_TZ) != "" {
 		cfg.forceTZ, err = time.LoadLocation(getenv(FORCE_TZ))
 		if err != nil {
@@ -380,42 +372,4 @@ func StartupManagedSettings() map[string]string {
 		return nil
 	}
 	return managedFromConfig(globalConfig)
-}
-
-var defaultArtistSeparator = regexp.MustCompile(`\s+·\s+`)
-
-// parseArtistSeparators reads the ";;" separated patterns. Empty pieces, pieces
-// that do not compile and pieces matching the empty string (which would split
-// names into fragments) are dropped with a notice; if none remain, the default
-// applies (ISSUE-295).
-func parseArtistSeparators(raw string) ([]*regexp.Regexp, []string) {
-	fallback := []*regexp.Regexp{defaultArtistSeparator}
-	if raw == "" {
-		return fallback, nil
-	}
-	var separators []*regexp.Regexp
-	var notices []string
-	ignore := func(format string, args ...any) {
-		notices = append(notices, "TUNETRAIL_ARTIST_SEPARATORS_REGEX: "+fmt.Sprintf(format, args...))
-	}
-	for pattern := range strings.SplitSeq(raw, ";;") {
-		if pattern == "" {
-			ignore("ignoring an empty pattern")
-			continue
-		}
-		regex, err := regexp.Compile(pattern)
-		switch {
-		case err != nil:
-			ignore("ignoring invalid pattern %q: %v", pattern, err)
-		case regex.MatchString(""):
-			ignore("ignoring pattern %q because it matches empty text", pattern)
-		default:
-			separators = append(separators, regex)
-		}
-	}
-	if len(separators) == 0 {
-		ignore("no usable pattern, using the default %q", defaultArtistSeparator)
-		return fallback, notices
-	}
-	return separators, notices
 }
