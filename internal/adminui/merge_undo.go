@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/admin"
-	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/models"
 )
@@ -75,25 +74,25 @@ func (h *Handler) describeMergeSide(ctx context.Context, id int32) (mergeUndoTra
 
 // undoTrackMerge reverses a listed pair. The pair comes from hidden fields, never typed, and must
 // include the track whose page submitted it; the service repeats the merge's authorization.
-func (h *Handler) undoTrackMerge(r *http.Request, identity admin.Identity, p *models.ListeningProfile, f *adminweb.PreparedForm, kind string, id int32) error {
-	if kind != "track" || !fields(f, "profile_id", "profile_slug", "source", "destination") {
+func (h *Handler) undoTrackMerge(r *http.Request, m mediaMutation) error {
+	if m.kind != "track" {
 		return db.ErrInvalidInput
 	}
-	source, err := parseID(f.SingleValue("source"))
+	source, err := parseID(m.form.SingleValue("source"))
 	if err != nil {
 		return err
 	}
-	destination, err := parseID(f.SingleValue("destination"))
+	destination, err := parseID(m.form.SingleValue("destination"))
 	if err != nil {
 		return err
 	}
-	if source != id && destination != id {
+	if source != m.id && destination != m.id {
 		return db.ErrInvalidInput
 	}
-	if err := admin.UndoTrackMerge(r.Context(), h.store, identity.User, source, destination); err != nil {
+	if err := admin.UndoTrackMerge(r.Context(), h.store, m.identity.User, source, destination); err != nil {
 		return err
 	}
-	h.putNotice(identity.SessionID, p.ID, msgMergeUndone)
+	h.putNotice(m.identity.SessionID, m.profile.ID, msgMergeUndone)
 	return nil
 }
 
