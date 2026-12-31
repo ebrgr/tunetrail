@@ -33,10 +33,17 @@ type profileTestApp struct {
 	cookie string
 	// playback resolves playing-now tracks in the background, as in production (#102).
 	playback *catalog.PlaybackResolver
+	// musicbrainz answers both playing now and the history, as one server would (#152).
+	musicbrainz mbz.MusicBrainzCaller
 }
 
 // newProfileTestApp wires the same runtime operations as the production engine.
 func newProfileTestApp(t *testing.T) *profileTestApp {
+	return newProfileTestAppWith(t, &mbz.MbzErrorCaller{})
+}
+
+// newProfileTestAppWith lets a test choose what MusicBrainz answers (#152).
+func newProfileTestAppWith(t *testing.T, caller mbz.MusicBrainzCaller) *profileTestApp {
 	t.Helper()
 	for _, id := range []int{1, 2, 3} {
 		memkv.Store.Delete(fmt.Sprintf("now-playing:%d", id))
@@ -69,8 +76,8 @@ func newProfileTestApp(t *testing.T) *profileTestApp {
 	router := chi.NewRouter()
 	var ready atomic.Bool
 	ready.Store(true)
-	bindRoutes(router, &ready, s, &mbz.MbzErrorCaller{}, nil, playback)
-	return &profileTestApp{s, router, session.ID.String(), playback}
+	bindRoutes(router, &ready, s, caller, nil, playback)
+	return &profileTestApp{s, router, session.ID.String(), playback, caller}
 }
 
 // settlePlayback waits until the background linked, or gave up on, every submitted playback (#102).
@@ -98,7 +105,7 @@ func (a *profileTestApp) request(method, url, body, key string, admin bool) *htt
 func resolveFixtureHistory(t *testing.T, a *profileTestApp) {
 	t.Helper()
 	for {
-		found, err := a.store.ResolveNextIngest(t.Context(), nil)
+		found, err := a.store.ResolveNextIngest(t.Context(), a.musicbrainz)
 		require.NoError(t, err)
 		if !found {
 			return
