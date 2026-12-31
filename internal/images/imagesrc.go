@@ -4,6 +4,7 @@ package images
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/ebrgr/tunetrail/internal/imagefetch"
@@ -34,6 +35,12 @@ var imgsrc ImageSource
 type ArtistImageOpts struct {
 	Aliases []string
 	MBID    *uuid.UUID
+}
+
+// artistMBIDConflicts reports whether the provider states a different ID for the artist.
+func artistMBIDConflicts(want *uuid.UUID, reported string) bool {
+	return want != nil && *want != uuid.Nil && reported != "" &&
+		reported != uuid.Nil.String() && !strings.EqualFold(reported, want.String())
 }
 
 type AlbumImageOpts struct {
@@ -118,6 +125,7 @@ func GetArtistImage(ctx context.Context, opts ArtistImageOpts) (string, error) {
 	return "", nil
 }
 
+// GetAlbumImage tries the configured album cover providers in order.
 func GetAlbumImage(ctx context.Context, opts AlbumImageOpts) (string, error) {
 	l := logger.FromContext(ctx)
 	if imgsrc.subsonicEnabled {
@@ -150,12 +158,13 @@ func GetAlbumImage(ctx context.Context, opts AlbumImageOpts) (string, error) {
 	if imgsrc.lastfmEnabled && len(opts.Artists) > 0 {
 		img, err := imgsrc.lastfmC.GetAlbumImage(ctx, opts.ReleaseMbzID, opts.Artists[0], opts.Album)
 		if err != nil {
-			l.Debug().Err(err).Msg("GetAlbumImage: Could not find artist image from Subsonic")
+			// The API error may echo the request key.
+			l.Debug().Msg("GetAlbumImage: Last.fm album lookup failed")
 		}
 		if img != "" {
 			return img, nil
 		}
-		l.Debug().Msg("Could not find album cover from Subsonic")
+		l.Debug().Msg("Could not find album cover from Last.fm")
 	}
 	if imgsrc.deezerEnabled {
 		l.Debug().Msg("Attempting to find album image from Deezer")

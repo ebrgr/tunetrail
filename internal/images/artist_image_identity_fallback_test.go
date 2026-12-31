@@ -53,6 +53,7 @@ func TestSubsonicArtistIdentity(t *testing.T) {
 		{"MBID match", &id, "Alice", [][][3]string{{{"Alice Skye", "wrong"}, {"Translated", "right", id.String()}}}, []string{id.String()}, "right"},
 		{"MBID mismatch falls back to name", &id, "Alice", [][][3]string{{{"Alice Skye", "wrong"}}, {{"Alice", "right"}}}, []string{id.String(), "Alice"}, "right"},
 		{"MBID and name both miss", &id, "Alice", [][][3]string{{{"Alice Skye", "wrong"}}, nil}, []string{id.String(), "Alice"}, ""},
+		{"identical ID and name queries", &id, id.String(), [][][3]string{{{id.String(), "right"}}}, []string{id.String()}, "right"},
 		{"nil UUID is not searched", &nilID, "Alice", [][][3]string{{{"Alice", "right"}}}, []string{"Alice"}, "right"},
 	}
 	for _, tt := range tests {
@@ -239,5 +240,146 @@ func TestArtistImageFallsThroughSources(t *testing.T) {
 				t.Errorf("asked = %q; want %q", asked, wantAsked)
 			}
 		})
+	}
+}
+
+// TestArtistMBIDFallback exercises providers that return namesakes, omit IDs, or fail.
+func TestArtistMBIDFallback(t *testing.T) {
+	id, other, zero := uuid.New(), uuid.New(), uuid.Nil
+	type answer struct {
+		id, photo string
+		status    int
+		apiError  bool
+	}
+	for _, provider := range []string{"Navidrome", "Last.fm"} {
+		t.Run(provider, func(t *testing.T) {
+			for _, tt := range []struct {
+				name      string
+				id        *uuid.UUID
+				byID      answer
+				byName    answer
+				wantPhoto string
+				wantCalls []string
+			}{
+				{"exact ID takes priority", &id, answer{id: strings.ToUpper(id.String()), photo: "right"}, answer{id: other.String(), photo: "wrong"}, "right", []string{id.String()}},
+				{"missing ID", nil, answer{}, answer{photo: "right"}, "right", []string{"Alice"}},
+				{"zero ID", &zero, answer{}, answer{photo: "right"}, "right", []string{"Alice"}},
+				{"not found", &id, answer{}, answer{photo: "right"}, "right", []string{id.String(), "Alice"}},
+				{"HTTP failure", &id, answer{status: http.StatusBadGateway}, answer{photo: "right"}, "right", []string{id.String(), "Alice"}},
+				{"API failure", &id, answer{apiError: true}, answer{photo: "right"}, "right", []string{id.String(), "Alice"}},
+				{"ID lookup ignored", &id, answer{photo: "unverified"}, answer{id: zero.String(), photo: "right"}, "right", []string{id.String(), "Alice"}},
+				{"other ID then exact ID by name", &id, answer{id: other.String(), photo: "wrong"}, answer{id: id.String(), photo: "right"}, "right", []string{id.String(), "Alice"}},
+				{"other ID in both answers", &id, answer{id: other.String(), photo: "wrong"}, answer{id: other.String(), photo: "wrong"}, "", []string{id.String(), "Alice"}},
+				{"photo unavailable by ID", &id, answer{id: id.String(), photo: "missing"}, answer{photo: "right"}, "right", []string{id.String(), "Alice"}},
+				{"API errors echoing key", &id, answer{apiError: true}, answer{apiError: true}, "", []string{id.String(), "Alice"}},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					const secret = "fictional-key-104"
+					var calls []string
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						if serveImage(w, r) {
+							if r.URL.Path != "/img/missing" && r.URL.Path != "/img/"+tt.wantPhoto {
+								t.Error("attempted to validate a photo without a matching identity")
+							}
+							return
+						}
+						params := r.URL.Query()
+						query := params.Get("query")
+						if provider == "Last.fm" {
+							query = params.Get("mbid")
+							if query == "" {
+								query = params.Get("artist")
+							}
+						}
+						calls = append(calls, query)
+						a := tt.byName
+						if query != "Alice" {
+							a = tt.byID
+						}
+						if a.status != 0 {
+							w.WriteHeader(a.status)
+							return
+						}
+						var body obj
+						photo := "http://" + r.Host + "/img/" + a.photo
+						if provider == "Navidrome" {
+							result := obj{"status": "ok"}
+							if a.apiError {
+								result = obj{"status": "failed", "error": obj{"code": 70, "message": secret}}
+							} else if a.photo != "" {
+								result["searchResult3"] = obj{"artist": []obj{{"name": "Alice", "musicBrainzId": a.id, "artistImageUrl": photo}}}
+							}
+							body = obj{"subsonic-response": result}
+						} else {
+							body = obj{}
+							if a.apiError {
+								body = obj{"error": 6, "message": secret}
+							} else if a.photo != "" {
+								body["artist"] = obj{"name": "Alice", "mbid": a.id, "image": []obj{{"size": "medium", "#text": photo}}}
+							}
+						}
+						if err := json.NewEncoder(w).Encode(body); err != nil {
+							t.Errorf("encode: %v", err)
+						}
+					}))
+					defer server.Close()
+
+					var logs strings.Builder
+					log := zerolog.New(&logs)
+					ctx := logger.NewContext(&log)
+					requests := queue.NewRequestQueue(100, 100)
+					defer requests.Shutdown()
+					var got string
+					var err error
+					if provider == "Navidrome" {
+						c := &SubsonicClient{url: server.URL, authParams: "apiKey=" + secret, requestQueue: requests}
+						got, err = c.GetArtistImage(ctx, tt.id, "Alice")
+					} else {
+						c := &LastFMClient{baseUrl: server.URL, apiKey: secret, requestQueue: requests}
+						got, err = c.GetArtistImage(ctx, tt.id, "Alice")
+					}
+					want := ""
+					if tt.wantPhoto != "" {
+						want = server.URL + "/img/" + tt.wantPhoto
+					}
+					if strings.Contains(logs.String(), secret) || err != nil && strings.Contains(err.Error(), secret) {
+						t.Fatal("provider exposed a credential")
+					}
+					if got != want || (err != nil) != (want == "") {
+						t.Fatalf("got %q, %v; want %q", got, err, want)
+					}
+					if !reflect.DeepEqual(calls, tt.wantCalls) {
+						t.Errorf("queries = %q; want %q", calls, tt.wantCalls)
+					}
+				})
+			}
+		})
+	}
+}
+
+// TestLastFMAlbumFailureLogs identifies Last.fm on both lines without echoing API errors.
+func TestLastFMAlbumFailureLogs(t *testing.T) {
+	const secret = "fictional-album-key-104"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewEncoder(w).Encode(obj{"error": 6, "message": r.URL.Query().Get("api_key")}); err != nil {
+			t.Errorf("encode: %v", err)
+		}
+	}))
+	defer server.Close()
+	client := &LastFMClient{baseUrl: server.URL, apiKey: secret, requestQueue: queue.NewRequestQueue(100, 100)}
+	defer client.Shutdown()
+	previous := imgsrc
+	defer func() { imgsrc = previous }()
+	imgsrc = ImageSource{lastfmEnabled: true, lastfmC: client}
+
+	var logs strings.Builder
+	log := zerolog.New(&logs)
+	_, err := GetAlbumImage(logger.NewContext(&log), AlbumImageOpts{Artists: []string{"Alice"}, Album: "Fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output := logs.String(); strings.Count(output, "Last.fm") != 2 ||
+		strings.Contains(output, "Subsonic") || strings.Contains(output, secret) {
+		t.Fatal("album lookup logs should name Last.fm and omit the API key")
 	}
 }

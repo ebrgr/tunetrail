@@ -111,7 +111,7 @@ func FetchMissingArtistImages(ctx context.Context, store db.ArtistStore) error {
 	return nil
 }
 
-// artistImageOpts asks the providers by every alias, falling back to the name.
+// artistImageOpts supplies the catalog MBID and the names available for fallback.
 func artistImageOpts(ctx context.Context, store db.ArtistStore, artist *models.Artist) images.ArtistImageOpts {
 	var aliases []string
 	if aliasrow, err := store.GetAllArtistAliases(ctx, artist.ID); err == nil {
@@ -120,7 +120,7 @@ func artistImageOpts(ctx context.Context, store db.ArtistStore, artist *models.A
 	if len(aliases) == 0 {
 		aliases = []string{artist.Name}
 	}
-	return images.ArtistImageOpts{Aliases: aliases}
+	return images.ArtistImageOpts{Aliases: aliases, MBID: artist.MbzID}
 }
 
 // albumImageOpts is the album counterpart of artistImageOpts.

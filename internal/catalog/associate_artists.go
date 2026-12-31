@@ -159,6 +159,7 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 			var imgid uuid.UUID
 			imgUrl, imgErr := lookupArtistImage(ctx, images.ArtistImageOpts{
 				Aliases: []string{a.Artist},
+				MBID:    &a.Mbid,
 			})
 			if imgErr == nil && imgUrl != "" {
 				imgid = uuid.New()
@@ -241,6 +242,7 @@ func matchArtistsByMBID(ctx context.Context, d db.ArtistStore, opts AssociateArt
 
 // resolveAliasOrCreateArtist reports ErrCatalogChanged when another writer added the artist
 // during the external lookups; the caller must look it up again (#102).
+// The same MBID identifies the artist for both MusicBrainz and photo lookups.
 func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []string, d db.ArtistStore, opts AssociateArtistsOpts) (*models.Artist, error) {
 	l := logger.FromContext(ctx)
 
@@ -281,6 +283,7 @@ func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []st
 	var imgid uuid.UUID
 	imgUrl, err := lookupArtistImage(ctx, images.ArtistImageOpts{
 		Aliases: aliases,
+		MBID:    &mbzID,
 	})
 	if err == nil && imgUrl != "" {
 		imgid = uuid.New()
@@ -328,6 +331,7 @@ func matchArtistsByNames(ctx context.Context, names []string, existing []*models
 				return nil, errNeedsLookup
 			}
 			var imgid uuid.UUID
+			// Plain names do not establish which submitted MBID belongs to the artist.
 			imgUrl, err := lookupArtistImage(ctx, images.ArtistImageOpts{
 				Aliases: []string{name},
 			})

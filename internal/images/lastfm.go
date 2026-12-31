@@ -43,10 +43,10 @@ type lastFMAlbumResponse struct {
 type lastFMArtistResponse struct {
 	Artist struct {
 		Name  string        `json:"name"`
+		MBID  string        `json:"mbid"`
 		Image []lastFMImage `json:"image"`
 	} `json:"artist"`
-	Error   int    `json:"error"`
-	Message string `json:"message"`
+	Error int `json:"error"`
 }
 
 const (
@@ -238,70 +238,57 @@ func (c *LastFMClient) GetAlbumImage(ctx context.Context, mbid *uuid.UUID, artis
 	return best, nil
 }
 
-// GetArtistImage looks the artist up by MusicBrainz ID, then by name. A name lookup is accepted
-// only when Last.fm answers with that same name, ignoring case: autocorrect may redirect to
-// another artist (ISSUE-292). The generic star placeholder is dropped by selectBestImage.
+// GetArtistImage tries an exact MBID match first, then an exact name match without
+// a conflicting ID. Last.fm autocorrect can redirect name searches to another artist.
 func (c *LastFMClient) GetArtistImage(ctx context.Context, mbid *uuid.UUID, artist string) (string, error) {
 	l := logger.FromContext(ctx)
-	resp := new(lastFMArtistResponse)
-	l.Debug().Msgf("Finding artist image for %s", artist)
-
-	fetch := func(query paramsBuilder) error {
-		params := url.Values{}
+	fetch := func(params url.Values) (*lastFMArtistResponse, error) {
+		resp := new(lastFMArtistResponse)
 		params.Set("method", "artist.getInfo")
-		query(params)
-		return c.getEntity(ctx, params, resp)
+		if err := c.getEntity(ctx, params, resp); err != nil {
+			return nil, err
+		}
+		if resp.Error != 0 {
+			// API error messages can echo request parameters, including the key.
+			return nil, fmt.Errorf("LastFM API error %d", resp.Error)
+		}
+		return resp, nil
 	}
 
-	// 1. Try MBID search
-	if mbid != nil {
-		l.Debug().Str("mbid", mbid.String()).Msg("Searching artist image by MBID")
-		err := fetch(func(p url.Values) {
-			p.Set("mbid", mbid.String())
-		})
-
-		if err == nil && resp.Error == 0 && len(resp.Artist.Image) > 0 {
-			best := c.selectBestImage(ctx, resp.Artist.Image)
-			if best != "" {
-				// Validate to match Subsonic implementation behavior
-				if err := ValidateImageURLContext(ctx, best); err == nil {
-					return best, nil
-				}
+	if mbid != nil && *mbid != uuid.Nil {
+		id := mbid.String()
+		l.Debug().Str("mbid", id).Msg("Searching artist image by MBID")
+		resp, err := fetch(url.Values{"mbid": {id}})
+		if err == nil && strings.EqualFold(resp.Artist.MBID, id) {
+			if img, err := c.validArtistImage(ctx, resp.Artist.Image); err == nil {
+				return img, nil
 			}
 		}
 	}
 
-	// 2. Fallback to Artist name
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	l.Debug().Str("artist", artist).Msg("Searching artist image by name")
-	resp = new(lastFMArtistResponse)
-
-	err := fetch(func(p url.Values) {
-		p.Set("artist", artist)
-		p.Set("autocorrect", "1")
-	})
-
+	resp, err := fetch(url.Values{"artist": {artist}, "autocorrect": {"1"}})
 	if err != nil {
-		// Wrapped for the log; callers only try the next image source.
 		return "", fmt.Errorf("GetArtistImage: %w", err)
 	}
-
-	if resp.Error != 0 {
-		return "", fmt.Errorf("GetArtistImage: LastFM API error %d: %s", resp.Error, resp.Message)
-	}
-
-	if !strings.EqualFold(resp.Artist.Name, artist) {
+	if !strings.EqualFold(resp.Artist.Name, artist) || artistMBIDConflicts(mbid, resp.Artist.MBID) {
 		return "", fmt.Errorf("GetArtistImage: LastFM answered with another artist")
 	}
+	return c.validArtistImage(ctx, resp.Artist.Image)
+}
 
-	best := c.selectBestImage(ctx, resp.Artist.Image)
+// validArtistImage checks the selected photo and reports failures without exposing its URL.
+func (c *LastFMClient) validArtistImage(ctx context.Context, candidates []lastFMImage) (string, error) {
+	best := c.selectBestImage(ctx, candidates)
 	if best == "" {
 		return "", fmt.Errorf("GetArtistImage: no suitable image found")
 	}
-
 	if err := ValidateImageURLContext(ctx, best); err != nil {
 		return "", fmt.Errorf("GetArtistImage: failed to validate image url")
 	}
-
 	return best, nil
 }
 

@@ -205,53 +205,68 @@ func (c *SubsonicClient) findAlbumCover(ctx context.Context, query string, match
 	return "", nil
 }
 
-// GetArtistImage returns the photo of the artist that is proven to be the requested one (ISSUE-292):
-// either the same MusicBrainz artist ID, or the same name ignoring case only. The server's search is
-// partial, so its first result may be somebody else. Without a match it returns an error so other
-// sources are tried.
+// GetArtistImage tries an exact MBID match first, then an exact name match without
+// a conflicting ID. Subsonic servers may ignore MBID queries or only support names.
 func (c *SubsonicClient) GetArtistImage(ctx context.Context, mbid *uuid.UUID, artist string) (string, error) {
 	l := logger.FromContext(ctx)
-	l.Debug().Msgf("Finding artist image for %s", artist)
-	// first try mbid search; the nil UUID means the artist has no ID
+	var results []subsonicImageArtist
+	var err error
+	var idQuery string
 	if mbid != nil && *mbid != uuid.Nil {
-		l.Debug().Str("mbid", mbid.String()).Msg("Searching artist image by MBID")
-		img, err := c.findArtistImage(ctx, mbid.String(), func(a subsonicImageArtist) bool {
-			return strings.EqualFold(a.MBID, mbid.String())
-		})
-		if err != nil {
-			return "", fmt.Errorf("GetArtistImage: %w", err)
-		}
-		if img != "" {
-			return img, nil
+		idQuery = mbid.String()
+		l.Debug().Str("mbid", idQuery).Msg("Searching artist image by MBID")
+		results, err = c.searchArtists(ctx, idQuery)
+		if err == nil {
+			img := findArtistImage(ctx, results, func(a subsonicImageArtist) bool {
+				return strings.EqualFold(a.MBID, idQuery)
+			})
+			if img != "" {
+				return img, nil
+			}
 		}
 	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if artist != "" {
-		l.Debug().Str("artist", artist).Msg("Searching artist image by name")
-		img, err := c.findArtistImage(ctx, artist, func(a subsonicImageArtist) bool {
-			return strings.EqualFold(a.Name, artist)
-		})
-		if err != nil {
-			return "", fmt.Errorf("GetArtistImage: %w", err)
+		// search3 uses the same parameter for both lookups. Reuse an identical search.
+		if artist != idQuery {
+			l.Debug().Str("artist", artist).Msg("Searching artist image by name")
+			results, err = c.searchArtists(ctx, artist)
 		}
-		if img != "" {
-			return img, nil
+		if err == nil {
+			img := findArtistImage(ctx, results, func(a subsonicImageArtist) bool {
+				return strings.EqualFold(a.Name, artist) && !artistMBIDConflicts(mbid, a.MBID)
+			})
+			if img != "" {
+				return img, nil
+			}
 		}
+	}
+	if err != nil {
+		return "", fmt.Errorf("GetArtistImage: %w", err)
 	}
 	return "", fmt.Errorf("GetArtistImage: failed to get artist art")
 }
 
-// findArtistImage returns the image URL of the first search result accepted by match whose URL
-// serves an image, or "". Navidrome omits the URL, or answers 404, for artists without a photo
-// (ISSUE-292). Each search decodes into a fresh response so results never leak between requests.
-func (c *SubsonicClient) findArtistImage(ctx context.Context, query string, match func(subsonicImageArtist) bool) (string, error) {
-	l := logger.FromContext(ctx)
+// searchArtists reads fresh results for each query and reports failed Subsonic responses.
+func (c *SubsonicClient) searchArtists(ctx context.Context, query string) ([]subsonicImageArtist, error) {
 	resp := new(SubsonicArtistResponse)
 	if err := c.getEntity(ctx, fmt.Sprintf(subsonicArtistSearchFmtStr, c.authParams, url.QueryEscape(query)), resp); err != nil {
-		return "", err
+		return nil, err
 	}
-	// Only the count is logged: some servers put the request credentials in artistImageUrl (#97).
-	l.Debug().Int("artists", len(resp.SubsonicResponse.SearchResult3.Artist)).Msg("Subsonic artist search answered")
-	for _, a := range resp.SubsonicResponse.SearchResult3.Artist {
+	if resp.SubsonicResponse.Status == "failed" {
+		return nil, fmt.Errorf("Subsonic artist search failed")
+	}
+	return resp.SubsonicResponse.SearchResult3.Artist, nil
+}
+
+// findArtistImage validates only matching URLs. Navidrome can return a URL that serves a 404.
+func findArtistImage(ctx context.Context, results []subsonicImageArtist, match func(subsonicImageArtist) bool) string {
+	l := logger.FromContext(ctx)
+	// Some servers put the request credentials in artistImageUrl (#97).
+	l.Debug().Int("artists", len(results)).Msg("Checking Subsonic artist search results")
+	for _, a := range results {
 		if a.ArtistImageUrl == "" || !match(a) {
 			continue
 		}
@@ -260,7 +275,7 @@ func (c *SubsonicClient) findArtistImage(ctx context.Context, query string, matc
 			l.Debug().Msg("Skipping artist image URL that does not serve an image")
 			continue
 		}
-		return a.ArtistImageUrl, nil
+		return a.ArtistImageUrl
 	}
-	return "", nil
+	return ""
 }

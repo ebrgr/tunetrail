@@ -16,6 +16,7 @@
 ### Fixed
 
 - TuneTrail automatically clears expired sign-ins and removes unprotected variants of invalid receipts after 90 days (#103).
+- Artist photo searches use MusicBrainz IDs when available to distinguish artists with the same name (#104).
 - TuneTrail starts and accepts listens while Navidrome is unavailable and uses its images and metadata again once it returns; setting only one of the Subsonic URL and parameters now stops startup with a clear message (#100).
 - The Subsonic connection test and image search no longer send the protocol version twice or fail when the parameters start with `?` (#97).
 - Debug logs no longer include artist image addresses returned by the Subsonic server, which could carry its credentials (#97).
