@@ -1,6 +1,7 @@
 package cfg
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -362,9 +363,12 @@ func validateManaged(v map[string]string) error {
 			return fmt.Errorf("%s must be true or false", key)
 		}
 	}
-	v[SUBSONIC_URL_ENV], err = validateSubsonic(v[SUBSONIC_URL_ENV], v[SUBSONIC_PARAMS_ENV])
-	if err != nil {
-		return err
+	// Half of the pair stays as written, so Server configuration can show it; Subsonic is off meanwhile (#154).
+	if !incompleteSubsonic(v[SUBSONIC_URL_ENV], v[SUBSONIC_PARAMS_ENV]) {
+		v[SUBSONIC_URL_ENV], err = validateSubsonic(v[SUBSONIC_URL_ENV], v[SUBSONIC_PARAMS_ENV])
+		if err != nil {
+			return err
+		}
 	}
 	if tz := v[FORCE_TZ]; tz != "" {
 		if _, err := time.LoadLocation(tz); err != nil {
@@ -374,12 +378,32 @@ func validateManaged(v map[string]string) error {
 	return nil
 }
 
+// errSubsonicPair refuses to save half of the Subsonic settings. Startup only warns about it (#154).
+var errSubsonicPair = errors.New("subsonic.url and subsonic.params must both be set or empty")
+
+// incompleteSubsonic reports that only one of the two Subsonic settings is present. Subsonic is an
+// optional source, so this turns it off instead of stopping the server (#154).
+func incompleteSubsonic(rawURL, params string) bool { return (rawURL == "") != (params == "") }
+
+// subsonicNotice names the missing setting for the startup log, without the value of the other one.
+// It is empty when the pair is complete or absent (#154).
+func subsonicNotice(rawURL, params string) string {
+	if !incompleteSubsonic(rawURL, params) {
+		return ""
+	}
+	present, missing := CurrentName(SUBSONIC_URL_ENV)+" (subsonic.url)", CurrentName(SUBSONIC_PARAMS_ENV)+" (subsonic.params)"
+	if rawURL == "" {
+		present, missing = missing, present
+	}
+	return fmt.Sprintf("Navidrome/Subsonic is off: %s is set, but %s is missing; set both to use it", present, missing)
+}
+
 // validateSubsonicPair refuses settings that can never work and returns the normalized base URL.
 // Environment-only installations use it alone: their parameters may carry v, c and f copied from a
 // browser request, which the clients replace (#100).
 func validateSubsonicPair(rawURL, params string) (string, error) {
-	if (rawURL == "") != (params == "") {
-		return "", fmt.Errorf("subsonic.url and subsonic.params must both be set or empty")
+	if incompleteSubsonic(rawURL, params) {
+		return "", errSubsonicPair
 	}
 	if rawURL == "" {
 		return "", nil

@@ -73,8 +73,6 @@ func TestSubsonicStartup(t *testing.T) {
 	for _, tc := range []struct {
 		name, url, auth, message string
 	}{
-		{"missing parameters", "http://127.0.0.1:1", "", "subsonic.url and subsonic.params must both be set or empty"},
-		{"missing address", "", params, "subsonic.url and subsonic.params must both be set or empty"},
 		{"malformed address", "http://fixture-navidrome-user:fixture-navidrome-password@127.0.0.1:1", params, "subsonic.url must be an HTTP(S) base URL"},
 		{"malformed parameters", "http://127.0.0.1:1", params + "%zz", "invalid subsonic.params"},
 	} {
@@ -88,7 +86,7 @@ func TestSubsonicStartup(t *testing.T) {
 		})
 	}
 
-	for _, mode := range []string{"unreachable", "slow then failing and recovered", "recovered with an API key"} {
+	for _, mode := range []string{"unreachable", "address only", "parameters only", "slow then failing and recovered", "recovered with an API key"} {
 		t.Run(mode, func(t *testing.T) {
 			auth, wantAuth := params, params
 			if mode == "recovered with an API key" {
@@ -98,9 +96,18 @@ func TestSubsonicStartup(t *testing.T) {
 			want, err := url.ParseQuery(wantAuth)
 			require.NoError(t, err)
 			subsonicURL := "http://" + unusedSubsonicTestAddress(t)
+			warning, reason := warning, "Subsonic connection unavailable"
+			switch mode { // Half of the pair turns Subsonic off, with one warning that names the other half (#154).
+			case "address only":
+				auth, warning, reason = "", "Navidrome/Subsonic is off", "TUNETRAIL_SUBSONIC_PARAMS (subsonic.params) is missing"
+			case "parameters only":
+				subsonicURL, warning, reason = "", "Navidrome/Subsonic is off", "TUNETRAIL_SUBSONIC_URL (subsonic.url) is missing"
+			}
+			offline := mode == "unreachable" || auth == "" || subsonicURL == ""
+			address := subsonicURL
 			releasePing := make(chan struct{})
 			var pingCalls atomic.Int32
-			if mode != "unreachable" {
+			if !offline {
 				fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if err := r.ParseForm(); err != nil {
 						t.Error(err)
@@ -169,7 +176,7 @@ func TestSubsonicStartup(t *testing.T) {
 				require.NoError(t, err)
 				return string(content)
 			}
-			if mode != "unreachable" {
+			if !offline {
 				require.Eventually(t, func() bool { return pingCalls.Load() > 0 }, 8*time.Second, 20*time.Millisecond)
 			}
 			require.Eventually(t, func() bool {
@@ -196,7 +203,7 @@ func TestSubsonicStartup(t *testing.T) {
 				require.Equal(t, http.StatusOK, resp.StatusCode)
 			}
 			submit("Outage track")
-			if mode != "unreachable" {
+			if !offline {
 				close(releasePing)
 			}
 			require.Eventually(t, func() bool {
@@ -215,8 +222,11 @@ func TestSubsonicStartup(t *testing.T) {
 				}
 			}
 			assertCredentialsRedacted(t, startupLogs)
-			if mode == "unreachable" {
-				require.Contains(t, startupLogs, "Subsonic connection unavailable")
+			if offline {
+				require.Contains(t, startupLogs, reason)
+				if address != "" {
+					require.NotContains(t, startupLogs, address)
+				}
 				return
 			}
 

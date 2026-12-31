@@ -131,7 +131,8 @@ The stored values are also validated before environment overrides are applied.
 
 `time.force_tz` is the application-wide forced timezone. Leave it empty to use
 the request/browser preference and then the process timezone (`TZ`). Subsonic
-URL and params must both be set or both be empty. Subsonic is used to fetch
+URL and params work only together: with just one of them, TuneTrail starts
+without Subsonic and logs a warning. Subsonic is used to fetch
 artwork and metadata, while ListenBrainz relay destinations remain configured
 per profile in SQLite. Sign in as administrator and open **Server configuration** at
 `/admin/settings` to edit these twelve global settings. The page groups the settings in cards by area. Each field shows the origin of its effective value, and the saved,
@@ -350,7 +351,7 @@ streaks use local calendar days. Weekly activity begins on Monday.
 
   A leading `?` is ignored. TuneTrail sets `v`, `c` and `f` itself: they are ignored in the environment variable and refused in Server configuration and `conf.toml`.
   :::caution
-  Set the Subsonic URL and parameters together. Missing or malformed settings stop startup with a configuration error.
+  Set the Subsonic URL and parameters together. With only one of them, TuneTrail starts without Subsonic and logs a warning that names the missing setting. Malformed settings stop startup with a configuration error.
   :::
   :::note
   TuneTrail checks the connection in the background at startup and logs a warning if it fails. You can submit listens while the server is unavailable. Image and metadata lookups can use it again once it responds, without restarting TuneTrail.

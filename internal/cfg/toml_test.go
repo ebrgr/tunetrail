@@ -71,7 +71,6 @@ func TestTOMLValidation(t *testing.T) {
 		{"negative rate", "schema_version=1\n[musicbrainz]\nrate_limit=-1", nil},
 		{"invalid timezone", "schema_version=1\n[time]\nforce_tz=\"Not/AZone\"", nil},
 		{"subsonic mixed auth", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"u=a&p=b&t=c&s=d\"", nil},
-		{"subsonic partial", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"", nil},
 		{"subsonic reserved", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"u=a&p=b&query=x\"", nil},
 		{"subsonic key with user", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"apiKey=k&u=a\"", nil},
 		{"subsonic key with token", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"apiKey=k&u=a&t=b&s=c\"", nil},
