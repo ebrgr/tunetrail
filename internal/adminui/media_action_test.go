@@ -1,6 +1,7 @@
 package adminui
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -120,9 +121,7 @@ func TestMediaActionGuards(t *testing.T) {
 						"csrf_token": {csrf}, "submission_token": {ticket},
 						"profile_id": {strconv.Itoa(int(profile.ID))}, "profile_slug": {profile.Slug},
 					}
-					for key, values := range action.fields {
-						form[key] = values
-					}
+					maps.Copy(form, action.fields)
 					if check.change != nil {
 						check.change(form)
 					}

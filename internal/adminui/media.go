@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -210,41 +209,16 @@ func (h *Handler) media(w http.ResponseWriter, r *http.Request, parts []string) 
 
 }
 
-// mediaPage loads shared metadata and personal listens, retaining validated input and navigation.
+// mediaPage resolves editor context, loads its data and renders the requested view.
 // A non-empty section renders only that section (ISSUE-124).
 func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity admin.Identity, profile *models.ListeningProfile, kind string, id int32, form *adminweb.PreparedForm, action string, actionErr error, section string) {
-	var err error
 	token, err := h.csrf.SessionToken(identity)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	ctx := db.WithoutProfile(r.Context())
 	effectiveZone := webquery.Timezone(r)
-	task := ""
-	if r.Method == "GET" {
-		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-		if len(parts) == 5 {
-			task = parts[4]
-		}
-	} else {
-		task = actionTask(action)
-		if action == "listen-delete" && dialogRequested(r) {
-			task = "listen"
-		}
-		// Legacy section requests keep their existing composition.
-		if section != "" && section != "task" {
-			task = ""
-		}
-		if form != nil {
-			if u, e := url.Parse(adminweb.SafeReturn(form.SingleValue("return_to"))); e == nil {
-				parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-				if len(parts) == 5 {
-					task = parts[4]
-				}
-			}
-		}
-	}
+	task := mediaPageTask(r, form, action, section)
 	v := mediaView{Task: task, Profile: profile, Kind: kind, ID: id, CSRF: token, Timezone: effectiveZone.String(), Location: effectiveZone, Dialog: dialogRequested(r)}
 	// Notices are written by listen actions and image lookups; other fragments must not consume them.
 	if section == "" || section == "listens" || section == "task" {
@@ -254,31 +228,7 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			v.Notice = text
 		}
 	}
-	query := r.URL.Query()
-	if r.Method == "POST" && form != nil {
-		if saved := adminweb.SafeReturn(form.SingleValue("return_to")); saved != "" {
-			if parsed, e := url.Parse(saved); e == nil {
-				// Public history filters remain in ReturnTo; only management context populates this view.
-				query = url.Values{}
-				savedQuery := parsed.Query()
-				for _, key := range []string{"tz", "artist_query", "merge_query", "listen_at", "event_id", "history_return"} {
-					if values, ok := savedQuery[key]; ok {
-						query[key] = values
-					}
-				}
-			}
-		}
-	}
-	// A rejected deletion keeps the selected listen and its original history context.
-	if r.Method == "POST" && task == "listen" && form != nil {
-		query.Set("listen_at", form.SingleValue("unix"))
-		if event := form.SingleValue("event_id"); event != "" {
-			query.Set("event_id", event)
-		}
-		if back := adminweb.SafeHistoryReturn(form.SingleValue("return_to"), profile.Slug); back != "" {
-			query.Set("history_return", back)
-		}
-	}
+	query := mediaPageQuery(r, form, task, profile.Slug)
 	if query.Get("tz") != "" {
 		if _, err = time.LoadLocation(query.Get("tz")); err != nil {
 			h.fail(w, db.ErrInvalidInput)
@@ -294,190 +244,12 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 	if r.Method == "POST" {
 		v.ArtistQuery = query.Get("artist_query")
 	}
-	switch kind {
-	case "artist":
-		var x *models.Artist
-		x, err = h.store.GetArtist(ctx, db.GetArtistOpts{ID: id})
-		if err == nil {
-			v.Name = x.Name
-			if x.MbzID != nil {
-				v.MBID = x.MbzID.String()
-			}
-			v.Aliases, err = h.store.GetAllArtistAliases(ctx, id)
-		}
-	case "album":
-		var x *models.Album
-		x, err = h.store.GetAlbum(ctx, db.GetAlbumOpts{ID: id})
-		if err == nil {
-			v.Name = x.Title
-			v.Various = x.VariousArtists
-			if x.MbzID != nil {
-				v.MBID = x.MbzID.String()
-				v.SuggestedURL = "https://coverartarchive.org/release/" + v.MBID + "/front"
-			}
-			v.Aliases, err = h.store.GetAllAlbumAliases(ctx, id)
-			if err == nil {
-				v.Artists, err = h.store.GetArtistsForAlbum(ctx, id)
-			}
-		}
-	case "track":
-		var x *models.Track
-		x, err = h.store.GetTrack(ctx, db.GetTrackOpts{ID: id})
-		if err == nil {
-			v.Name = x.Title
-			v.AlbumID = x.AlbumID
-			v.Standalone = x.AlbumID == 0
-			if v.Standalone {
-				v.UnlinkedCredits, err = h.store.GetUnlinkedOccurrenceCredits(ctx, id)
-				// The recording identity has its own form because no legacy track carries it.
-				if err == nil {
-					var recording db.OccurrenceRecording
-					recording, err = h.store.GetOccurrenceRecording(ctx, id)
-					v.Recording = &recording
-				}
-			} else {
-				album, e := h.store.GetAlbum(ctx, db.GetAlbumOpts{ID: x.AlbumID})
-				if e != nil {
-					err = e
-					break
-				}
-				v.AlbumName = album.Title
-				if album.MbzID != nil {
-					v.SuggestedURL = "https://coverartarchive.org/release/" + album.MbzID.String() + "/front"
-				}
-			}
-			if x.MbzID != nil {
-				v.MBID = x.MbzID.String()
-			}
-			if err == nil {
-				v.Aliases, err = h.store.GetAllTrackAliases(ctx, id)
-			}
-			if err == nil {
-				v.Artists, err = h.store.GetArtistsForTrack(ctx, id)
-			}
-			if err == nil && (task == "listens" || section == "listens" && task != "add-listen") {
-				var page *db.PaginatedResponse[*models.Listen]
-				page, err = h.store.GetListensPaginated(db.WithProfile(r.Context(), profile.ID), db.GetItemsOpts{TrackID: int(id), Page: 1, Limit: 25, Timeframe: db.Timeframe{Period: db.PeriodAllTime}})
-				if err == nil {
-					v.Listens = page.Items
-				}
-			}
-		}
-	}
-	// Only the artwork task offers the lookup, for artists and albums (ISSUE-308).
-	if err == nil && task == "image" && kind != "track" &&
-		admin.AuthorizeAction(identity.User, admin.ManageCatalog, nil) == nil {
-		v.Refetch, err = h.refetchControl(ctx, kind, id)
-	}
-	if err == nil {
+	if err = h.loadMediaItem(r.Context(), identity, &v, section); err == nil {
 		rawQuery := query.Encode()
 		if r.Method == "GET" {
 			rawQuery = r.URL.RawQuery
 		}
-		q, qe := url.ParseQuery(rawQuery)
-		if qe != nil {
-			err = db.ErrInvalidInput
-		} else {
-			for key, values := range q {
-				if (key != "artist_query" && key != "tz" && key != "merge_query" && key != "listen_at" && key != "event_id" && key != "history_return" && key != "partial") || len(values) != 1 || len(values[0]) > 4096 || (key == "artist_query" && kind != "track") {
-					err = db.ErrInvalidInput
-					break
-				}
-			}
-			if err == nil && (len(q.Get("merge_query")) > 100 || len(q.Get("artist_query")) > 100) {
-				err = db.ErrInvalidInput
-			}
-			if err == nil {
-				v.MergeQuery = strings.TrimSpace(q.Get("merge_query"))
-				// Opening merge starts with the current name, as in the reference UI.
-				if task == "merge" && !q.Has("merge_query") && len(v.Name) <= 100 {
-					v.MergeQuery = v.Name
-				}
-				if v.MergeQuery != "" {
-					switch kind {
-					case "artist":
-						var found []*models.Artist
-						found, err = h.store.SearchArtists(ctx, v.MergeQuery, db.SearchLimit)
-						for _, x := range found {
-							if x.ID != id {
-								v.MergeCandidates = append(v.MergeCandidates, mergeCandidate{ID: x.ID, Name: x.Name, Image: x.Image.Small})
-							}
-						}
-					case "album":
-						var found []*models.Album
-						found, err = h.store.SearchAlbums(ctx, v.MergeQuery, db.SearchLimit)
-						for _, x := range found {
-							if x.ID != id {
-								v.MergeCandidates = append(v.MergeCandidates, mergeCandidate{ID: x.ID, Name: x.Title, Image: x.Image.Small, Artists: x.Artists})
-							}
-						}
-					case "track":
-						var found []*models.Track
-						found, err = h.store.SearchTracks(ctx, v.MergeQuery)
-						for _, x := range found {
-							if x.ID != id {
-								// Offer the existing cleanup only for the standalone side of two identified recordings.
-								candidate := mergeCandidate{ID: x.ID, Name: x.Title, Image: x.Image.Small, Artists: x.Artists, Standalone: x.AlbumID == 0}
-								if v.MBID != "" && x.MbzID != nil && v.MBID != x.MbzID.String() {
-									if v.Standalone {
-										candidate.ClearMBID = "1"
-									} else if candidate.Standalone {
-										candidate.ClearMBID = "destination"
-									}
-								}
-								v.MergeCandidates = append(v.MergeCandidates, candidate)
-							}
-						}
-					}
-				}
-			}
-			if task == "listen" && !q.Has("listen_at") {
-				err = db.ErrInvalidInput
-			}
-			for _, key := range []string{"listen_at", "event_id", "history_return", "tz"} {
-				if q.Has(key) && q.Get(key) == "" {
-					err = db.ErrInvalidInput
-				}
-			}
-			if err == nil && q.Get("listen_at") != "" {
-				if kind != "track" {
-					err = db.ErrInvalidInput
-				} else {
-					stamp, e := strconv.ParseInt(q.Get("listen_at"), 10, 64)
-					if e != nil {
-						err = db.ErrInvalidInput
-					} else if task == "listen" || task == "" {
-						at := time.Unix(stamp, 0)
-						var found *db.PaginatedResponse[*models.Listen]
-						found, err = h.store.GetListensPaginated(db.WithProfile(r.Context(), profile.ID), db.GetItemsOpts{TrackID: int(id), EventID: q.Get("event_id"), Page: 1, Limit: 1, Timeframe: db.Timeframe{Resolved: true, From: at, To: at}})
-						if err == nil {
-							if len(found.Items) != 1 {
-								err = db.ErrNotFound
-							} else if found.TotalCount > 1 {
-								// A legacy selection cannot choose between distinct events.
-								err = db.ErrConflict
-							} else {
-								v.FocusListen = found.Items[0]
-								// Read provenance with the authorized profile, even for a public history.
-								v.Provenance, err = h.store.ListenProvenance(ctx, profile.ID, id, stamp, v.FocusListen.EventID)
-							}
-						}
-					}
-				}
-			}
-			if err == nil && q.Get("history_return") != "" {
-				v.HistoryReturn = adminweb.SafeHistoryReturn(q.Get("history_return"), profile.Slug)
-				if v.HistoryReturn == "" {
-					err = db.ErrInvalidInput
-				}
-			}
-			if err == nil {
-				v.ArtistQuery = strings.TrimSpace(q.Get("artist_query"))
-				if v.ArtistQuery != "" {
-					v.ArtistResults, err = h.store.SearchArtists(ctx, v.ArtistQuery, db.SearchLimit)
-				}
-			}
-		}
+		err = h.loadMediaQuery(r.Context(), &v, rawQuery)
 	}
 	if err != nil {
 		h.fail(w, err)
@@ -533,7 +305,7 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 	// ISSUE-346: the undo forms live in the merge task, outside its search sections, so they need
 	// the ticket that the reviewed merge itself does not use.
 	if kind == "track" && task == "merge" && (section == "" || section == "task") {
-		if v.MergeUndos, err = h.trackMergeUndos(ctx, id); err != nil {
+		if v.MergeUndos, err = h.trackMergeUndos(db.WithoutProfile(r.Context()), id); err != nil {
 			h.fail(w, err)
 			return
 		}
@@ -544,10 +316,86 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			}
 		}
 	}
+	v.Submission = ticket
+	v.Task = task
+	prepareMediaView(&v, query, form, action, actionErr, section)
+
+	status := http.StatusOK
+	if actionErr != nil {
+		status = adminweb.ErrorStatus(actionErr)
+	}
+	// Task fragments already carry their own form tokens and have no sidebar.
+	if v.Section == "" {
+		v.Nav = h.navigation(r, identity, profile, "")
+	}
+	h.renderMedia(w, status, v)
+}
+
+// mediaPageTask keeps the editor selected by a validated return path on POST.
+func mediaPageTask(r *http.Request, form *adminweb.PreparedForm, action, section string) string {
+	task := ""
+	if r.Method == "GET" {
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+		if len(parts) == 5 {
+			task = parts[4]
+		}
+	} else {
+		task = actionTask(action)
+		if action == "listen-delete" && dialogRequested(r) {
+			task = "listen"
+		}
+		// Legacy section requests keep their existing composition.
+		if section != "" && section != "task" {
+			task = ""
+		}
+		if form != nil {
+			if u, e := url.Parse(adminweb.SafeReturn(form.SingleValue("return_to"))); e == nil {
+				parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+				if len(parts) == 5 {
+					task = parts[4]
+				}
+			}
+		}
+	}
+	return task
+}
+
+// mediaPageQuery carries management filters and the selected listen into a POST response.
+func mediaPageQuery(r *http.Request, form *adminweb.PreparedForm, task, slug string) url.Values {
+	query := r.URL.Query()
+	if r.Method == "POST" && form != nil {
+		if saved := adminweb.SafeReturn(form.SingleValue("return_to")); saved != "" {
+			if parsed, e := url.Parse(saved); e == nil {
+				// Public history filters remain in ReturnTo; only management context populates this view.
+				query = url.Values{}
+				savedQuery := parsed.Query()
+				for _, key := range []string{"tz", "artist_query", "merge_query", "listen_at", "event_id", "history_return"} {
+					if values, ok := savedQuery[key]; ok {
+						query[key] = values
+					}
+				}
+			}
+		}
+	}
+	// A rejected deletion keeps the selected listen and its original history context.
+	if r.Method == "POST" && task == "listen" && form != nil {
+		query.Set("listen_at", form.SingleValue("unix"))
+		if event := form.SingleValue("event_id"); event != "" {
+			query.Set("event_id", event)
+		}
+		if back := adminweb.SafeHistoryReturn(form.SingleValue("return_to"), slug); back != "" {
+			query.Set("history_return", back)
+		}
+	}
+	return query
+}
+
+// prepareMediaView fills in task links and action feedback after the page data is loaded.
+func prepareMediaView(v *mediaView, query url.Values, form *adminweb.PreparedForm, action string, actionErr error, section string) {
+	v.Section = section
 	if len(v.MergeCandidates) > 50 {
 		v.MergeCandidates = v.MergeCandidates[:50]
 	}
-	v.Submission = ticket
 	// Task links keep all validated navigation context, without the fragment marker.
 	linkQuery := url.Values{}
 	for key, values := range query {
@@ -557,7 +405,6 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 	if len(linkQuery) > 0 {
 		v.TaskQuery = "?" + linkQuery.Encode()
 	}
-	v.Task = task
 	v.Query = linkQuery
 	if form != nil {
 		v.Values = form.Values
@@ -583,19 +430,9 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 		}
 		if action == "metadata" && form != nil {
 			v.MBID = form.SingleValue("mbid")
-			if kind == "album" {
+			if v.Kind == "album" {
 				v.Various = form.SingleValue("various") == "1"
 			}
 		}
 	}
-	status := http.StatusOK
-	if actionErr != nil {
-		status = adminweb.ErrorStatus(actionErr)
-	}
-	v.Section = section
-	// Task fragments already carry their own form tokens and have no sidebar.
-	if v.Section == "" {
-		v.Nav = h.navigation(r, identity, profile, "")
-	}
-	h.renderMedia(w, status, v)
 }

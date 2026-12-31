@@ -171,10 +171,7 @@ func (h *Handler) mediaActionTarget(r *http.Request, m mediaMutation, expected s
 				if parseErr == nil {
 					remaining, e := h.store.GetListensPaginated(db.WithProfile(r.Context(), p.ID), opts)
 					if e == nil {
-						last := int((remaining.TotalCount + int64(opts.Limit) - 1) / int64(opts.Limit))
-						if last < 1 {
-							last = 1
-						}
+						last := max(1, int((remaining.TotalCount+int64(opts.Limit)-1)/int64(opts.Limit)))
 						if opts.Page > last {
 							q := back.Query()
 							q.Set("page", strconv.Itoa(last))
