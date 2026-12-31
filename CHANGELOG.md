@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- Logs above the debug level no longer include artist, album or track names from image and duration lookups; they show the catalog ID instead (#153).
 - Image lookup warns that no providers are enabled only when none are configured for that type of image (#109).
 - TuneTrail automatically clears expired sign-ins and removes unprotected variants of invalid receipts after 90 days (#103).
 - Artist photo searches use MusicBrainz IDs when available to distinguish artists with the same name (#104).

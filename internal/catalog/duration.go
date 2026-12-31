@@ -40,7 +40,7 @@ func BackfillTrackDurationsFromMusicBrainz(
 		}
 		if err != nil {
 			l.Err(err).
-				Str("title", track.Title).
+				Int32("track_id", track.ID).
 				Msg("BackfillTrackDurationsFromMusicBrainz: Failed to fetch track from MusicBrainz")
 			return
 		}
@@ -60,11 +60,11 @@ func BackfillTrackDurationsFromMusicBrainz(
 		})
 		if err != nil {
 			l.Err(err).
-				Str("title", track.Title).
+				Int32("track_id", track.ID).
 				Msg("BackfillTrackDurationsFromMusicBrainz: Failed to update track duration")
 		} else {
 			l.Info().
-				Str("title", track.Title).
+				Int32("track_id", track.ID).
 				Int32("duration_seconds", durationSeconds).
 				Msg("BackfillTrackDurationsFromMusicBrainz: Track duration backfilled successfully")
 		}

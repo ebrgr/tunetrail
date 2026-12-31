@@ -128,7 +128,8 @@ func albumImageOpts(album *models.Album) images.AlbumImageOpts {
 }
 
 // fetchArtistImage looks one artist photo up and stores it. It reports whether the providers
-// returned one; hold, when set, discards a result that must not be saved anymore.
+// returned one; hold, when set, discards a result that must not be saved anymore. Above debug the logs carry
+// the catalog ID, never the name (#153).
 func fetchArtistImage(ctx context.Context, store db.ArtistStore, sources *images.Registry, artist *models.Artist, hold func() bool) bool {
 	l := logger.FromContext(ctx)
 	l.Debug().
@@ -142,7 +143,7 @@ func fetchArtistImage(ctx context.Context, store db.ArtistStore, sources *images
 	}
 	if imgErr != nil || imgUrl == "" {
 		l.Err(imgErr).
-			Str("name", artist.Name).
+			Int32("artist_id", artist.ID).
 			Msg("FetchMissingArtistImages: Failed to fetch artist image")
 		return false
 	}
@@ -152,13 +153,13 @@ func fetchArtistImage(ctx context.Context, store db.ArtistStore, sources *images
 	saved, err := store.SetArtistImageIfMissing(ctx, artist.ID, uuid.New(), imgUrl)
 	if err != nil {
 		l.Err(err).
-			Str("title", artist.Name).
+			Int32("artist_id", artist.ID).
 			Msg("FetchMissingArtistImages: Failed to update artist with image in database")
 		return false
 	}
 	if saved {
 		l.Info().
-			Str("name", artist.Name).
+			Int32("artist_id", artist.ID).
 			Msg("FetchMissingArtistImages: Successfully fetched missing artist image")
 	}
 	return true
@@ -208,7 +209,7 @@ func fetchAlbumImage(ctx context.Context, store db.AlbumStore, sources *images.R
 	}
 	if imgErr != nil || imgUrl == "" {
 		l.Err(imgErr).
-			Str("name", album.Title).
+			Int32("album_id", album.ID).
 			Msg("FetchMissingAlbumImages: Failed to fetch album image")
 		return false
 	}
@@ -218,13 +219,13 @@ func fetchAlbumImage(ctx context.Context, store db.AlbumStore, sources *images.R
 	saved, err := store.SetAlbumImageIfMissing(ctx, album.ID, uuid.New(), imgUrl)
 	if err != nil {
 		l.Err(err).
-			Str("title", album.Title).
+			Int32("album_id", album.ID).
 			Msg("FetchMissingAlbumImages: Failed to update album with image in database")
 		return false
 	}
 	if saved {
 		l.Info().
-			Str("name", album.Title).
+			Int32("album_id", album.ID).
 			Msg("FetchMissingAlbumImages: Successfully fetched missing album image")
 	}
 	return true
