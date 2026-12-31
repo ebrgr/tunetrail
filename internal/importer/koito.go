@@ -154,9 +154,7 @@ func restoreKoitoHistory(ctx context.Context, store importStore, profileID int32
 			return invalidFile(fmt.Errorf("unsupported TuneTrail/Koito export version"))
 		}
 	}, func(f db.RecordingFeedback) error {
-		fs, ok := store.(interface {
-			SetRecordingFeedback(context.Context, db.RecordingFeedback, bool) error
-		})
+		fs, ok := store.(FeedbackRestorer)
 		if !ok {
 			return fmt.Errorf("feedback restore unavailable")
 		}

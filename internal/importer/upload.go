@@ -126,7 +126,7 @@ type countingStore struct {
 
 // RestoreArchive forwards the atomic restore and counts idempotent events.
 func (s countingStore) RestoreArchive(ctx context.Context, profile int32, items []*db.ExportItem) (int, error) {
-	store, ok := s.UploadStore.(archiveRestorer)
+	store, ok := s.UploadStore.(ArchiveRestorer)
 	if !ok {
 		return 0, fmt.Errorf("archive restore is unavailable")
 	}
@@ -212,9 +212,7 @@ func Upload(ctx context.Context, store UploadStore, mbzc mbz.MusicBrainzCaller, 
 
 // SetRecordingFeedback forwards portable preferences through upload accounting.
 func (s countingStore) SetRecordingFeedback(ctx context.Context, f db.RecordingFeedback, restore bool) error {
-	store, ok := s.UploadStore.(interface {
-		SetRecordingFeedback(context.Context, db.RecordingFeedback, bool) error
-	})
+	store, ok := s.UploadStore.(FeedbackRestorer)
 	if !ok {
 		return fmt.Errorf("feedback restore unavailable")
 	}

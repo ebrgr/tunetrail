@@ -18,8 +18,17 @@ import (
 	"github.com/google/uuid"
 )
 
-type archiveRestorer interface {
+// ArchiveRestorer saves one page of a TuneTrail archive in a transaction. Like FeedbackRestorer and
+// PackageImageStore, it stays out of Store because only archives need it; an archive is refused
+// when it is missing. The production store must have the three, and the engine checks that at
+// build time (#106).
+type ArchiveRestorer interface {
 	RestoreArchive(context.Context, int32, []*db.ExportItem) (int, error)
+}
+
+// FeedbackRestorer saves the favorites of a version 4 archive.
+type FeedbackRestorer interface {
+	SetRecordingFeedback(context.Context, db.RecordingFeedback, bool) error
 }
 
 // archiveRestorePageSize bounds the listens one restore transaction receives,
@@ -143,7 +152,7 @@ func archiveExportItem(l *export.KoitoListen) (*db.ExportItem, error) {
 // restoreArchivePage commits one validated page in an atomic restore and
 // reports how many of its listens were saved (ISSUE-245).
 func restoreArchivePage(ctx context.Context, store importStore, profileID int32, items []*db.ExportItem) (int, error) {
-	restorer, ok := store.(archiveRestorer)
+	restorer, ok := store.(ArchiveRestorer)
 	if !ok {
 		return 0, fmt.Errorf("archive restore is unavailable")
 	}

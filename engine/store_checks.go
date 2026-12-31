@@ -5,6 +5,7 @@ import (
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
+	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/webui"
 )
@@ -27,6 +28,13 @@ var (
 	_ adminui.Store                     = (*sqlite.Sqlite)(nil)
 	_ adminui.EnrichmentSettingsStore   = (*sqlite.Sqlite)(nil)
 	_ adminui.EnrichmentSettingsApplier = adminSettings{}
+)
+
+// internal/importer
+var (
+	_ importer.ArchiveRestorer   = (*sqlite.Sqlite)(nil)
+	_ importer.FeedbackRestorer  = (*sqlite.Sqlite)(nil)
+	_ importer.PackageImageStore = (*sqlite.Sqlite)(nil)
 )
 
 // internal/listening

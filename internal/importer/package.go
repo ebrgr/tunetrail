@@ -41,7 +41,7 @@ const packageBusyWait = 200 * time.Millisecond
 
 var packageImageName = regexp.MustCompile(`^images/([0-9a-f]{64})\.webp$`)
 
-type packageImageStore interface {
+type PackageImageStore interface {
 	ArchiveImageTarget(ctx context.Context, profile int32, namespace, kind string, source int32, localIDs bool) (db.ArchiveImageTarget, bool, error)
 	FillArchiveImage(ctx context.Context, kind string, id int32, image uuid.UUID, source string) (bool, error)
 }
@@ -270,7 +270,7 @@ func importPackage(ctx context.Context, store importStore, profileID int32, file
 	if counting, ok := store.(countingStore); ok {
 		underlying = counting.UploadStore
 	}
-	images, ok := underlying.(packageImageStore)
+	images, ok := underlying.(PackageImageStore)
 	if !ok {
 		return 0, 0, fmt.Errorf("package restore is unavailable")
 	}
@@ -330,7 +330,7 @@ func importPackage(ctx context.Context, store importStore, profileID int32, file
 // restoreImage fills a cover the destination is missing; it never replaces a local file. Covers are
 // shared between profiles, so a profile owner reaches only items this import created. An
 // administrator also fills items without a cover, or still waiting for their first download.
-func restoreImage(ctx context.Context, store packageImageStore, profileID int32, namespace string, image export.PackageImage, data []byte, created db.CreatedMedia) (bool, error) {
+func restoreImage(ctx context.Context, store PackageImageStore, profileID int32, namespace string, image export.PackageImage, data []byte, created db.CreatedMedia) (bool, error) {
 	trusted := db.ImportedCatalogProfile(ctx) == 0
 	target, found, err := store.ArchiveImageTarget(ctx, profileID, namespace, image.Kind, image.ID, trusted)
 	if err != nil || !found {
