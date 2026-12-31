@@ -77,13 +77,30 @@ the machine that runs Navidrome.
 TuneTrail can also read covers and metadata from Navidrome. Sign in as the
 administrator, open **Server configuration** (`/admin/settings`), enter the
 Navidrome address in **Subsonic URL** and press
-**Generate Navidrome credentials** next to **Subsonic parameters**. Enter a
-Navidrome username and password, then **Generate parameters**, or
-**Test connection** to check them first.
+**Enter Navidrome credentials** next to **Subsonic parameters**. Choose how to
+sign in:
 
-The password stays in your browser, which uses it to calculate a token
+- **API key**, if your server offers them: paste a key created in Navidrome. It
+  can be revoked there without changing the password.
+- **Username and password**, for any Subsonic server.
+
+Then press **Generate parameters**, or **Test connection** to check them first.
+Save the configuration and restart TuneTrail to use them.
+
+TuneTrail saves the API key as `apiKey=...`, without a username. Servers refuse
+a key sent together with one, so choosing one method replaces the other.
+
+With a username and password, the password stays in your browser, which uses it to calculate a token
 (`md5(password + salt)`). TuneTrail saves the token and the salt. Anyone who has
-them can use Navidrome as that user until the password changes, so use a
-dedicated user without administrator rights. The generator needs JavaScript and
+them can use Navidrome as that user until the password changes; anyone who has
+the API key can do so until it is revoked. Use a dedicated user without
+administrator rights.
+
+Covers already found keep the address, and the credentials, they were found
+with. Before you revoke an old key or change the password, note that a cover
+whose file is missing from the image cache can then no longer be downloaded
+from its old address. Covers already in the cache are not affected.
+
+The credentials dialog needs JavaScript and
 is not offered when `TUNETRAIL_SUBSONIC_PARAMS` comes from the environment. See
 [Configuration](/reference/configuration/).

@@ -21,6 +21,7 @@ import (
 
 	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 	"github.com/ebrgr/tunetrail/internal/ingest"
+	"github.com/ebrgr/tunetrail/internal/settings"
 	"golang.org/x/text/unicode/norm"
 	"golang.org/x/time/rate"
 
@@ -76,18 +77,20 @@ type Subsonic struct {
 	now     func() time.Time // Injectable clock for the cache tests.
 }
 
-// NewSubsonic builds a provider from the same URL and form parameters as images.
+// NewSubsonic builds a provider from the same URL and normalized parameters as images. The instance
+// hashes the sorted parameters, so it stays the same for settings that already worked.
 func NewSubsonic(endpoint, params, userAgent string, timeout, interval time.Duration) (*Subsonic, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || timeout <= 0 || interval <= 0 {
 		return nil, errors.New("invalid Subsonic configuration")
 	}
-	auth, err := url.ParseQuery(strings.TrimPrefix(params, "?"))
+	query, err := settings.SubsonicQuery(params)
 	if err != nil {
 		return nil, errors.New("invalid Subsonic parameters")
 	}
-	for _, key := range []string{"query", "id", "f", "v", "c", "songCount", "albumCount", "artistCount"} {
-		auth.Del(key)
+	auth, err := url.ParseQuery(query)
+	if err != nil {
+		return nil, errors.New("invalid Subsonic parameters")
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
 	fingerprint := sha256.Sum256([]byte(u.String() + "\x00" + auth.Encode()))

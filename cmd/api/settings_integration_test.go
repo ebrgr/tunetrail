@@ -376,8 +376,23 @@ disable_cover_art_archive=true
 	if code != 200 || hits != 1 || !strings.Contains(body, `value="u=demo&amp;p=demo"`) {
 		t.Fatalf("Subsonic test: %d hits=%d", code, hits)
 	}
+	// #97: a key is tested the same way, and mixed with a username it is explained without a request.
+	sub = values(getPage("subsonic"))
+	sub.Set(cfg.SUBSONIC_URL_ENV, mock.URL)
+	sub.Set(cfg.SUBSONIC_PARAMS_ENV, "apiKey=demo-key")
+	code, _, _ = call("POST", "/admin/settings/subsonic/test", sub, "")
+	if code != 200 || hits != 2 {
+		t.Fatalf("Subsonic key test: %d hits=%d", code, hits)
+	}
+	sub = values(getPage("subsonic"))
+	sub.Set(cfg.SUBSONIC_URL_ENV, mock.URL)
+	sub.Set(cfg.SUBSONIC_PARAMS_ENV, "apiKey=demo-key&u=demo")
+	code, body, _ = call("POST", "/admin/settings/subsonic/test", sub, "")
+	if code != 400 || hits != 2 || !strings.Contains(body, "Use the Subsonic API key alone") {
+		t.Fatalf("mixed Subsonic authentication: %d hits=%d", code, hits)
+	}
 	after, err := os.ReadFile(conf)
-	if err != nil || strings.Contains(string(after), "u=demo") || !strings.Contains(string(after), "newer-key") {
+	if err != nil || strings.Contains(string(after), "demo-key") || strings.Contains(string(after), "u=demo") || !strings.Contains(string(after), "newer-key") {
 		t.Fatal("test changed configuration")
 	}
 	// Restart the disposable server and verify both sections persisted independently.

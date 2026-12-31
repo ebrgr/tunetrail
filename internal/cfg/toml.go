@@ -394,13 +394,15 @@ func validateSubsonicPair(rawURL, params string) (string, error) {
 	return base, nil
 }
 
-// validateSubsonic also applies the stricter parameter rules of the managed settings.
+// validateSubsonic also applies the stricter parameter rules of the managed settings: an API key
+// alone, or u with p or t+s (#97).
 func validateSubsonic(rawURL, params string) (string, error) {
 	base, err := validateSubsonicPair(rawURL, params)
 	if err != nil || base == "" {
 		return "", err
 	}
-	q, err := url.ParseQuery(params)
+	// The clients accept a leading "?", so a pasted query string is accepted here too (#97).
+	q, err := url.ParseQuery(strings.TrimPrefix(params, "?"))
 	if err != nil {
 		return "", fmt.Errorf("invalid subsonic.params")
 	}
@@ -414,8 +416,15 @@ func validateSubsonic(rawURL, params string) (string, error) {
 			return "", fmt.Errorf("invalid subsonic.params")
 		}
 	}
+	if q.Has("apiKey") {
+		// OpenSubsonic servers refuse a key sent together with another authentication (error 43).
+		if q.Has("u") || q.Has("p") || q.Has("t") || q.Has("s") {
+			return "", fmt.Errorf("subsonic.params must use apiKey alone, without u, p, t or s")
+		}
+		return base, nil
+	}
 	if q.Get("u") == "" || !((q.Get("p") != "" && q.Get("t") == "" && q.Get("s") == "") || (q.Get("p") == "" && q.Get("t") != "" && q.Get("s") != "")) {
-		return "", fmt.Errorf("subsonic.params requires u and either p or t+s")
+		return "", fmt.Errorf("subsonic.params requires apiKey, or u and either p or t+s")
 	}
 	return base, nil
 }

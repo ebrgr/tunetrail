@@ -13,6 +13,8 @@ func TestSubsonicEnvironment(t *testing.T) {
 		{"token", address, "u=a&t=b&s=c", true, false},
 		{"copied from a browser request", address, "u=a&t=b&s=c&v=1.16.1&c=web&f=json", true, false},
 		{"other authentication", address, "apiKey=x", true, false},
+		{"key copied from a browser request", address, "?apiKey=x&v=1.16.1&c=web&f=json", true, false},
+		{"key with a username", address, "apiKey=x&u=a", true, false},
 		{"address only", address, "", false, true},
 		{"parameters only", "", "u=a&t=b&s=c", false, true},
 		{"address without scheme", "navidrome.example", "u=a&t=b&s=c", false, true},

@@ -9,8 +9,9 @@
 .subsonic-dialog .message-error { border-left-color:var(--color-error); }
 .subsonic-dialog .message-success { border-left-color:var(--color-success); }
 .subsonic-fields { display:grid; gap:var(--space-2); }
+.subsonic-fields[hidden] { display:none; }
 .subsonic-fields label { font-weight:600; }
-.subsonic-fields input { width:100%; min-height:44px; margin:0 0 var(--space-2); }
+.subsonic-fields :is(input,select) { width:100%; min-height:44px; margin:0 0 var(--space-2); }
 .subsonic-dialog .server-settings-actions button { min-height:44px; }
 .server-setting [data-subsonic-open] { min-height:44px; }
 }

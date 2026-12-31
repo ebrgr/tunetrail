@@ -136,7 +136,7 @@ artwork and metadata, while ListenBrainz relay destinations remain configured
 per profile in SQLite. Sign in as administrator and open **Server configuration** at
 `/admin/settings` to edit these twelve global settings. The page groups the settings in cards by area. Each field shows the origin of its effective value, and the saved,
 effective and running values can be expanded; a card tells you when a restart is needed. Fields controlled by environment variables are disabled and identify the controlling variable, including the `_FILE` suffix where applicable. Remove the override and restart to edit the field. Restart TuneTrail to
-apply effective changes. The **Generate Navidrome credentials** button next to the Subsonic parameters builds `u`, `t` and `s` from a Navidrome username and password in the browser; the password is never saved or sent. The Subsonic test uses the entered draft without saving;
+apply effective changes. The **Enter Navidrome credentials** button next to the Subsonic parameters fills in `apiKey` from an API key, or builds `u`, `t` and `s` from a Navidrome username and password in the browser; the password is never saved or sent. The Subsonic test uses the entered draft without saving;
 per-profile relay destinations remain on each profile's administration page,
 while the two instance-wide network policies are edited on this page and
 stored in `conf.toml`.
@@ -349,7 +349,11 @@ streaks use local calendar days. Weekly activity begins on Monday.
 ##### TUNETRAIL_SUBSONIC_PARAMS
 
 - Required: `true` if TUNETRAIL_SUBSONIC_URL is set
-- Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request.
+- Description: The authentication parameters for requests to your subsonic server, in one of these formats:
+  - `apiKey=XXX`, for servers that support OpenSubsonic API keys, such as recent versions of Navidrome. Use the key alone: servers refuse it together with `u`, `p`, `t` or `s`. Server configuration and `conf.toml` do not accept that combination.
+  - `u=XXX&t=XXX&s=XXX`, for any Subsonic server. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request.
+
+  A leading `?` is ignored. TuneTrail sets `v`, `c` and `f` itself: they are ignored in the environment variable and refused in Server configuration and `conf.toml`.
   :::caution
   Set the Subsonic URL and parameters together. Missing or malformed settings stop startup with a configuration error.
   :::

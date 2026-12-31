@@ -9,7 +9,7 @@ const script = readFileSync(new URL('../../assets/js/subsonic-credentials.js', i
 // ISSUE-127: load the script with no page, so only the pure helpers are exposed.
 const context = {window: {}, document: {getElementById: () => null, querySelector: () => null}, TextEncoder, URLSearchParams, crypto: globalThis.crypto};
 vm.runInNewContext(script, context);
-const {md5, buildParams} = context.window.TuneTrailSubsonic;
+const {md5, buildParams, buildKeyParams, currentMethod} = context.window.TuneTrailSubsonic;
 
 test('md5 matches the RFC 1321 vectors', () => {
   const vectors = {
@@ -43,4 +43,18 @@ test('buildParams uses md5(password + salt), keeps extensions and drops old cred
 
 test('the password never appears in the generated parameters', () => {
   assert.equal(buildParams('', 'ana', 'teste-senha-única', '0011223344556677').includes('teste-senha-única'), false);
+});
+
+// #97: servers refuse a key together with u, p, t or s, so each method replaces the other.
+test('the API key and the username replace each other and keep extensions', () => {
+  assert.equal(buildKeyParams('?u=old&p=plain&t=x&s=y&custom=1', 'k+e&y'), 'apiKey=k%2Be%26y&custom=1');
+  assert.equal(buildKeyParams('apiKey=old', 'new'), 'apiKey=new');
+  const params = new URLSearchParams(buildParams('apiKey=old&custom=1', 'ana', 'segredo', 'abcd'));
+  assert.deepEqual([...params.keys()], ['u', 't', 's', 'custom']);
+});
+
+test('the dialog opens on the method in use, and on the key without one', () => {
+  assert.equal(currentMethod(''), 'key');
+  assert.equal(currentMethod('apiKey=x'), 'key');
+  assert.equal(currentMethod('?u=a&t=b&s=c'), 'password');
 });

@@ -2,6 +2,8 @@ package enrichment
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -169,5 +171,16 @@ func TestSubsonicRejectsChangedSongOrAlbum(t *testing.T) {
 				require.Equal(t, "isrc", result.Declarations[0].Field)
 			}
 		})
+	}
+}
+
+// TestSubsonicInstanceIsStable keeps the stored answers of settings that already worked: the instance
+// is still the hash of the address and the sorted u, t and s (#97).
+func TestSubsonicInstanceIsStable(t *testing.T) {
+	sum := sha256.Sum256([]byte("http://navidrome.example/base\x00s=c&t=b&u=a"))
+	for _, params := range []string{"u=a&t=b&s=c", "?u=a&t=b&s=c", "s=c&u=a&t=b&v=1.16.1&c=web&f=json"} {
+		c, err := NewSubsonic("http://navidrome.example/base/", params, "test", time.Second, time.Second)
+		require.NoError(t, err)
+		require.Equal(t, hex.EncodeToString(sum[:]), c.Instance(), params)
 	}
 }

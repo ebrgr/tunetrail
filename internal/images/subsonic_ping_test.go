@@ -45,6 +45,10 @@ func TestSubsonicProbe(t *testing.T) {
 			}
 		})
 	}
+	// #97: a malformed key is refused without repeating it.
+	if err := TestSubsonic(context.Background(), "http://127.0.0.1:1", "apiKey=fictional-secret%zz"); err == nil || strings.Contains(err.Error(), "fictional-secret") {
+		t.Fatalf("malformed key: %v", err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := TestSubsonic(ctx, "http://127.0.0.1:1", "u=test&p=value"); err == nil {

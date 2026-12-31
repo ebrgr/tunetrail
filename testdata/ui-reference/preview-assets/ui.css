@@ -386,7 +386,10 @@ html {
   padding: var(--space-2) var(--space-1) calc(var(--space-2) + env(safe-area-inset-bottom,0px))
 }
 .nav-profile,.nav-periods { display: none; }
+/* The dock measures itself for enlarged labels, so it also anchors the More panel (#97). */
 .nav-destinations {
+  container: dock / inline-size;
+  position: relative;
   display: flex;
   justify-content: space-around;
   gap: var(--space-1)
@@ -418,8 +421,8 @@ html {
   display: flex;
   flex-direction: column;
   position: absolute;
-  bottom: calc(100% + var(--space-2));
-  right: var(--space-2);
+  bottom: calc(100% + 2 * var(--space-2));
+  right: var(--space-1);
   width: min(20rem,calc(100vw - var(--space-4)));
   max-height: calc(100dvh - var(--nav-bottom) - var(--space-4));
   overflow-y: auto;
@@ -463,6 +466,13 @@ footer a:hover { text-decoration: underline; }
 
 /* A compact identity stays in document flow above mobile content. */
 .profile-header { padding: var(--space-3) var(--space-4); }
+/* #97: em follows the reader's text size. A 320px phone at the normal size measures 22.3em, so this only
+   applies to enlarged text: labels share the row by their length instead of overlapping, or wrap. */
+@container dock (max-width:22em) {
+  .nav-destinations>.nav-button,.nav-more { flex: 1 1 auto; margin-inline: calc(var(--space-1) / -2); }
+  .nav-destinations>.nav-button,.nav-more>summary { padding-inline: 0; }
+  .nav-destinations .nav-label { max-width: 100%; text-align: center; hyphens: auto; overflow-wrap: anywhere; }
+}
 @media(min-width:40rem) {
   .app-shell { flex-direction: row; padding-bottom: 0; }
   .app-content { margin-left: var(--nav-width); width: calc(100% - var(--nav-width)); }
@@ -479,7 +489,7 @@ footer a:hover { text-decoration: underline; }
     gap: var(--space-4)
   }
   .nav-profile { display: block; }
-  .nav-destinations { flex-direction: column; justify-content: flex-start; gap: var(--space-3); }
+  .nav-destinations { container: none; position: static; flex-direction: column; justify-content: flex-start; gap: var(--space-3); }
   .nav-destinations>.nav-button,.nav-more { flex: none; }
   .sidebar .nav-label { display: none; }
   .nav-profile .nav-button,.nav-destinations>.nav-button { width: 100%; }

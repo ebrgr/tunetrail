@@ -158,6 +158,12 @@ func TestSubsonicCredentialsDialog(t *testing.T) {
 	if !strings.Contains(section, `type="password" autocomplete="new-password"`) {
 		t.Fatal("the password input must be a password field")
 	}
+	// #97: the key is offered beside the username and password, also as a hidden value.
+	for _, want := range []string{`<option value="key">API key</option>`, `<option value="password">Username and password</option>`, `id="subsonic-key" type="password"`} {
+		if !strings.Contains(section, want) {
+			t.Fatalf("credentials dialog lacks %q", want)
+		}
+	}
 }
 
 // TestSubsonicCredentialsButtonHiddenWhenLocked keeps the generator away from an environment-controlled field.

@@ -13,9 +13,9 @@
       
       <link rel="stylesheet" href="/web-assets/themes.css?v=7a234e11da05f97ff6b339ebc3ed6f45352789e6b706f626d9c9aa8c5dabb16a">
       <script src="/web-assets/theme.js?v=d2e8f104a00769aef3b1392f645eebba05e480f08b12f6624e902680d0fc3c40"></script>
-      <link rel="stylesheet" href="/web-assets/ui.css?v=eaa7617a2937e313ac2309ddbf81471037e430b6b637e96f8141777b9c7bfe1d">
+      <link rel="stylesheet" href="/web-assets/ui.css?v=6d7d82ff6332b05c7075e361e69699bfbbc11092357762d2ed1a8e781810a247">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
-      <link rel="stylesheet" href="/web-assets/admin.css?v=efcd7e3afb5426c5c4185c2fda18e81a833d6c94f3300b195d3b441d4edfebdc">
+      <link rel="stylesheet" href="/web-assets/admin.css?v=ae846cde3f5490df84cd0df2fb9b4cd0733a5bbb941e041228a6d71c8aeeb1ee">
       
       <link rel="stylesheet" href="/web-assets/media-dialog.css?v=52d2e189a1be53f84d666d912b835f435000118ff3ca6745edcb8e3e5091bfd8">
       <script defer src="/web-assets/media-metadata.js?v=15c679779a5a36190b03c08579acf05a9ccbc744e297601e55e65d76bef22640"></script>
@@ -763,10 +763,10 @@
                         >
                       
                       
-                      <p id="hint-KOITO_SUBSONIC_PARAMS">Parâmetros de consulta para acesso ao servidor, como u, t e s.</p>
+                      <p id="hint-KOITO_SUBSONIC_PARAMS">Parâmetros de consulta para acesso ao servidor: apiKey, ou u, t e s.</p>
                       
                         
-                        <p><button type="button" class="account-secondary" hidden data-subsonic-open>Gerar credenciais do Navidrome</button></p>
+                        <p><button type="button" class="account-secondary" hidden data-subsonic-open>Informar credenciais do Navidrome</button></p>
                         <div hidden data-subsonic-filled>
                           
   
@@ -858,8 +858,8 @@
             id="subsonic-credentials"
             class="subsonic-dialog"
             aria-labelledby="subsonic-title"
-            aria-describedby="subsonic-warning"
             data-error-empty="Informe o usuário e a senha."
+            data-error-key="Informe a chave de API."
             data-error-failed="Não foi possível concluir o teste. Recarregue a página e tente de novo."
             data-testing="Testando a conexão…"
           >
@@ -867,15 +867,34 @@
               aria-label="Fechar janela">×</button>
             <h2 id="subsonic-title">Credenciais do Navidrome</h2>
             
+            <div class="subsonic-fields">
+              <label for="subsonic-method">Entrar com</label>
+              <select id="subsonic-method" data-subsonic-method>
+                <option value="key">Chave de API</option>
+                <option value="password">Usuário e senha</option>
+              </select>
+            </div>
+            <div class="subsonic-fields" data-subsonic-panel="key">
+              <label for="subsonic-key">Chave de API do Navidrome</label>
+              <input id="subsonic-key" type="password" autocomplete="new-password"
+                aria-describedby="subsonic-key-help subsonic-key-warning" data-subsonic-key>
+              <p id="subsonic-key-help">Crie a chave no Navidrome. Se o seu servidor não oferecer chaves de API, use usuário e senha.</p>
+              
+  
+    <p id="subsonic-key-warning" class="message message-warning" role="status">O TuneTrail salva a chave: quem a tiver pode usar o Navidrome como o usuário dela até você revogá-la lá. Use um usuário dedicado, de preferência sem privilégios de administrador.</p>
+  
+
+            </div>
+            <div class="subsonic-fields" data-subsonic-panel="password" hidden>
+              
   
     <p id="subsonic-warning" class="message message-warning" role="status">A senha é usada apenas neste navegador para calcular o token. Ela nunca é gravada nem enviada ao TuneTrail. O que você salva é o token (t) e o sal (s): quem os tiver pode usar o Navidrome como este usuário até a senha mudar. Use um usuário dedicado, de preferência sem privilégios de administrador.</p>
   
 
-            <div class="subsonic-fields">
               <label for="subsonic-user">Usuário do Navidrome</label>
               <input id="subsonic-user" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-subsonic-user>
               <label for="subsonic-password">Senha do Navidrome</label>
-              <input id="subsonic-password" type="password" autocomplete="new-password" data-subsonic-password>
+              <input id="subsonic-password" type="password" autocomplete="new-password" aria-describedby="subsonic-warning" data-subsonic-password>
             </div>
             <p hidden data-subsonic-result></p>
             <div class="server-settings-actions">
@@ -884,7 +903,7 @@
               <button type="button" class="account-secondary" data-subsonic-cancel>Cancelar</button>
             </div>
           </dialog>
-          <script defer src="/web-assets/subsonic-credentials.js?v=a0c3d47faa4cd38456db16057c236673e11ffbdd1d626b3885c6fd2681ff7763"></script>
+          <script defer src="/web-assets/subsonic-credentials.js?v=87acb82676c0205ad392b94fda0d7f3e7ad34909a82e84c757f6672fe42f2548"></script>
           <p><a href="/admin/settings/subsonic">Recarregar configuração salva</a> · <a href="/admin">Voltar à administração</a></p>
         </main>
         <footer class="admin-footer">

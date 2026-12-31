@@ -7,9 +7,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -65,6 +67,7 @@ func TestSubsonicStartup(t *testing.T) {
 		t.Helper()
 		require.NotContains(t, logs, "fixture-navidrome-user")
 		require.NotContains(t, logs, "fixture-navidrome-password")
+		require.NotContains(t, logs, "fixture-navidrome-key")
 	}
 
 	for _, tc := range []struct {
@@ -85,13 +88,33 @@ func TestSubsonicStartup(t *testing.T) {
 		})
 	}
 
-	for _, mode := range []string{"unreachable", "slow then failing and recovered"} {
+	for _, mode := range []string{"unreachable", "slow then failing and recovered", "recovered with an API key"} {
 		t.Run(mode, func(t *testing.T) {
+			auth, wantAuth := params, params
+			if mode == "recovered with an API key" {
+				// A pasted query string: the three clients must send the key and one v, c and f (#97).
+				auth, wantAuth = "?v=1.16.1&c=web&f=xml&apiKey=fixture-navidrome-key", "apiKey=fixture-navidrome-key"
+			}
+			want, err := url.ParseQuery(wantAuth)
+			require.NoError(t, err)
 			subsonicURL := "http://" + unusedSubsonicTestAddress(t)
 			releasePing := make(chan struct{})
 			var pingCalls atomic.Int32
 			if mode != "unreachable" {
 				fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if err := r.ParseForm(); err != nil {
+						t.Error(err)
+					}
+					for _, key := range []string{"apiKey", "u", "p"} {
+						if !slices.Equal(r.Form[key], want[key]) {
+							t.Errorf("%s sent %d values of %s", r.URL.Path, len(r.Form[key]), key)
+						}
+					}
+					for _, key := range []string{"v", "c", "f"} {
+						if len(r.Form[key]) != 1 && (key != "f" || r.URL.Path != "/rest/getCoverArt") {
+							t.Errorf("%s sent %d values of %s", r.URL.Path, len(r.Form[key]), key)
+						}
+					}
 					switch {
 					case r.URL.Path == "/rest/ping.view":
 						pingCalls.Add(1)
@@ -121,7 +144,7 @@ func TestSubsonicStartup(t *testing.T) {
 			addr := unusedSubsonicTestAddress(t)
 			_, port, err := net.SplitHostPort(addr)
 			require.NoError(t, err)
-			cmd, dir := newCommand(t, port, subsonicURL, params)
+			cmd, dir := newCommand(t, port, subsonicURL, auth)
 			base := "http://" + addr
 			logfile, err := os.CreateTemp(dir, "startup-*.log")
 			require.NoError(t, err)
@@ -211,7 +234,7 @@ func TestSubsonicStartup(t *testing.T) {
 			require.Eventually(t, func() bool {
 				var source string
 				return db.QueryRowContext(t.Context(), "SELECT image_source FROM releases WHERE id=?", albumID).Scan(&source) == nil &&
-					strings.HasPrefix(source, subsonicURL+"/rest/getCoverArt?")
+					strings.HasPrefix(source, subsonicURL+"/rest/getCoverArt?"+wantAuth+"&id=")
 			}, 10*time.Second, 50*time.Millisecond)
 			require.EqualValues(t, 1, pingCalls.Load())
 			assertCredentialsRedacted(t, logs())

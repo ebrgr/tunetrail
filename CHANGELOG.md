@@ -5,6 +5,7 @@
 ### Added
 
 - Signed-in accounts see a bar below the profile header when a newer TuneTrail version is available; the server asks GitHub once a day, sending only its version, and the check can be turned off in Server configuration (#141).
+- Server configuration and `conf.toml` accept a Navidrome API key as the Subsonic parameters, and the credentials dialog offers it beside the username and password (#97).
 
 ### Changed
 
@@ -13,6 +14,9 @@
 ### Fixed
 
 - TuneTrail starts and accepts listens while Navidrome is unavailable and uses its images and metadata again once it returns; setting only one of the Subsonic URL and parameters now stops startup with a clear message (#100).
+- The Subsonic connection test and image search no longer send the protocol version twice or fail when the parameters start with `?` (#97).
+- Debug logs no longer include artist image addresses returned by the Subsonic server, which could carry its credentials (#97).
+- The mobile navigation labels no longer overlap when the text size is enlarged (#97).
 
 ## [0.2.0] - 2026-12-28
 

@@ -146,13 +146,13 @@
                 {{- tr "admin.text.test_subsonic_without_saving" "Test Subsonic without saving"}}</button>{{end}}
             </div>
           </form>{{end}}
-          {{/* ISSUE-127: outside the form, so the password can never be part of a submission. No field has a name. */}}
+          {{/* ISSUE-127: outside the form, so the password or key can never be part of a submission. No field has a name. */}}
           {{if eq .Tab "subsonic"}}<dialog
             id="subsonic-credentials"
             class="subsonic-dialog"
             aria-labelledby="subsonic-title"
-            aria-describedby="subsonic-warning"
             data-error-empty="{{tr "admin.subsonic.error_empty" "Enter the username and the password."}}"
+            data-error-key="{{tr "admin.subsonic.error_key" "Enter the API key."}}"
             data-error-failed="{{tr
               "admin.subsonic.error_failed"
               "The test could not be completed. Reload the page and try again."
@@ -162,15 +162,36 @@
             <button type="button" class="close-dialog" data-subsonic-cancel
               aria-label="{{tr "ui.close_dialog" "Close dialog"}}">×</button>
             <h2 id="subsonic-title">{{tr "admin.subsonic.title" "Navidrome credentials"}}</h2>
-            {{template "admin/message" (msg "warning" "subsonic-warning" (tr
-              "admin.subsonic.warning"
-              "The password is used only in this browser to calculate the token. It is never saved or sent to TuneTrail. What you save is the token (t) and the salt (s): anyone who has them can use Navidrome as this user until the password changes. Use a dedicated user, preferably without administrator rights."
-            ))}}
+            {{/* #97: one method at a time; servers refuse a key sent together with a username. */}}
             <div class="subsonic-fields">
+              <label for="subsonic-method">{{tr "admin.subsonic.method" "Sign in with"}}</label>
+              <select id="subsonic-method" data-subsonic-method>
+                <option value="key">{{tr "admin.subsonic.method_key" "API key"}}</option>
+                <option value="password">{{tr "admin.subsonic.method_password" "Username and password"}}</option>
+              </select>
+            </div>
+            <div class="subsonic-fields" data-subsonic-panel="key">
+              <label for="subsonic-key">{{tr "admin.subsonic.key" "Navidrome API key"}}</label>
+              <input id="subsonic-key" type="password" autocomplete="new-password"
+                aria-describedby="subsonic-key-help subsonic-key-warning" data-subsonic-key>
+              <p id="subsonic-key-help">{{tr
+                "admin.subsonic.key_help"
+                "Create the key in Navidrome. If your server does not offer API keys, use a username and password."
+              }}</p>
+              {{template "admin/message" (msg "warning" "subsonic-key-warning" (tr
+                "admin.subsonic.key_warning"
+                "TuneTrail saves the key: anyone who has it can use Navidrome as its user until you revoke it there. Use a dedicated user, preferably without administrator rights."
+              ))}}
+            </div>
+            <div class="subsonic-fields" data-subsonic-panel="password" hidden>
+              {{template "admin/message" (msg "warning" "subsonic-warning" (tr
+                "admin.subsonic.warning"
+                "The password is used only in this browser to calculate the token. It is never saved or sent to TuneTrail. What you save is the token (t) and the salt (s): anyone who has them can use Navidrome as this user until the password changes. Use a dedicated user, preferably without administrator rights."
+              ))}}
               <label for="subsonic-user">{{tr "admin.subsonic.user" "Navidrome username"}}</label>
               <input id="subsonic-user" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-subsonic-user>
               <label for="subsonic-password">{{tr "admin.subsonic.password" "Navidrome password"}}</label>
-              <input id="subsonic-password" type="password" autocomplete="new-password" data-subsonic-password>
+              <input id="subsonic-password" type="password" autocomplete="new-password" aria-describedby="subsonic-warning" data-subsonic-password>
             </div>
             <p hidden data-subsonic-result></p>
             <div class="server-settings-actions">
@@ -230,7 +251,7 @@
                       {{if and (eq .Name "KOITO_SUBSONIC_PARAMS") (not .Overridden)}}
                         {{/* ISSUE-127: shown by subsonic-credentials.js only; without it the field is edited by hand. */}}
                         <p><button type="button" class="account-secondary" hidden data-subsonic-open>
-                          {{- tr "admin.subsonic.open" "Generate Navidrome credentials"}}</button></p>
+                          {{- tr "admin.subsonic.open" "Enter Navidrome credentials"}}</button></p>
                         <div hidden data-subsonic-filled>
                           {{template "admin/message" (msg "success" "subsonic-filled" (tr
                             "admin.subsonic.filled"

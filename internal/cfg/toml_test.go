@@ -73,6 +73,10 @@ func TestTOMLValidation(t *testing.T) {
 		{"subsonic mixed auth", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"u=a&p=b&t=c&s=d\"", nil},
 		{"subsonic partial", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"", nil},
 		{"subsonic reserved", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"u=a&p=b&query=x\"", nil},
+		{"subsonic key with user", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"apiKey=k&u=a\"", nil},
+		{"subsonic key with token", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"apiKey=k&u=a&t=b&s=c\"", nil},
+		{"subsonic empty key", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"apiKey=\"", nil},
+		{"subsonic duplicate key", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"apiKey=k&apiKey=l\"", nil},
 		{"subsonic duplicate", "schema_version=1\n[subsonic]\nurl=\"http://localhost:4533\"\nparams=\"u=a&u=b&p=c\"", nil},
 	}
 	for _, tc := range cases {
@@ -211,7 +215,7 @@ force_tz="America/Sao_Paulo"
 
 // TestSubsonicParameterExtensions retains compatible non-reserved query values.
 func TestSubsonicParameterExtensions(t *testing.T) {
-	for _, params := range []string{"u=a&t=b&s=c&custom=value", "u=a&p=b"} {
+	for _, params := range []string{"u=a&t=b&s=c&custom=value", "u=a&p=b", "?u=a&t=b&s=c", "apiKey=key", "?apiKey=key&custom=value"} {
 		values := make(map[string]string, len(managedDefaults))
 		maps.Copy(values, managedDefaults)
 		values[SUBSONIC_URL_ENV] = "http://localhost:4533/base/"
@@ -342,5 +346,18 @@ listenbrainz_timeout = 1
 	}
 	if key, ok := TOMLKey(SUBSONIC_PARAMS_ENV); !ok || key != "subsonic.params" {
 		t.Errorf("unexpected key %q", key)
+	}
+}
+
+// TestSubsonicAPIKeyStandsAlone checks the message for a key mixed with another authentication (#97).
+func TestSubsonicAPIKeyStandsAlone(t *testing.T) {
+	if _, err := ValidateSubsonicDraft("http://localhost:4533", "apiKey=fictional-secret"); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []string{"u=a", "p=a", "t=a", "s=a", "u=a&t=b&s=c"} {
+		_, err := ValidateSubsonicDraft("http://localhost:4533", "apiKey=fictional-secret&"+other)
+		if err == nil || !strings.Contains(err.Error(), "subsonic.params must use apiKey alone") || strings.Contains(err.Error(), "fictional-secret") {
+			t.Fatalf("key with %s: %v", other, err)
+		}
 	}
 }

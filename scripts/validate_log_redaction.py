@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SUBSONIC_USER = 'fictional-subsonic-user'
 SUBSONIC_TOKEN = 'fictional-subsonic-token-marker'
 SUBSONIC_SALT = 'fictional-subsonic-salt-marker'
+SUBSONIC_KEY = 'fictional-subsonic-api-key-marker'
 RELAY_TOKEN = 'fictional-relay-token-marker'
 TITLES = ('Validation Artist', 'Shared validation song', 'Validation Album')
 
@@ -192,7 +193,7 @@ def main():
         if request_id not in access_ids:
             failures.append(f'request server: no access line for the submit request {request_id!r}')
 
-        # A Subsonic-enabled server: its startup probe must not leak the parameters.
+        # Subsonic-enabled servers: the startup probe must not leak the parameters of either method (#97).
         class SubsonicHandler(BaseHTTPRequestHandler):
             def do_GET(self):
                 self.send_response(200)
@@ -203,26 +204,29 @@ def main():
             def log_message(self, *_):
                 pass
 
-        subsonic = ThreadingHTTPServer(('127.0.0.1', 0), SubsonicHandler)
-        runner = threading.Thread(target=subsonic.serve_forever, daemon=True)
-        runner.start()
-        try:
-            subsonic_params = f'u={SUBSONIC_USER}&t={SUBSONIC_TOKEN}&s={SUBSONIC_SALT}'
-            subsonic_server = Server(binary, root / 'subsonic', environment={
-                'TUNETRAIL_LOG_LEVEL': 'debug', 'TUNETRAIL_ENABLE_STRUCTURED_LOGGING': 'true',
-                'TUNETRAIL_SUBSONIC_URL': f'http://127.0.0.1:{subsonic.server_port}',
-                'TUNETRAIL_SUBSONIC_PARAMS': subsonic_params})
-            subsonic_server.start()
-            subsonic_server.stop()
-        finally:
-            subsonic.shutdown()
-            subsonic.server_close()
-        text = open_log(root / 'subsonic' / 'server.log')
-        parsed = json_lines(text, failures, 'subsonic server')
-        check_minimum_fields(parsed, failures, 'subsonic server')
-        check_secrets(text, {'subsonic user': SUBSONIC_USER, 'subsonic token': SUBSONIC_TOKEN,
-                             'subsonic salt': SUBSONIC_SALT, 'admin password': PASSWORD},
-                      failures, 'subsonic server')
+        for name, subsonic_params in (
+                ('subsonic', f'u={SUBSONIC_USER}&t={SUBSONIC_TOKEN}&s={SUBSONIC_SALT}'),
+                ('subsonic-key', f'apiKey={SUBSONIC_KEY}')):
+            subsonic = ThreadingHTTPServer(('127.0.0.1', 0), SubsonicHandler)
+            runner = threading.Thread(target=subsonic.serve_forever, daemon=True)
+            runner.start()
+            try:
+                subsonic_server = Server(binary, root / name, environment={
+                    'TUNETRAIL_LOG_LEVEL': 'debug', 'TUNETRAIL_ENABLE_STRUCTURED_LOGGING': 'true',
+                    'TUNETRAIL_SUBSONIC_URL': f'http://127.0.0.1:{subsonic.server_port}',
+                    'TUNETRAIL_SUBSONIC_PARAMS': subsonic_params})
+                subsonic_server.start()
+                subsonic_server.stop()
+            finally:
+                subsonic.shutdown()
+                subsonic.server_close()
+            text = open_log(root / name / 'server.log')
+            label = f'{name} server'
+            parsed = json_lines(text, failures, label)
+            check_minimum_fields(parsed, failures, label)
+            check_secrets(text, {'subsonic user': SUBSONIC_USER, 'subsonic token': SUBSONIC_TOKEN,
+                                 'subsonic salt': SUBSONIC_SALT, 'subsonic API key': SUBSONIC_KEY,
+                                 'admin password': PASSWORD}, failures, label)
 
         # A console-format server: the same hook must keep secrets out.
         console = Server(binary, root / 'console', environment={'TUNETRAIL_LOG_LEVEL': 'debug'})

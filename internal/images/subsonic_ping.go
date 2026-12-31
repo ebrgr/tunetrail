@@ -6,22 +6,22 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
+
+	"github.com/ebrgr/tunetrail/internal/settings"
 )
 
 // TestSubsonic validates a connection without saving settings or fetching listening history.
 func TestSubsonic(ctx context.Context, baseURL, params string) error {
-	q, err := url.ParseQuery(params)
+	// The same normalization as the image search and the metadata lookup, so a passing test means
+	// that they send the same credentials (#97).
+	auth, err := settings.SubsonicQuery(params)
 	if err != nil {
 		return fmt.Errorf("invalid Subsonic parameters")
 	}
-	q.Set("f", "json")
 	// Semantic version, as in subsonic.go; LMS rejects "1" (Koito #211).
-	q.Set("v", "1.13.0")
-	q.Set("c", subsonicClient) // shared client name, see subsonic.go
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/rest/ping.view?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/rest/ping.view?"+auth+"&f=json&v=1.13.0&c="+subsonicClient, nil)
 	if err != nil {
 		return fmt.Errorf("invalid Subsonic address")
 	}

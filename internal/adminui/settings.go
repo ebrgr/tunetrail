@@ -111,7 +111,7 @@ var settingsFields = []settingSpec{
 	{settings.DISABLE_COVER_ART_ARCHIVE_ENV, "Disable Cover Art Archive", "Disables the Cover Art Archive provider.", "bool", "images"},
 	{settings.LASTFM_API_KEY_ENV, "Last.fm API key", "Enables Last.fm artwork lookup when set.", "text", "images"},
 	{settings.SUBSONIC_URL_ENV, "Subsonic URL", "Server used to find artists, albums and artwork.", "text", "subsonic"},
-	{settings.SUBSONIC_PARAMS_ENV, "Subsonic parameters", "Query parameters used to access the server, such as u, t and s.", "text", "subsonic"},
+	{settings.SUBSONIC_PARAMS_ENV, "Subsonic parameters", "Query parameters used to access the server: apiKey, or u, t and s.", "text", "subsonic"},
 	{settings.FORCE_TZ, "Application time zone", "IANA time zone, for example America/Sao_Paulo. Leave empty for automatic selection.", "text", "general"},
 }
 
@@ -371,8 +371,10 @@ func settingsValidationMessage(err error) string {
 		return "Enter both the Subsonic URL and parameters, or leave both empty."
 	case strings.Contains(text, "subsonic.url"):
 		return "Enter a valid Subsonic base URL without a query string."
+	case strings.Contains(text, "subsonic.params must use apiKey alone"):
+		return "Use the Subsonic API key alone: remove u, p, t and s from the parameters."
 	case strings.Contains(text, "subsonic.params"):
-		return "Check the Subsonic parameters: provide u and either p or t and s."
+		return "Check the Subsonic parameters: provide apiKey, or u and either p or t and s."
 	case strings.Contains(text, "logging.level"):
 		return "Select a supported log level."
 	default:
@@ -498,6 +500,10 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		notice, message, status := "", "", http.StatusOK
 		if err != nil {
 			message = "Enter a valid Subsonic URL and parameters before testing."
+			// A named parameter problem is worth more than the general message (#97).
+			if strings.Contains(err.Error(), "subsonic.params ") {
+				message = settingsValidationMessage(err)
+			}
 			status = http.StatusBadRequest
 		} else if err = h.subsonicTest(r.Context(), base, draft[settings.SUBSONIC_PARAMS_ENV]); err != nil {
 			message = "Subsonic connection could not be validated. Check the server and parameters."
