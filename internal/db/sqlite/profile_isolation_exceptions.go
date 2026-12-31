@@ -223,6 +223,12 @@ var profileIsolationExceptions = []profileIsolationException{
 		reason: "global resolver queue claims the next due receipt across profiles; the claimed row is revalidated under the writer lock with its profile",
 	},
 	{
+		file:   "internal/db/sqlite/ingest_resolve.go",
+		table:  "ingest_events",
+		stmt:   nextIngestDeadline,
+		reason: "global receipt worker reads only the next queue deadline across profiles to schedule its sleep",
+	},
+	{
 		file:   "internal/db/sqlite/ingest_identity_recheck.go",
 		table:  "ingest_events",
 		stmt:   `SELECT coalesce(max(rowid),0) FROM ingest_events`,

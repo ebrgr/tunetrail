@@ -124,10 +124,29 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 	return s.finishOccurrence(ctx, receipt, proof)
 }
 
+// Both the FIFO claim and deadline lookup use the partial index over open, unparked receipts.
+const ingestResolverQueue = `FROM ingest_events INDEXED BY idx_ingest_resolver_queue
+	WHERE parked_at IS NULL AND state IN ('received','retryable')`
+
 // nextIngestReceipt keeps new and retryable work ahead of pending-identity scans.
-const nextIngestReceipt = `SELECT receipt_id FROM ingest_events INDEXED BY idx_ingest_resolver_queue
-	WHERE parked_at IS NULL AND state IN ('received','retryable') AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=?
-	ORDER BY received_at,receipt_id LIMIT 1`
+const nextIngestReceipt = `SELECT receipt_id ` + ingestResolverQueue + `
+	AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=? ORDER BY received_at,receipt_id LIMIT 1`
+
+const nextIngestDeadline = `SELECT min(max(coalesce(next_attempt_at,0),coalesce(lease_until,0))) ` + ingestResolverQueue
+
+// NextIngestWork returns when both the retry delay and lease have elapsed for the earliest
+// eligible receipt, or zero when the queue is empty. A due receipt returns a time in the past.
+func (s *Sqlite) NextIngestWork(ctx context.Context) (time.Time, error) {
+	if err := s.settleWork(ctx, ingestTopic); err != nil {
+		return time.Time{}, err
+	}
+	var due sql.NullInt64
+	err := s.db.QueryRowContext(ctx, nextIngestDeadline).Scan(&due)
+	if err != nil || !due.Valid {
+		return time.Time{}, err
+	}
+	return time.Unix(due.Int64, 0), nil
+}
 
 // claimNextIngest reads a due receipt and atomically reserves its lease.
 // The receipt time is returned only when stored as an integer, so damaged values are

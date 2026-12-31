@@ -20,12 +20,14 @@ const (
 	enrichmentTopic
 	historyTopic
 	identityRecheckTopic
+	ingestTopic
 )
 
 // workTables maps each table that can make background work due to the topic that must look again.
 var workTables = map[string]workTopic{
 	"outbox": relayTopic, "relay_destinations": relayTopic,
 	"enrichment_jobs": enrichmentTopic, "enrichment_providers": enrichmentTopic,
+	"ingest_events": ingestTopic,
 }
 
 // workSignal counts the commits of one topic and wakes its waiting workers.
@@ -72,6 +74,9 @@ func (s *Sqlite) settleWork(ctx context.Context, topic workTopic) error {
 		w = s.changes.history.signal
 	} else if topic == identityRecheckTopic {
 		w = s.changes.identityRecheck
+	} else if topic == ingestTopic {
+		// A consumed receipt wake still needs its commit to become visible.
+		w = s.changes.ingest
 	}
 	commits := w.commits.Load()
 	if commits == w.settled.Load() {
@@ -92,6 +97,14 @@ func (s *Sqlite) RelayWake() <-chan struct{} {
 		return nil // Without a tracker the workers rely on their timers.
 	}
 	return s.changes.relay.wakes[0]
+}
+
+// IngestWake receives when a receipt transaction commits. An untracked store uses timers.
+func (s *Sqlite) IngestWake() <-chan struct{} {
+	if s.changes == nil {
+		return nil
+	}
+	return s.changes.ingest.wakes[0]
 }
 
 // EnrichmentWake receives after a commit that may have made enrichment work due. New listens and the

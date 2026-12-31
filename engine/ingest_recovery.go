@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/ebrgr/tunetrail/internal/idle"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 )
@@ -12,14 +13,20 @@ type ingestResolver interface {
 	ResolveNextIngest(context.Context, mbz.MusicBrainzCaller) (bool, error)
 }
 
-// defaultIngestRecoveryInterval is how long the server waits between bursts of resolution.
-const defaultIngestRecoveryInterval = time.Second
+type ingestWorkSchedule interface {
+	IngestWake() <-chan struct{}
+	// NextIngestWork includes commits represented by wakes already consumed.
+	NextIngestWork(context.Context) (time.Time, error)
+}
 
-// ingestRecoveryInterval differs from the default only in this package's tests, which would
-// otherwise spend most of a second idle after each submission.
-var ingestRecoveryInterval = defaultIngestRecoveryInterval
+const (
+	// Give other SQLite writers a chance to acquire the lock between receipts.
+	ingestWriterGap = 2 * time.Millisecond
+	// Failed operations and stores without commit wakes keep the old retry cadence.
+	ingestRetryPause = time.Second
+)
 
-// startIngestRecovery drains bounded bursts and lets the engine join it on shutdown.
+// startIngestRecovery drains due receipts and lets the engine join it on shutdown.
 func startIngestRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller) <-chan struct{} {
 	done := make(chan struct{})
 	resolver, ok := store.(ingestResolver)
@@ -27,35 +34,68 @@ func startIngestRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCal
 		close(done)
 		return done
 	}
-	// Attribute both receipt SQL and the existing retry tick to this worker.
+	schedule, _ := store.(ingestWorkSchedule)
 	ctx = logger.WithWorker(ctx, func(w *logger.Workers) *logger.Worker { return &w.ReceiptRecovery })
 	go func() {
 		defer close(done)
-		timer := time.NewTicker(ingestRecoveryInterval)
-		defer timer.Stop()
-		for ctx.Err() == nil {
-			for attempt := 0; attempt < 32 && ctx.Err() == nil; attempt++ {
-				found, err := resolver.ResolveNextIngest(ctx, mbzc)
-				logger.Step(ctx, found)
-				if err != nil {
-					if ctx.Err() == nil {
-						logger.FromContext(ctx).Warn().Msg("Active ingest resolution failed; receipt remains durable")
-					}
-					break
-				}
-				if !found {
-					break
-				}
-			}
+		runIngestRecovery(ctx, resolver, schedule, mbzc)
+	}()
+	return done
+}
+
+// runIngestRecovery yields after progress, backs off on errors and sleeps on the commit signal
+// or the next due time after an empty claim.
+func runIngestRecovery(ctx context.Context, resolver ingestResolver, schedule ingestWorkSchedule, mbzc mbz.MusicBrainzCaller) {
+	var wake <-chan struct{}
+	if schedule != nil {
+		wake = schedule.IngestWake()
+	}
+	timer := time.NewTimer(ingestWriterGap)
+	timer.Stop()
+	defer timer.Stop()
+	for ctx.Err() == nil {
+		found, err := resolver.ResolveNextIngest(ctx, mbzc)
+		logger.Step(ctx, found)
+		if err == nil && found {
+			// Pacing an active drain is separate from waking a sleeping queue.
+			timer.Reset(ingestWriterGap)
 			select {
 			case <-ctx.Done():
 				return
 			case <-timer.C:
-				logger.Wake(ctx, false, false)
+			}
+			continue
+		}
+
+		delay := ingestRetryPause
+		waitWake := wake
+		if err == nil && schedule != nil {
+			// Consume pending writes before the settled read. Clearing the channel after
+			// that read could drop a commit made just as we go to sleep.
+			select {
+			case <-wake:
+			default:
+			}
+			var due time.Time
+			due, err = schedule.NextIngestWork(ctx)
+			if err == nil {
+				delay = idle.Until(due, time.Now())
+				if wake == nil {
+					delay = min(delay, ingestRetryPause)
+				}
 			}
 		}
-	}()
-	return done
+		if err != nil {
+			if ctx.Err() == nil {
+				logger.FromContext(ctx).Warn().Msg("Active ingest resolution failed; receipt remains durable")
+			}
+			// Commits, including our own, cannot shorten error backoff.
+			waitWake = nil
+		}
+		if !idle.Wait(ctx, waitWake, 0, delay) {
+			return
+		}
+	}
 }
 
 // Leave time for catalog and ingest work between full passes, even during continuous enrichment.

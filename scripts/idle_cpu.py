@@ -12,6 +12,7 @@ run     builds the binary and starts three disposable servers on loopback, one p
         new listen is sent to the idle ones to time how fast the workers wake.
 attach  measures a server that is already running, found by its listening port. It signs in, reads the
         health page, opens the profile page and signs out; it never submits or changes anything else.
+receipts measures a generated Spotify file import and live ListenBrainz acknowledgments during it.
 
 The report includes operating system process counters and, when structured debug logs are
 available, SQL executions, steps and wakeups by worker. Minute buckets are attributed to the
@@ -22,6 +23,7 @@ Usage: python3 scripts/idle_cpu.py run [--windows N] [--output report.json]
 Not part of `make check`: a run takes a few minutes and needs a quiet machine.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import getpass
 import http.client
@@ -630,6 +632,78 @@ def run(args):
     finish(report, args)
 
 
+def receipts(args):
+    """Measure the remaining drain after file admission and probe it over loopback (#101)."""
+    with tempfile.TemporaryDirectory(prefix="tunetrail-receipts-") as temporary:
+        directory = Path(temporary)
+        source = directory / "import" / "1" / "Streaming_History_Audio.json"
+        source.parent.mkdir(parents=True)
+        source.write_text(json.dumps([
+            {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(1700000000 + i * 300)),
+             "master_metadata_track_name": f"Import Track {i % 32}",
+             "master_metadata_album_artist_name": "Import Artist", "reason_end": "trackdone"}
+            for i in range(args.listens)
+        ]))
+        server = validation.Server(args.binary.resolve(strict=True), directory, environment={
+            "TUNETRAIL_SKIP_IMPORT": "false", "TUNETRAIL_FORCE_TZ": "UTC",
+            "TUNETRAIL_ENRICHMENT_ENABLED": "false", "TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP": "false",
+        })
+        try:
+            server.start()
+            database = directory / "tunetrail.db"
+            with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as conn:
+                def counts():
+                    return conn.execute("""SELECT count(*), count(CASE WHEN state='accepted' THEN 1 END)
+                        FROM ingest_events WHERE file_format='spotify'""").fetchone()
+
+                key, = conn.execute("SELECT key FROM api_keys ORDER BY id LIMIT 1").fetchone()
+                deadline = time.monotonic() + 60
+                while True:
+                    admitted, resolved = counts()
+                    if admitted == args.listens:
+                        break
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError(f"only {admitted} of {args.listens} receipts admitted")
+                    time.sleep(0.01)
+                start = time.monotonic()
+                remaining = args.listens - resolved
+                drained = threading.Event()
+
+                def probe():
+                    latencies = []
+                    while not drained.is_set():
+                        began = time.monotonic()
+                        number = len(latencies)
+                        server.request("POST", validation.LBZ + "/submit-listens", {
+                            "listen_type": "single", "payload": [listen(int(time.time()) - number, number)],
+                        }, token=key)
+                        duration = time.monotonic() - began
+                        latencies.append(duration)
+                        drained.wait(max(0, 0.02 - duration))
+                    return latencies
+
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    live = pool.submit(probe)
+                    try:
+                        while resolved < args.listens and time.monotonic() < deadline and not live.done():
+                            time.sleep(0.01)
+                            _, resolved = counts()
+                        elapsed = time.monotonic() - start
+                    finally:
+                        drained.set()
+                    latencies = live.result()
+                if resolved != args.listens or not latencies:
+                    raise RuntimeError(f"incomplete measurement: {resolved} resolved, {len(latencies)} samples")
+                print(json.dumps({
+                    "receipts": remaining, "seconds": round(elapsed, 3),
+                    "receipts_per_second": round(remaining / elapsed, 2),
+                    "live_samples": len(latencies), "live_median_ms": round(1000 * statistics.median(latencies), 2),
+                    "live_worst_ms": round(1000 * max(latencies), 2),
+                }))
+        finally:
+            server.stop()
+
+
 def attach(args):
     origin, cookies = f"http://127.0.0.1:{args.port}", http.cookiejar.CookieJar()
     target = Running(origin, args.port, args.profile or args.user, cookies, args.log)
@@ -692,7 +766,15 @@ def main():
     running.add_argument("--user", help="account to sign in with; the password comes from IDLE_CPU_PASSWORD or a prompt")
     running.add_argument("--log", type=Path, help="read worker counters from this structured server log")
     running.add_argument("--profile", help="profile address to open (default: the account name)")
+    receipt_run = sub.add_parser("receipts")
+    receipt_run.add_argument("--binary", type=Path, required=True, help="server binary to measure")
+    receipt_run.add_argument("--listens", type=int, default=1024, help="generated file size (default: 1024)")
     args = parser.parse_args()
+    if args.command == "receipts":
+        if args.listens < 1:
+            parser.error("--listens must be positive")
+        receipts(args)
+        return
     if args.windows < 1 or args.seconds <= 0:
         parser.error("--windows and --seconds must be positive")
     {"run": run, "attach": attach}[args.command](args)

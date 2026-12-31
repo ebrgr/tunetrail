@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
@@ -8,6 +9,8 @@ import (
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/ebrgr/tunetrail/internal/relay"
 	"github.com/stretchr/testify/require"
+	"modernc.org/sqlite"
+	sqlitecodes "modernc.org/sqlite/lib"
 )
 
 // woken takes a pending wake without waiting: the hook runs inside the commit, before it returns.
@@ -90,6 +93,140 @@ func TestWorkSignalIgnoresRollback(t *testing.T) {
 	execSQL(t, s, `DELETE FROM sessions`)
 	require.False(t, woken(s.RelayWake()))
 	require.False(t, woken(s.EnrichmentWake(false)))
+}
+
+// TestIngestWorkSignals compares the scheduler's deadlines with real receipt claims.
+func TestIngestWorkSignals(t *testing.T) {
+	_, path := relayStoreFixture(t)
+	s, _ := trackedFileStore(t, path)
+	ctx := t.Context()
+	now := time.Unix(1700000000, 0)
+	s.ingestClock = func() time.Time { return now }
+	next := func() time.Time {
+		t.Helper()
+		at, err := s.NextIngestWork(ctx)
+		require.NoError(t, err)
+		return at
+	}
+	claim := func() claimedReceipt {
+		t.Helper()
+		receipt, _, _, err := s.claimNextIngest(ctx)
+		require.NoError(t, err)
+		return receipt
+	}
+	require.True(t, next().IsZero())
+	require.False(t, woken(s.IngestWake()))
+	execSQL(t, s, "UPDATE relay_destinations SET backoff_count=1")
+	require.False(t, woken(s.IngestWake()), "relay updates are independent")
+
+	id := admitOccurrenceFixture(t, s, ingest.Snapshot{Artist: "Ingest", Title: "Work"}, now.Unix(), "ingest")
+	require.True(t, woken(s.IngestWake()), "admission wakes the receipt worker")
+	require.Equal(t, time.Unix(0, 0), next(), "NULL deadlines are already due")
+	tx, err := s.db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, "UPDATE ingest_events SET next_attempt_at=unixepoch() WHERE receipt_id=?", id)
+	require.NoError(t, err)
+	require.NoError(t, tx.Rollback())
+	require.False(t, woken(s.IngestWake()), "rolled back receipts do not wake the worker")
+
+	first := claim()
+	require.Equal(t, id, first.id)
+	require.True(t, woken(s.IngestWake()), "the claim itself changes the lease")
+	expiry := now.Add(ingestLease)
+	require.Equal(t, expiry, next())
+	require.Empty(t, claim().id)
+	now = expiry
+	second := claim()
+	require.Equal(t, id, second.id, "a lease can be reclaimed at its expiry")
+	require.NotEqual(t, first.lease, second.lease)
+
+	retry := now.Add(ingestLease + time.Minute)
+	execSQL(t, s, "UPDATE ingest_events SET state='retryable',next_attempt_at=? WHERE receipt_id=?", retry.Unix(), id)
+	require.Equal(t, retry, next(), "both lease and retry must elapse")
+	now = retry.Add(-time.Second)
+	require.Empty(t, claim().id)
+	now = retry
+	require.Equal(t, id, claim().id)
+
+	execSQL(t, s, `UPDATE ingest_events SET parked_at=?,park_reason='test',lease_owner=NULL,lease_until=NULL
+		WHERE receipt_id=?`, now.Unix(), id)
+	require.True(t, next().IsZero(), "parked receipts have no deadline")
+	require.Empty(t, claim().id)
+	woken(s.IngestWake())
+	require.NoError(t, s.ReprocessIngest(ctx, 1, 1, id))
+	require.True(t, woken(s.IngestWake()), "manual retry wakes the worker")
+	require.Equal(t, now, next())
+	resolveOccurrenceFixture(t, s, nil)
+	require.True(t, woken(s.IngestWake()), "resolution writes also signal")
+	require.True(t, next().IsZero())
+	require.False(t, woken(s.IngestWake()), "an idle read raises no wake")
+
+	untracked := &Sqlite{db: s.db}
+	require.Nil(t, untracked.IngestWake())
+	at, err := untracked.NextIngestWork(ctx)
+	require.NoError(t, err)
+	require.True(t, at.IsZero())
+}
+
+// TestIngestWakeSettlesCommit holds a write open after simulating the early hook.
+func TestIngestWakeSettlesCommit(t *testing.T) {
+	_, path := relayStoreFixture(t)
+	s, _ := trackedFileStore(t, path)
+	ctx := t.Context()
+	id := admitOccurrenceFixture(t, s, ingest.Snapshot{Artist: "Commit", Title: "Lease"}, 1700000000, "early-hook")
+	deadline := time.Unix(1700000300, 0)
+	execSQL(t, s, "UPDATE ingest_events SET next_attempt_at=? WHERE receipt_id=?", deadline.Unix(), id)
+	woken(s.IngestWake())
+	_, err := s.NextIngestWork(ctx)
+	require.NoError(t, err)
+
+	// Read through a connection that returns BUSY immediately if settling needs the writer lock.
+	reader, err := sql.Open("sqlite", sqliteURI(path)+"?mode=rw&_pragma=busy_timeout(0)")
+	require.NoError(t, err)
+	defer reader.Close()
+	waiter := &Sqlite{db: reader, changes: s.changes}
+	tx, err := s.db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "UPDATE ingest_events SET next_attempt_at=NULL WHERE receipt_id=?", id)
+	require.NoError(t, err)
+	s.changes.ingest.raise()
+	require.True(t, woken(waiter.IngestWake()))
+	_, err = waiter.NextIngestWork(ctx)
+	var busy *sqlite.Error
+	require.ErrorAs(t, err, &busy, "a read alone could see the stale retry time")
+	require.Equal(t, sqlitecodes.SQLITE_BUSY, busy.Code())
+	require.NoError(t, tx.Commit())
+	at, err := waiter.NextIngestWork(ctx)
+	require.NoError(t, err)
+	require.Equal(t, time.Unix(0, 0), at)
+}
+
+// TestIngestDeadlineQueryPlan checks the existing partial index with a large queue.
+func TestIngestDeadlineQueryPlan(t *testing.T) {
+	_, path := relayStoreFixture(t)
+	s, _ := trackedFileStore(t, path)
+	now := time.Unix(1700000000, 0)
+	relayReceipt(t, s, 1, "example", now)
+	execSQL(t, s, `WITH RECURSIVE fixture(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM fixture WHERE n<20000)
+		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,
+		adapter_version,batch_id,item_ordinal,operation,received_at,listened_at,time_precision,time_semantics,
+		original_snapshot,snapshot_digest,digest_version,state,next_attempt_at)
+		SELECT 'generated-'||n,profile_id,source_instance_id,schema_version,source_type,
+		adapter_version,batch_id,n,operation,received_at+n,listened_at,time_precision,time_semantics,
+		original_snapshot,snapshot_digest,digest_version,iif(n%2=0,'retryable','pending_identity'),received_at+n
+		FROM fixture CROSS JOIN ingest_events WHERE receipt_id='example'`)
+	execSQL(t, s, "UPDATE ingest_events SET next_attempt_at=? WHERE receipt_id='example'", now.Unix()+60)
+	execSQL(t, s, "ANALYZE")
+	var node, parent, unused int
+	var detail string
+	err := s.db.QueryRow("EXPLAIN QUERY PLAN "+nextIngestDeadline).Scan(&node, &parent, &unused, &detail)
+	require.NoError(t, err)
+	require.Contains(t, detail, "USING INDEX idx_ingest_resolver_queue")
+	t.Log(detail)
+	at, err := s.NextIngestWork(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, now.Add(2*time.Second), at)
 }
 
 // TestEnrichmentWorkSignals covers the job that a trigger creates for an accepted listen, both

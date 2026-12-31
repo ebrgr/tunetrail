@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Imported listens are processed as soon as they are saved, without the previous limit of 32 per second (#101).
 - Relayed listens and token tests now identify TuneTrail with its version and public project address (#96).
 
 ### Fixed

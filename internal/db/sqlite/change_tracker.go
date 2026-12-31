@@ -29,9 +29,9 @@ type changeTracker struct {
 	// commits counts every commit; generation only the ones that wrote a related table.
 	commits, generation atomic.Int64
 	unsettled           atomic.Int64
-	// relay and enrichment wake the background workers (ISSUE-400).
-	relay, enrichment, identityRecheck *workSignal
-	history                            historySignal
+	// Commit signals wake the background workers that can have new work.
+	relay, enrichment, identityRecheck, ingest *workSignal
+	history                                    historySignal
 
 	mu                       sync.Mutex
 	seenCommits, seenVersion int64
@@ -77,6 +77,10 @@ func init() {
 			if work&identityRecheckTopic != 0 {
 				tracker.identityRecheck.raise()
 			}
+			// Receipt admission, retries and decisions share the same topic.
+			if work&ingestTopic != 0 {
+				tracker.ingest.raise()
+			}
 			tracker.history.publish(history)
 			history = historyWrites{}
 			work = 0
@@ -93,6 +97,7 @@ func trackChanges(dsn string) *changeTracker {
 		relay:           newWorkSignal(1),
 		enrichment:      newWorkSignal(1),
 		identityRecheck: newWorkSignal(1),
+		ingest:          newWorkSignal(1),
 		history:         historySignal{signal: newWorkSignal(1)},
 	})
 	return value.(*changeTracker)
