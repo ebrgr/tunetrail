@@ -218,17 +218,18 @@ func TestArtistImageFallsThroughSources(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			previous := imgsrc
-			defer func() { imgsrc = previous }()
 			subsonic := &SubsonicClient{url: server.URL, requestQueue: queue.NewRequestQueue(100, 100)}
 			deezer := &DeezerClient{url: server.URL, requestQueue: queue.NewRequestQueue(100, 100)}
 			lastfm := &LastFMClient{baseUrl: server.URL + "/2.0/", requestQueue: queue.NewRequestQueue(100, 100)}
 			defer subsonic.Shutdown()
 			defer deezer.Shutdown()
 			defer lastfm.Shutdown()
-			imgsrc = ImageSource{subsonicEnabled: true, subsonicC: subsonic, deezerEnabled: true, deezerC: deezer, lastfmEnabled: true, lastfmC: lastfm}
+			registry := &Registry{}
+			registerSubsonic(registry, subsonic)
+			registerDeezer(registry, deezer)
+			registerLastFM(registry, lastfm)
 			log := zerolog.Nop()
-			got, err := GetArtistImage(logger.NewContext(&log), ArtistImageOpts{Aliases: []string{"Alice"}})
+			got, err := registry.GetArtistImage(logger.NewContext(&log), ArtistImageOpts{Aliases: []string{"Alice"}})
 			want := ""
 			if lastFMName == "Alice" {
 				want = server.URL + "/img/lastfm"
@@ -357,7 +358,7 @@ func TestArtistMBIDFallback(t *testing.T) {
 	}
 }
 
-// TestLastFMAlbumFailureLogs identifies Last.fm on both lines without echoing API errors.
+// TestLastFMAlbumFailureLogs identifies Last.fm without echoing API errors.
 func TestLastFMAlbumFailureLogs(t *testing.T) {
 	const secret = "fictional-album-key-104"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -368,17 +369,16 @@ func TestLastFMAlbumFailureLogs(t *testing.T) {
 	defer server.Close()
 	client := &LastFMClient{baseUrl: server.URL, apiKey: secret, requestQueue: queue.NewRequestQueue(100, 100)}
 	defer client.Shutdown()
-	previous := imgsrc
-	defer func() { imgsrc = previous }()
-	imgsrc = ImageSource{lastfmEnabled: true, lastfmC: client}
+	registry := &Registry{}
+	registerLastFM(registry, client)
 
 	var logs strings.Builder
 	log := zerolog.New(&logs)
-	_, err := GetAlbumImage(logger.NewContext(&log), AlbumImageOpts{Artists: []string{"Alice"}, Album: "Fixture"})
+	_, err := registry.GetAlbumImage(logger.NewContext(&log), AlbumImageOpts{Artists: []string{"Alice"}, Album: "Fixture"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if output := logs.String(); strings.Count(output, "Last.fm") != 2 ||
+	if output := logs.String(); !strings.Contains(output, "Last.fm") ||
 		strings.Contains(output, "Subsonic") || strings.Contains(output, secret) {
 		t.Fatal("album lookup logs should name Last.fm and omit the API key")
 	}

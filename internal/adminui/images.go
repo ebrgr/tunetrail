@@ -220,7 +220,7 @@ var refetchMessages = map[catalog.RefetchOutcome]struct{ key, text string }{
 
 const refetchTimedOut catalog.RefetchOutcome = "timeout"
 
-// refetchImage runs one lookup and leaves its result as the session's notice. A package restore
+// refetchImage runs a lookup with the handler's providers and leaves a session notice. A package restore
 // puts original covers back, so nothing is guessed while one is running.
 func (h *Handler) refetchImage(ctx context.Context, identity admin.Identity, profile int32, kind string, id int32) error {
 	name, err := h.imageItemName(db.WithoutProfile(ctx), kind, id)
@@ -229,7 +229,7 @@ func (h *Handler) refetchImage(ctx context.Context, identity admin.Identity, pro
 	}
 	outcome := catalog.RefetchBusy
 	if !importer.PackageRestoreActive() {
-		outcome, err = admin.RefetchArtwork(ctx, h.store, identity.User, kind, id, importer.PackageRestoreActive)
+		outcome, err = admin.RefetchArtwork(ctx, h.store, h.imageSources, identity.User, kind, id, importer.PackageRestoreActive)
 		// The request itself may still be alive when only the lookup deadline expired.
 		if ctx.Err() == nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, imagepipeline.ErrBusy)) {
 			outcome, err = refetchTimedOut, nil

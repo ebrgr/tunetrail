@@ -11,6 +11,7 @@ import (
 
 	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/images"
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/mbz"
@@ -42,8 +43,9 @@ type runningPlayback struct {
 // most one resolution running and one waiting, so a slow source for one does not hold the others.
 // No lock is held during external requests: the store identifies the track again when it creates it (#152).
 type PlaybackResolver struct {
-	store PlaybackStore
-	mbzc  mbz.MusicBrainzCaller
+	store   PlaybackStore
+	mbzc    mbz.MusicBrainzCaller
+	sources *images.Registry
 
 	mu      sync.Mutex
 	ready   *sync.Cond // Signals a new job, a free profile or the end.
@@ -55,9 +57,10 @@ type PlaybackResolver struct {
 	wg      sync.WaitGroup
 }
 
-// NewPlaybackResolver returns a resolver that publishes notices but resolves nothing until Start.
-func NewPlaybackResolver(store PlaybackStore, mbzc mbz.MusicBrainzCaller) *PlaybackResolver {
-	r := &PlaybackResolver{store: store, mbzc: mbzc, running: map[int32]runningPlayback{}}
+// NewPlaybackResolver returns a resolver that publishes notices but resolves nothing until Start. New albums
+// and artists get their images from sources (#109).
+func NewPlaybackResolver(store PlaybackStore, mbzc mbz.MusicBrainzCaller, sources *images.Registry) *PlaybackResolver {
+	r := &PlaybackResolver{store: store, mbzc: mbzc, sources: sources, running: map[int32]runningPlayback{}}
 	r.ready = sync.NewCond(&r.mu)
 	return r
 }
@@ -227,7 +230,7 @@ func (r *PlaybackResolver) completeAlbum(ctx context.Context, resolved db.Playba
 			}
 		}
 	}
-	if !fetchAlbumImage(ctx, r.store, album, nil) {
+	if !fetchAlbumImage(ctx, r.store, r.sources, album, nil) {
 		return false
 	}
 	record, err := r.store.ImageRecord(ctx, "album", album.ID)
@@ -292,7 +295,7 @@ func (r *PlaybackResolver) completeArtists(ctx context.Context, resolved db.Play
 			l.Warn().Err(err).Msg("PlaybackResolver: New artist not read; the photo stays pending")
 			continue
 		}
-		fetchArtistImage(ctx, r.store, artist, nil)
+		fetchArtistImage(ctx, r.store, r.sources, artist, nil)
 	}
 }
 

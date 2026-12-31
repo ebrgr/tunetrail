@@ -65,12 +65,6 @@ func PruneOrphanedImages(ctx context.Context, store db.ImageStore) error {
 	return errors.Join(iterationErr, collectionErr)
 }
 
-// The provider lookups are variables so tests can replace the network with fakes (ISSUE-307).
-var (
-	lookupArtistImage = images.GetArtistImage
-	lookupAlbumImage  = images.GetAlbumImage
-)
-
 // startupBackfillLimit bounds how many items of each kind one startup looks up. Without a record
 // of failed attempts, an unbounded pass repeats every failure on every start (ISSUE-307).
 const startupBackfillLimit = 100
@@ -82,7 +76,8 @@ func logBackfillCut(ctx context.Context, task string) {
 		Msgf("%s: Stopped at the startup limit; remaining items wait for the next start or, for images, for their page to be opened", task)
 }
 
-func FetchMissingArtistImages(ctx context.Context, store db.ArtistStore) error {
+// FetchMissingArtistImages backfills missing images using the startup registry.
+func FetchMissingArtistImages(ctx context.Context, store db.ArtistStore, sources *images.Registry) error {
 	l := logger.FromContext(ctx)
 	l.Info().Msg("FetchMissingArtistImages: Starting backfill of missing artist images")
 
@@ -96,7 +91,7 @@ func FetchMissingArtistImages(ctx context.Context, store db.ArtistStore) error {
 			return store.ArtistsWithoutImages(ctx, from)
 		},
 		func(artist *models.Artist) int32 { return artist.ID },
-		func(artist *models.Artist) { fetchArtistImage(ctx, store, artist, nil) },
+		func(artist *models.Artist) { fetchArtistImage(ctx, store, sources, artist, nil) },
 	)
 	switch {
 	case err != nil:
@@ -134,13 +129,13 @@ func albumImageOpts(album *models.Album) images.AlbumImageOpts {
 
 // fetchArtistImage looks one artist photo up and stores it. It reports whether the providers
 // returned one; hold, when set, discards a result that must not be saved anymore.
-func fetchArtistImage(ctx context.Context, store db.ArtistStore, artist *models.Artist, hold func() bool) bool {
+func fetchArtistImage(ctx context.Context, store db.ArtistStore, sources *images.Registry, artist *models.Artist, hold func() bool) bool {
 	l := logger.FromContext(ctx)
 	l.Debug().
 		Str("title", artist.Name).
 		Msg("FetchMissingArtistImages: Attempting to fetch missing artist image")
 
-	imgUrl, imgErr := lookupArtistImage(ctx, artistImageOpts(ctx, store, artist))
+	imgUrl, imgErr := sources.GetArtistImage(ctx, artistImageOpts(ctx, store, artist))
 	// A lookup ended by a shutdown is not a failure to report; one out of time is (#86).
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return false
@@ -169,7 +164,8 @@ func fetchArtistImage(ctx context.Context, store db.ArtistStore, artist *models.
 	return true
 }
 
-func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore) error {
+// FetchMissingAlbumImages backfills missing images using the startup registry.
+func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore, sources *images.Registry) error {
 	l := logger.FromContext(ctx)
 	l.Info().Msg("FetchMissingAlbumImages: Starting backfill of missing album images")
 
@@ -183,7 +179,7 @@ func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore) error {
 			return store.AlbumsWithoutImages(ctx, from)
 		},
 		func(album *models.Album) int32 { return album.ID },
-		func(album *models.Album) { fetchAlbumImage(ctx, store, album, nil) },
+		func(album *models.Album) { fetchAlbumImage(ctx, store, sources, album, nil) },
 	)
 	switch {
 	case err != nil:
@@ -199,13 +195,13 @@ func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore) error {
 }
 
 // fetchAlbumImage is the album counterpart of fetchArtistImage.
-func fetchAlbumImage(ctx context.Context, store db.AlbumStore, album *models.Album, hold func() bool) bool {
+func fetchAlbumImage(ctx context.Context, store db.AlbumStore, sources *images.Registry, album *models.Album, hold func() bool) bool {
 	l := logger.FromContext(ctx)
 	l.Debug().
 		Str("title", album.Title).
 		Msg("FetchMissingAlbumImages: Attempting to fetch missing album image")
 
-	imgUrl, imgErr := lookupAlbumImage(ctx, albumImageOpts(album))
+	imgUrl, imgErr := sources.GetAlbumImage(ctx, albumImageOpts(album))
 	// A lookup ended by a shutdown is not a failure to report; one out of time is (#86).
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return false

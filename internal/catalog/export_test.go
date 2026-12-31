@@ -40,5 +40,5 @@ func PublishAndResolve(ctx context.Context, store PlaybackStore, opts SubmitList
 	if err != nil || !started {
 		return err
 	}
-	return NewPlaybackResolver(store, opts.MbzCaller).resolve(ctx, job)
+	return NewPlaybackResolver(store, opts.MbzCaller, nil).resolve(ctx, job)
 }

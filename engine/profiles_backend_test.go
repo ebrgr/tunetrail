@@ -70,13 +70,13 @@ func newProfileTestAppWith(t *testing.T, caller mbz.MusicBrainzCaller) *profileT
 	}
 	session, err := s.SaveSession(context.Background(), admin.ID, time.Now().Add(time.Hour), false)
 	require.NoError(t, err)
-	playback := catalog.NewPlaybackResolver(s, caller)
+	playback := catalog.NewPlaybackResolver(s, caller, nil)
 	playback.Start(context.Background())
 	t.Cleanup(func() { <-playback.Shutdown() })
 	router := chi.NewRouter()
 	var ready atomic.Bool
 	ready.Store(true)
-	bindRoutes(router, &ready, s, caller, nil, playback)
+	bindRoutes(router, &ready, s, caller, nil, playback, nil)
 	return &profileTestApp{s, router, session.ID.String(), playback, caller}
 }
 

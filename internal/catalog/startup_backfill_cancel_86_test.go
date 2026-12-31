@@ -31,19 +31,19 @@ func TestStartupBackfillStopsOnCancel(t *testing.T) {
 
 // TestImageLookupInterruption reports a provider that ran out of time, but not a shutdown (#86).
 func TestImageLookupInterruption(t *testing.T) {
-	original := lookupAlbumImage
-	t.Cleanup(func() { lookupAlbumImage = original })
-	lookupAlbumImage = func(ctx context.Context, _ images.AlbumImageOpts) (string, error) { return "", ctx.Err() }
+	sources := fixtureImages(imageFixture{album: func(ctx context.Context, _ images.AlbumImageOpts) (string, error) {
+		return "", ctx.Err()
+	}})
 	var out bytes.Buffer
 	ctx := logger.NewContext(logger.New(&out, zerolog.ErrorLevel))
 
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	require.False(t, fetchAlbumImage(cancelled, nil, &models.Album{Title: "Album"}, nil))
+	require.False(t, fetchAlbumImage(cancelled, nil, sources, &models.Album{Title: "Album"}, nil))
 	require.Empty(t, out.String())
 
 	expired, stop := context.WithDeadline(ctx, time.Now().Add(-time.Second))
 	defer stop()
-	require.False(t, fetchAlbumImage(expired, nil, &models.Album{Title: "Album"}, nil))
+	require.False(t, fetchAlbumImage(expired, nil, sources, &models.Album{Title: "Album"}, nil))
 	require.Contains(t, out.String(), "Failed to fetch album image")
 }

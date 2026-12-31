@@ -58,9 +58,9 @@ func store102(t *testing.T) *sqlite.Sqlite {
 	return store
 }
 
-func resolver102(t *testing.T, store PlaybackStore, caller mbz.MusicBrainzCaller) *PlaybackResolver {
+func resolver102(t *testing.T, store PlaybackStore, caller mbz.MusicBrainzCaller, sources *images.Registry) *PlaybackResolver {
 	t.Helper()
-	r := NewPlaybackResolver(store, caller)
+	r := NewPlaybackResolver(store, caller, sources)
 	r.Start(context.Background())
 	t.Cleanup(func() { <-r.Shutdown() })
 	return r
@@ -85,7 +85,6 @@ func requireCatalog102(t *testing.T, store *sqlite.Sqlite, artists, releases, tr
 
 // TestPublishDoesNotWaitForExternalSources blocks MusicBrainz for two profiles on the same new track.
 func TestPublishDoesNotWaitForExternalSources(t *testing.T) {
-	fakeLookups(t, false, nil)
 	store := store102(t)
 	known, err := store.SaveArtist(context.Background(), db.SaveArtistOpts{Name: "Known Artist"})
 	require.NoError(t, err)
@@ -95,7 +94,7 @@ func TestPublishDoesNotWaitForExternalSources(t *testing.T) {
 	require.NoError(t, err)
 
 	caller := &blockedMbz{release: make(chan struct{})}
-	r := resolver102(t, store, caller)
+	r := resolver102(t, store, caller, nil)
 	signal, release, ok := listening.Subscribe(1, "test-102")
 	require.True(t, ok)
 	defer release()
@@ -136,7 +135,7 @@ func TestPublishDoesNotWaitForExternalSources(t *testing.T) {
 
 // TestLocalResolutionNeitherAsksNorWrites leaves enrichment of a known track to the background.
 func TestLocalResolutionNeitherAsksNorWrites(t *testing.T) {
-	artistCalls, albumCalls := fakeLookups(t, false, nil)
+	sources, artistCalls, albumCalls := fakeLookups(false, nil)
 	store := store102(t)
 	ctx := t.Context()
 	recording := uuid.New()
@@ -164,7 +163,7 @@ func TestLocalResolutionNeitherAsksNorWrites(t *testing.T) {
 	require.Zero(t, written)
 
 	// The background fills the artist ID and the duration, which then sets the deadline.
-	require.NoError(t, NewPlaybackResolver(store, caller).resolve(ctx, job))
+	require.NoError(t, NewPlaybackResolver(store, caller, sources).resolve(ctx, job))
 	confirmed, err := store.Count("SELECT count(*) FROM artists WHERE musicbrainz_id=?", declared.String())
 	require.NoError(t, err)
 	require.Equal(t, 1, confirmed)
@@ -178,10 +177,9 @@ func TestLocalResolutionNeitherAsksNorWrites(t *testing.T) {
 
 // TestRepeatedNoticeBeforeAndAfterLinking keeps one start and queues one resolution.
 func TestRepeatedNoticeBeforeAndAfterLinking(t *testing.T) {
-	fakeLookups(t, false, nil)
 	store := store102(t)
 	caller := &blockedMbz{release: make(chan struct{})}
-	r := resolver102(t, store, caller)
+	r := resolver102(t, store, caller, nil)
 	opts := notice102(1, "New Track")
 	require.NoError(t, r.Publish(t.Context(), opts))
 	first := playback189(t, 1)
@@ -222,7 +220,7 @@ func TestRepeatedNoticeBeforeAndAfterLinking(t *testing.T) {
 // TestRepeatLinksTrackThatReachedTheCatalog covers a failed lookup followed by the listen of the track.
 func TestRepeatLinksTrackThatReachedTheCatalog(t *testing.T) {
 	store := store102(t)
-	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{})
+	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil)
 	opts := notice102(1, "New Track")
 	opts.Snapshot.ReleaseMBID = ""
 	require.NoError(t, r.Publish(t.Context(), opts))
@@ -239,7 +237,7 @@ func TestLateResultChangesNothing(t *testing.T) {
 	for name, end := range map[string]func(*testing.T, *sqlite.Sqlite, mbz.MusicBrainzCaller){
 		"another track": func(t *testing.T, store *sqlite.Sqlite, caller mbz.MusicBrainzCaller) {
 			// Published without the resolver, so its job does not cancel the late one.
-			other := NewPlaybackResolver(store, caller)
+			other := NewPlaybackResolver(store, caller, nil)
 			require.NoError(t, other.Publish(t.Context(), notice102(1, "Next Track")))
 		},
 		"stopped": func(t *testing.T, _ *sqlite.Sqlite, _ mbz.MusicBrainzCaller) {
@@ -250,10 +248,9 @@ func TestLateResultChangesNothing(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			fakeLookups(t, false, nil)
 			store := store102(t)
 			caller := &blockedMbz{release: make(chan struct{})}
-			r := resolver102(t, store, caller)
+			r := resolver102(t, store, caller, nil)
 			opts := notice102(1, "Late Track")
 			if name == "expired" {
 				opts.Snapshot.DurationMS = 1000
@@ -277,9 +274,8 @@ func TestLateResultChangesNothing(t *testing.T) {
 
 // TestSkippedTracksKeepOneJob cancels the running lookup and keeps only the newest waiting one.
 func TestSkippedTracksKeepOneJob(t *testing.T) {
-	fakeLookups(t, false, nil)
 	store := store102(t)
-	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{})
+	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil)
 	r.started = true // Without workers, only the queue is observed.
 	canceled := false
 	r.running[1] = runningPlayback{0, func() { canceled = true }}
@@ -300,10 +296,9 @@ func TestSkippedTracksKeepOneJob(t *testing.T) {
 
 // TestRequestCancellationKeepsResolution ends the request before the lookup answers.
 func TestRequestCancellationKeepsResolution(t *testing.T) {
-	fakeLookups(t, false, nil)
 	store := store102(t)
 	caller := &blockedMbz{release: make(chan struct{})}
-	r := resolver102(t, store, caller)
+	r := resolver102(t, store, caller, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	require.NoError(t, r.Publish(ctx, notice102(1, "New Track")))
 	cancel()
@@ -314,10 +309,9 @@ func TestRequestCancellationKeepsResolution(t *testing.T) {
 
 // TestShutdownEndsBlockedLookup joins the workers and leaves the labels in place.
 func TestShutdownEndsBlockedLookup(t *testing.T) {
-	fakeLookups(t, false, nil)
 	store := store102(t)
 	caller := &blockedMbz{release: make(chan struct{})}
-	r := resolver102(t, store, caller)
+	r := resolver102(t, store, caller, nil)
 	require.NoError(t, r.Publish(t.Context(), notice102(1, "New Track")))
 	require.Eventually(t, func() bool { return caller.calls.Load() == 1 }, wait102, time.Millisecond)
 	select {
@@ -342,11 +336,10 @@ func (s goneTrack) GetTrack(ctx context.Context, opts db.GetTrackOpts) (*models.
 }
 
 func TestTrackRemovedDuringResolutionKeepsLabels(t *testing.T) {
-	fakeLookups(t, false, nil)
 	store := goneTrack{store102(t)}
 	job, _, err := publishNowPlaying(t.Context(), store, notice102(1, "New Track"))
 	require.NoError(t, err)
-	err = NewPlaybackResolver(store, &mbz.MbzErrorCaller{}).resolve(t.Context(), job)
+	err = NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil).resolve(t.Context(), job)
 	require.ErrorIs(t, err, db.ErrNotFound)
 	require.Zero(t, playback189(t, 1).TrackID)
 }
@@ -368,7 +361,6 @@ func admitListen102(t *testing.T, store *sqlite.Sqlite, title string) {
 func TestListenIngestedDuringLookupCreatesNoDuplicate(t *testing.T) {
 	for _, stage := range []string{"artist", "album"} {
 		t.Run(stage, func(t *testing.T) {
-			fakeLookups(t, false, nil)
 			store := store102(t)
 			entered, release := make(chan struct{}, 8), make(chan struct{})
 			block := func(at string) (string, error) {
@@ -378,9 +370,11 @@ func TestListenIngestedDuringLookupCreatesNoDuplicate(t *testing.T) {
 				}
 				return "", nil
 			}
-			lookupArtistImage = func(context.Context, images.ArtistImageOpts) (string, error) { return block("artist") }
-			lookupAlbumImage = func(context.Context, images.AlbumImageOpts) (string, error) { return block("album") }
-			r := resolver102(t, store, &mbz.MbzErrorCaller{})
+			sources := fixtureImages(imageFixture{
+				artist: func(context.Context, images.ArtistImageOpts) (string, error) { return block("artist") },
+				album:  func(context.Context, images.AlbumImageOpts) (string, error) { return block("album") },
+			})
+			r := resolver102(t, store, &mbz.MbzErrorCaller{}, sources)
 			opts := notice102(1, "New Track")
 			opts.Snapshot.ReleaseMBID = ""
 			require.NoError(t, r.Publish(t.Context(), opts))
@@ -499,7 +493,7 @@ func TestRepeatAfterDurationBecomesKnown(t *testing.T) {
 // TestOlderNoticeArrivingLateIsIgnored ends the local reads of two notices out of order.
 func TestOlderNoticeArrivingLateIsIgnored(t *testing.T) {
 	store := store102(t)
-	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{})
+	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil)
 	r.started = true // Without workers, only the queue is observed.
 	newer := notice102(1, "Newer")
 	newer.ReceivedAt = time.Now()

@@ -36,8 +36,7 @@ type lastFMAlbumResponse struct {
 		Name  string        `json:"name"`
 		Image []lastFMImage `json:"image"`
 	} `json:"album"`
-	Error   int    `json:"error"`
-	Message string `json:"message"`
+	Error int `json:"error"`
 }
 
 type lastFMArtistResponse struct {
@@ -227,7 +226,8 @@ func (c *LastFMClient) GetAlbumImage(ctx context.Context, mbid *uuid.UUID, artis
 	}
 
 	if resp.Error != 0 {
-		return "", fmt.Errorf("GetAlbumImage: LastFM API error %d: %s", resp.Error, resp.Message)
+		// API error messages can echo request parameters, including the key.
+		return "", fmt.Errorf("GetAlbumImage: LastFM API error %d", resp.Error)
 	}
 
 	best := c.selectBestImage(ctx, resp.Album.Image)

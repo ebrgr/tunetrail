@@ -16,13 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeLookups replaces both providers with a counter; hit decides whether a URL is returned and
+// fakeLookups supplies both providers with a counter; hit decides whether a URL is returned and
 // release, when not nil, holds every lookup until it is closed.
-func fakeLookups(t *testing.T, hit bool, release chan struct{}) (artists, albums *atomic.Int32) {
-	t.Helper()
-	artists, albums = new(atomic.Int32), new(atomic.Int32)
-	oldArtist, oldAlbum := lookupArtistImage, lookupAlbumImage
-	t.Cleanup(func() { lookupArtistImage, lookupAlbumImage = oldArtist, oldAlbum })
+func fakeLookups(hit bool, release chan struct{}) (*images.Registry, *atomic.Int32, *atomic.Int32) {
+	artists, albums := new(atomic.Int32), new(atomic.Int32)
 	answer := func(ctx context.Context) (string, error) {
 		if release != nil {
 			select {
@@ -36,15 +33,15 @@ func fakeLookups(t *testing.T, hit bool, release chan struct{}) (artists, albums
 		}
 		return "https://images.example.test/fictional.jpg", nil
 	}
-	lookupArtistImage = func(ctx context.Context, _ images.ArtistImageOpts) (string, error) {
+	artist := func(ctx context.Context, _ images.ArtistImageOpts) (string, error) {
 		artists.Add(1)
 		return answer(ctx)
 	}
-	lookupAlbumImage = func(ctx context.Context, _ images.AlbumImageOpts) (string, error) {
+	album := func(ctx context.Context, _ images.AlbumImageOpts) (string, error) {
 		albums.Add(1)
 		return answer(ctx)
 	}
-	return artists, albums
+	return fixtureImages(imageFixture{artist: artist, album: album}), artists, albums
 }
 
 func fictionalCatalog(t *testing.T, count int) (*sqlite.Sqlite, []int32, []int32) {
@@ -67,9 +64,9 @@ func fictionalCatalog(t *testing.T, count int) (*sqlite.Sqlite, []int32, []int32
 // TestStartupBackfillLimit caps provider lookups at the per-start limit.
 func TestStartupBackfillLimit(t *testing.T) {
 	store, _, _ := fictionalCatalog(t, startupBackfillLimit+5)
-	artists, albums := fakeLookups(t, false, nil)
-	require.NoError(t, FetchMissingArtistImages(context.Background(), store))
-	require.NoError(t, FetchMissingAlbumImages(context.Background(), store))
+	sources, artists, albums := fakeLookups(false, nil)
+	require.NoError(t, FetchMissingArtistImages(context.Background(), store, sources))
+	require.NoError(t, FetchMissingAlbumImages(context.Background(), store, sources))
 	require.EqualValues(t, startupBackfillLimit, artists.Load())
 	require.EqualValues(t, startupBackfillLimit, albums.Load())
 }
@@ -79,9 +76,9 @@ func TestImageFetcherDeduplicatesRequestsAndRespectsPause(t *testing.T) {
 	ctx := context.Background()
 	store, artists, albums := fictionalCatalog(t, 2)
 	release := make(chan struct{})
-	artistCalls, albumCalls := fakeLookups(t, true, release)
+	sources, artistCalls, albumCalls := fakeLookups(true, release)
 	var paused atomic.Bool
-	fetcher := NewImageFetcher(store, paused.Load)
+	fetcher := NewImageFetcher(store, sources, paused.Load)
 	t.Cleanup(func() { <-fetcher.Shutdown() })
 
 	// Nothing is queued before Start, while a restore runs or for other kinds.
@@ -120,8 +117,8 @@ func TestImageFetcherDeduplicatesRequestsAndRespectsPause(t *testing.T) {
 // TestImageFetcherMissCooldown suppresses repeat lookups after an empty answer.
 func TestImageFetcherMissCooldown(t *testing.T) {
 	store, artists, _ := fictionalCatalog(t, 1)
-	calls, _ := fakeLookups(t, false, nil)
-	fetcher := NewImageFetcher(store, nil)
+	sources, calls, _ := fakeLookups(false, nil)
+	fetcher := NewImageFetcher(store, sources, nil)
 	fetcher.Start(context.Background())
 	t.Cleanup(func() { <-fetcher.Shutdown() })
 	fetcher.Request("artist", artists[0])

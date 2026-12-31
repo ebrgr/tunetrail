@@ -20,6 +20,7 @@ import (
 	"github.com/ebrgr/tunetrail/engine/middleware"
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	dbstore "github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/images"
 	mbz "github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
@@ -27,7 +28,7 @@ import (
 	"github.com/go-chi/httprate"
 )
 
-// bindRoutes composes Go documents, actions and JSON routes.
+// bindRoutes composes Go documents, actions and JSON routes with their startup services.
 func bindRoutes(
 	r *chi.Mux,
 	ready *atomic.Bool,
@@ -35,6 +36,7 @@ func bindRoutes(
 	mbz mbz.MusicBrainzCaller,
 	imageFetcher *catalog.ImageFetcher,
 	playback *catalog.PlaybackResolver, // #102: publishes notices and resolves their tracks later.
+	imageSources *images.Registry,
 	streams ...context.Context, // ISSUE-084: ends live streams on shutdown.
 ) {
 	// Retired URLs bypass CORS preflight and the document wildcard's 405 fallback.
@@ -232,7 +234,7 @@ func bindRoutes(
 			panic(fmt.Errorf("initialize settings: %w", err))
 		}
 		// Bind configuration operations and private file paths at the composition boundary.
-		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ReconciliationRoot: cfg.ConfigDir(), RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
+		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ReconciliationRoot: cfg.ConfigDir(), RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}

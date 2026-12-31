@@ -99,15 +99,15 @@ func TestSubsonicMissFallsBackToNextSource(t *testing.T) {
 		w.Write([]byte(body))
 	}))
 	defer server.Close()
-	previous := imgsrc
-	defer func() { imgsrc = previous }()
 	subsonic := &SubsonicClient{url: server.URL, requestQueue: queue.NewRequestQueue(100, 100)}
 	deezer := &DeezerClient{url: server.URL, requestQueue: queue.NewRequestQueue(100, 100)}
 	defer subsonic.Shutdown()
 	defer deezer.Shutdown()
-	imgsrc = ImageSource{subsonicEnabled: true, subsonicC: subsonic, deezerEnabled: true, deezerC: deezer}
+	registry := &Registry{}
+	registerSubsonic(registry, subsonic)
+	registerDeezer(registry, deezer)
 	log := zerolog.Nop()
-	got, err := GetAlbumImage(logger.NewContext(&log), AlbumImageOpts{Artists: []string{"Meltt"}, Album: "Pathways"})
+	got, err := registry.GetAlbumImage(logger.NewContext(&log), AlbumImageOpts{Artists: []string{"Meltt"}, Album: "Pathways"})
 	if err != nil || got != "https://right.invalid/cover" {
 		t.Fatalf("got %q, %v; want the Deezer cover", got, err)
 	}

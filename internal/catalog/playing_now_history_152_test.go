@@ -39,10 +39,9 @@ func admit152(t *testing.T, store *sqlite.Sqlite, snapshot ingest.Snapshot) {
 func TestListenAndNoticesAtOnce152(t *testing.T) {
 	for _, album := range []string{"Fictional Album", ""} {
 		t.Run("album="+album, func(t *testing.T) {
-			fakeLookups(t, false, nil)
 			for round := range 12 {
 				store := store102(t)
-				r := resolver102(t, store, &mbz.MbzErrorCaller{})
+				r := resolver102(t, store, &mbz.MbzErrorCaller{}, nil)
 				snapshot := ingest.Snapshot{Artist: "Fictional Artist", Title: fmt.Sprintf("Track %d", round), Release: album}
 				var wg sync.WaitGroup
 				start := make(chan struct{})
@@ -83,10 +82,9 @@ func TestListenAndNoticesAtOnce152(t *testing.T) {
 // TestListenDuringMusicBrainzLookup152 processes the listen while the notice still waits for MusicBrainz.
 // The listen would fail on a busy database if the lookup held a transaction.
 func TestListenDuringMusicBrainzLookup152(t *testing.T) {
-	fakeLookups(t, false, nil)
 	store := store102(t)
 	caller := &blockedMbz{release: make(chan struct{})}
-	r := resolver102(t, store, caller)
+	r := resolver102(t, store, caller, nil)
 	notice := notice102(1, "New Track")
 	require.NoError(t, r.Publish(t.Context(), notice))
 	require.Eventually(t, func() bool { return caller.calls.Load() == 1 }, wait102, time.Millisecond)
@@ -106,7 +104,6 @@ func TestListenDuringMusicBrainzLookup152(t *testing.T) {
 // TestContradictedPlaybackStaysUnlinked152 starts linked from local reads, until MusicBrainz says that the
 // declared recording is not on the declared release. Repeats must not link it again; the next track works.
 func TestContradictedPlaybackStaysUnlinked152(t *testing.T) {
-	fakeLookups(t, false, nil)
 	store := store102(t)
 	ctx := t.Context()
 	artist, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "Fictional Artist"})
@@ -124,7 +121,7 @@ func TestContradictedPlaybackStaysUnlinked152(t *testing.T) {
 			Media: []mbz.MusicBrainzMedium{{Position: 1, Tracks: []mbz.MusicBrainzReleaseTrack{onRelease}}}}},
 		Tracks: map[uuid.UUID]*mbz.MusicBrainzTrack{uuid.MustParse(recording152): {ID: recording152, Title: "Song"}},
 	}
-	r := resolver102(t, store, caller)
+	r := resolver102(t, store, caller, nil)
 	notice := notice102(1, "Song")
 	notice.Snapshot.ReleaseMBID, notice.Snapshot.Recording = release152, recording152
 	job, _, err := publishNowPlaying(ctx, store, notice)
@@ -155,13 +152,13 @@ func TestContradictedPlaybackStaysUnlinked152(t *testing.T) {
 // TestNewTrackCoverIsCachedBeforeLink152 checks, when the playback gets its link, that the cover of the new
 // album is stored and its file is already there.
 func TestNewTrackCoverIsCachedBeforeLink152(t *testing.T) {
-	fakeLookups(t, false, nil)
 	store := store102(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(png037(t)) }))
 	defer server.Close()
 	cover := make(chan struct{})
-	lookupAlbumImage = func(context.Context, images.AlbumImageOpts) (string, error) { <-cover; return server.URL, nil }
-	r := resolver102(t, store, &mbz.MbzErrorCaller{})
+	r := resolver102(t, store, &mbz.MbzErrorCaller{}, fixtureImages(imageFixture{
+		album: func(context.Context, images.AlbumImageOpts) (string, error) { <-cover; return server.URL, nil },
+	}))
 	notice := notice102(1, "New Track")
 	notice.Snapshot.ReleaseMBID = ""
 	require.NoError(t, r.Publish(t.Context(), notice))
@@ -191,9 +188,8 @@ func TestNewTrackCoverIsCachedBeforeLink152(t *testing.T) {
 // TestUnplayedEntriesStay152 deletes the only listen and prunes covers: the track of a notice, which has no
 // listen yet, stays and receives its own listen later.
 func TestUnplayedEntriesStay152(t *testing.T) {
-	fakeLookups(t, false, nil)
 	store := store102(t)
-	r := resolver102(t, store, &mbz.MbzErrorCaller{})
+	r := resolver102(t, store, &mbz.MbzErrorCaller{}, nil)
 	notice := notice102(1, "Unplayed")
 	notice.Snapshot.ReleaseMBID = ""
 	require.NoError(t, r.Publish(t.Context(), notice))

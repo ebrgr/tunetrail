@@ -9,6 +9,7 @@ import (
 	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/imagefetch"
+	"github.com/ebrgr/tunetrail/internal/images"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/google/uuid"
 )
@@ -53,7 +54,7 @@ func ReplaceableCover(record db.ImageRecord) bool {
 // the new file is downloaded, and it is swapped only if nothing else changed it meanwhile. No
 // file is deleted here; the startup collector removes what loses its association. hold, when
 // set, discards a result that must not be saved anymore.
-func RefetchImage(ctx context.Context, store RefetchStore, kind string, id int32, hold func() bool) (RefetchOutcome, error) {
+func RefetchImage(ctx context.Context, store RefetchStore, sources *images.Registry, kind string, id int32, hold func() bool) (RefetchOutcome, error) {
 	record, err := store.ImageRecord(ctx, kind, id)
 	if err != nil {
 		return "", fmt.Errorf("RefetchImage: %w", err)
@@ -70,7 +71,7 @@ func RefetchImage(ctx context.Context, store RefetchStore, kind string, id int32
 			return outcome, err
 		}
 	}
-	source, err := lookupItemImage(ctx, store, kind, id)
+	source, err := lookupItemImage(ctx, store, sources, kind, id)
 	if err != nil {
 		return "", fmt.Errorf("RefetchImage: %w", err)
 	}
@@ -135,7 +136,7 @@ func storeFetchedImage(ctx context.Context, store RefetchStore, kind string, id 
 }
 
 // lookupItemImage asks the providers for one item. A provider error counts as "not found".
-func lookupItemImage(ctx context.Context, store RefetchStore, kind string, id int32) (string, error) {
+func lookupItemImage(ctx context.Context, store RefetchStore, sources *images.Registry, kind string, id int32) (string, error) {
 	var source string
 	var lookupErr error
 	switch kind {
@@ -144,13 +145,13 @@ func lookupItemImage(ctx context.Context, store RefetchStore, kind string, id in
 		if err != nil {
 			return "", err
 		}
-		source, lookupErr = lookupArtistImage(ctx, artistImageOpts(ctx, store, artist))
+		source, lookupErr = sources.GetArtistImage(ctx, artistImageOpts(ctx, store, artist))
 	case "album":
 		album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: id})
 		if err != nil {
 			return "", err
 		}
-		source, lookupErr = lookupAlbumImage(ctx, albumImageOpts(album))
+		source, lookupErr = sources.GetAlbumImage(ctx, albumImageOpts(album))
 	default:
 		return "", db.ErrInvalidInput
 	}

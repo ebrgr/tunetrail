@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- Image lookup warns that no providers are enabled only when none are configured for that type of image (#109).
 - TuneTrail automatically clears expired sign-ins and removes unprotected variants of invalid receipts after 90 days (#103).
 - Artist photo searches use MusicBrainz IDs when available to distinguish artists with the same name (#104).
 - TuneTrail starts and accepts listens while Navidrome is unavailable and uses its images and metadata again once it returns; setting only one of the Subsonic URL and parameters now stops startup with a clear message (#100).

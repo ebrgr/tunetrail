@@ -71,20 +71,19 @@ func (c pendingCatalog) run(t *testing.T, store interface {
 	db.TrackStore
 }) (artists, albums, tracks []int) {
 	t.Helper()
-	oldArtist, oldAlbum := lookupArtistImage, lookupAlbumImage
-	defer func() { lookupArtistImage, lookupAlbumImage = oldArtist, oldAlbum }()
-	lookupArtistImage = func(_ context.Context, opts images.ArtistImageOpts) (string, error) {
+	artist := func(_ context.Context, opts images.ArtistImageOpts) (string, error) {
 		artists = append(artists, c.names[opts.Aliases[0]])
 		return "", nil
 	}
-	lookupAlbumImage = func(_ context.Context, opts images.AlbumImageOpts) (string, error) {
+	album := func(_ context.Context, opts images.AlbumImageOpts) (string, error) {
 		albums = append(albums, c.names[opts.Album])
 		return "", nil
 	}
+	sources := fixtureImages(imageFixture{artist: artist, album: album})
 	var asked []uuid.UUID
 	ctx := context.Background()
-	require.NoError(t, FetchMissingArtistImages(ctx, store))
-	require.NoError(t, FetchMissingAlbumImages(ctx, store))
+	require.NoError(t, FetchMissingArtistImages(ctx, store, sources))
+	require.NoError(t, FetchMissingAlbumImages(ctx, store, sources))
 	require.NoError(t, BackfillTrackDurationsFromMusicBrainz(ctx, store, &failingTracks{asked: &asked}))
 	for _, id := range asked {
 		tracks = append(tracks, c.recordings[id])

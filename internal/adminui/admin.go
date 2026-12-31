@@ -93,6 +93,7 @@ type Options struct {
 	Now                    func() time.Time
 	Languages              *i18n.Catalog
 	Settings               Settings
+	ImageSources           *images.Registry
 	SubsonicTest           func(context.Context, string, string) error
 	EnrichmentTest         func(context.Context, string) error
 	RequireSubmissionToken bool
@@ -131,6 +132,7 @@ type Handler struct {
 	now                  func() time.Time
 	languages            *i18n.Catalog
 	settings             Settings
+	imageSources         *images.Registry
 	subsonicTest         func(context.Context, string, string) error
 	enrichmentTest       func(context.Context, string) error
 	requireSubmission    bool
@@ -211,7 +213,7 @@ type view struct {
 	Rows    []accountRow
 }
 
-// New constructs the protected handler and a bounded pre-login endpoint.
+// New constructs the protected handler with its startup services and bounded pre-login endpoint.
 func New(store Store, opts Options) (*Handler, error) {
 	if store == nil {
 		return nil, fmt.Errorf("admin store required")
@@ -256,7 +258,7 @@ func New(store Store, opts Options) (*Handler, error) {
 	if opts.Logs == nil {
 		opts.Logs = logger.Recent()
 	}
-	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
+	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, imageSources: opts.ImageSources, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
 	h.login = http.HandlerFunc(h.postLogin)
 	if opts.LoginMiddleware != nil {
 		h.login = opts.LoginMiddleware(h.login)

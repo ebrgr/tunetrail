@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -75,7 +74,7 @@ func TestNamesakeArtistPhotos(t *testing.T) {
 						}
 					}))
 					t.Cleanup(server.Close)
-					useArtistPhotoServer(t, server, provider)
+					sources := useArtistPhotoServer(t, server, provider)
 
 					checkPhoto := func(artistID int32, mbid uuid.UUID) {
 						t.Helper()
@@ -94,15 +93,16 @@ func TestNamesakeArtistPhotos(t *testing.T) {
 							caller = &mbz.MbzMockCaller{Artists: map[uuid.UUID]*mbz.MusicBrainzArtist{second: {Name: sharedName}}}
 							photo = second
 						}
-						oldAlbum := lookupAlbumImage
-						t.Cleanup(func() { lookupAlbumImage = oldAlbum })
-						lookupAlbumImage = func(context.Context, images.AlbumImageOpts) (string, error) { return "", nil }
 						memkv.Store.Delete(listening.NowPlayingKey(1))
 						t.Cleanup(func() { memkv.Store.Delete(listening.NowPlayingKey(1)) })
-						require.NoError(t, PublishAndResolve(ctx, store, SubmitListenOpts{
-							MbzCaller: caller, ProfileID: 1, Artist: sharedName, ArtistMbzIDs: []uuid.UUID{second},
+						job, _, err := publishNowPlaying(ctx, store, noticeOf(SubmitListenOpts{
+							ProfileID: 1, Artist: sharedName, ArtistMbzIDs: []uuid.UUID{second},
 							TrackTitle: "Fictional Track", ReleaseTitle: "Fictional Album",
 						}))
+						require.NoError(t, err)
+						// Only the photo search reaches the server; the new album has no cover source here.
+						photos := fixtureImages(imageFixture{artist: sources.GetArtistImage})
+						require.NoError(t, NewPlaybackResolver(store, caller, photos).resolve(ctx, job))
 						artist, err := store.GetArtist(ctx, db.GetArtistOpts{Name: sharedName})
 						require.NoError(t, err)
 						if flow == "creation" {
@@ -117,7 +117,7 @@ func TestNamesakeArtistPhotos(t *testing.T) {
 						two, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: sharedName, MusicBrainzID: second})
 						require.NoError(t, err)
 						if flow == "page" {
-							fetcher := NewImageFetcher(store, nil)
+							fetcher := NewImageFetcher(store, sources, nil)
 							fetcher.Start(ctx)
 							t.Cleanup(func() { <-fetcher.Shutdown() })
 							fetcher.Request("artist", one.ID)
@@ -131,8 +131,8 @@ func TestNamesakeArtistPhotos(t *testing.T) {
 							fetcher.run(ctx, imageRequest{kind: "artist", id: one.ID})
 							fetcher.run(ctx, imageRequest{kind: "artist", id: two.ID})
 						} else {
-							require.NoError(t, FetchMissingArtistImages(ctx, store))
-							require.NoError(t, FetchMissingArtistImages(ctx, store))
+							require.NoError(t, FetchMissingArtistImages(ctx, store, sources))
+							require.NoError(t, FetchMissingArtistImages(ctx, store, sources))
 						}
 						checkPhoto(one.ID, first)
 						checkPhoto(two.ID, second)
@@ -156,7 +156,7 @@ func TestNamesakeArtistPhotos(t *testing.T) {
 }
 
 // useArtistPhotoServer replaces provider endpoints for the duration of the catalog flow.
-func useArtistPhotoServer(t *testing.T, server *httptest.Server, provider string) {
+func useArtistPhotoServer(t *testing.T, server *httptest.Server, provider string) *images.Registry {
 	t.Helper()
 	target, err := url.Parse(server.URL)
 	require.NoError(t, err)
@@ -167,23 +167,11 @@ func useArtistPhotoServer(t *testing.T, server *httptest.Server, provider string
 		req.Host = target.Host
 		return transport.RoundTrip(req)
 	})
-	oldLookup := lookupArtistImage
-	t.Cleanup(func() {
-		http.DefaultTransport = transport
-		lookupArtistImage = oldLookup
+	t.Cleanup(func() { http.DefaultTransport = transport })
+	sources := images.NewConfiguredRegistry(images.ImageSourceOpts{
+		EnableSubsonic: provider == "Navidrome",
+		EnableLastFM:   provider == "Last.fm",
 	})
-
-	var fetch func(context.Context, *uuid.UUID, string) (string, error)
-	if provider == "Navidrome" {
-		client := images.NewSubsonicClient()
-		t.Cleanup(client.Shutdown)
-		fetch = client.GetArtistImage
-	} else {
-		client := images.NewLastFMClient()
-		t.Cleanup(client.Shutdown)
-		fetch = client.GetArtistImage
-	}
-	lookupArtistImage = func(ctx context.Context, opts images.ArtistImageOpts) (string, error) {
-		return fetch(ctx, opts.MBID, opts.Aliases[0])
-	}
+	t.Cleanup(sources.Shutdown)
+	return sources
 }

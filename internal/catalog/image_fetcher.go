@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/images"
 	"github.com/ebrgr/tunetrail/internal/imageurl"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/google/uuid"
@@ -35,7 +36,8 @@ type imageRequest struct {
 // ImageFetcher looks up the image of an artist or album when its page is opened without one
 // (ISSUE-307). Each item has at most one lookup waiting or running.
 type ImageFetcher struct {
-	store imageFetchStore
+	store   imageFetchStore
+	sources *images.Registry
 	// paused holds lookups while something else may still bring the original cover.
 	paused func() bool
 	jobs   chan imageRequest
@@ -49,13 +51,13 @@ type ImageFetcher struct {
 	wg      sync.WaitGroup
 }
 
-// NewImageFetcher returns a fetcher that ignores requests until Start is called.
-func NewImageFetcher(store imageFetchStore, paused func() bool) *ImageFetcher {
+// NewImageFetcher binds the image registry and ignores requests until Start is called.
+func NewImageFetcher(store imageFetchStore, sources *images.Registry, paused func() bool) *ImageFetcher {
 	if paused == nil {
 		paused = func() bool { return false }
 	}
 	return &ImageFetcher{
-		store: store, paused: paused, jobs: make(chan imageRequest, imageFetchBacklog),
+		store: store, sources: sources, paused: paused, jobs: make(chan imageRequest, imageFetchBacklog),
 		pending: map[imageRequest]bool{}, missed: map[imageRequest]time.Time{},
 	}
 }
@@ -142,7 +144,7 @@ func (f *ImageFetcher) run(ctx context.Context, request imageRequest) {
 			return
 		}
 		if imageurl.ID(artist.Image) == uuid.Nil {
-			missed = !fetchArtistImage(ctx, f.store, artist, f.paused) && !f.paused()
+			missed = !fetchArtistImage(ctx, f.store, f.sources, artist, f.paused) && !f.paused()
 		}
 	case "album":
 		album, err := f.store.GetAlbum(ctx, db.GetAlbumOpts{ID: request.id})
@@ -151,7 +153,7 @@ func (f *ImageFetcher) run(ctx context.Context, request imageRequest) {
 			return
 		}
 		if imageurl.ID(album.Image) == uuid.Nil {
-			missed = !fetchAlbumImage(ctx, f.store, album, f.paused) && !f.paused()
+			missed = !fetchAlbumImage(ctx, f.store, f.sources, album, f.paused) && !f.paused()
 		}
 	}
 }

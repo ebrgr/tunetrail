@@ -239,13 +239,14 @@ func Run(
 	}
 
 	l.Debug().Msg("Engine: Initializing image sources")
-	images.Initialize(images.ImageSourceOpts{
-		UserAgent:      cfg.UserAgent(),
+	imageSources := images.NewConfiguredRegistry(images.ImageSourceOpts{
 		EnableCAA:      !cfg.CoverArtArchiveDisabled(),
 		EnableDeezer:   !cfg.DeezerDisabled(),
 		EnableSubsonic: cfg.SubsonicEnabled(),
 		EnableLastFM:   cfg.LastFMApiKey() != "",
 	})
+	// The engine owns the provider queues even if later startup steps fail.
+	defer imageSources.Shutdown()
 	l.Info().Msg("Engine: Image sources initialized")
 
 	if len(cfg.AllowedOrigins()) == 0 || cfg.AllowedOrigins()[0] == "" {
@@ -269,13 +270,13 @@ func Run(
 	streamCtx, stopStreams := context.WithCancel(ctx)
 	defer stopStreams()
 	// Pages without an image ask this fetcher; it stays idle until the startup import is settled.
-	imageFetcher := catalog.NewImageFetcher(store, importer.PackageRestoreActive)
+	imageFetcher := catalog.NewImageFetcher(store, imageSources, importer.PackageRestoreActive)
 	playbackStore, ok := store.(catalog.PlaybackStore)
 	if !ok {
 		return errors.New("store does not support playing now")
 	}
-	playback := catalog.NewPlaybackResolver(playbackStore, mbzC)
-	bindRoutes(mux, &ready, store, mbzC, imageFetcher, playback, streamCtx)
+	playback := catalog.NewPlaybackResolver(playbackStore, mbzC, imageSources)
+	bindRoutes(mux, &ready, store, mbzC, imageFetcher, playback, imageSources, streamCtx)
 
 	httpServer := newHTTPServer(cfg.ListenAddr(), mux)
 	httpServer.RegisterOnShutdown(stopStreams)
@@ -360,11 +361,11 @@ func Run(
 		}
 		l.Info().Msg("Engine: Attempting to fetch missing artist images")
 		go runStartupTask(tasksCtx, "missing artist images", func(ctx context.Context) error {
-			return catalog.FetchMissingArtistImages(ctx, store)
+			return catalog.FetchMissingArtistImages(ctx, store, imageSources)
 		})
 		l.Info().Msg("Engine: Attempting to fetch missing album images")
 		go runStartupTask(tasksCtx, "missing album images", func(ctx context.Context) error {
-			return catalog.FetchMissingAlbumImages(ctx, store)
+			return catalog.FetchMissingAlbumImages(ctx, store, imageSources)
 		})
 	}()
 
@@ -434,7 +435,6 @@ func Run(
 		}
 	}
 	mbzC.Shutdown()
-	images.Shutdown()
 	if runErr == nil {
 		l.Info().Msg("Engine: Shutdown successful")
 	}
