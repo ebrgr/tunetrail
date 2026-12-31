@@ -277,10 +277,7 @@ func Run(
 	httpServer.RegisterOnShutdown(stopStreams)
 
 	// Lift startup-dependent relay pauses before any submission handler can observe the database.
-	relayStore, ok := store.(interface {
-		relayoutbox.Store
-		ActivateRelayDelivery(context.Context) error
-	})
+	relayStore, ok := store.(relayStartupStore)
 	if !ok {
 		return errors.New("durable relay store unavailable")
 	}

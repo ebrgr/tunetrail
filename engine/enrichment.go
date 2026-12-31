@@ -22,6 +22,12 @@ type enrichmentResolver interface {
 	NextEnrichmentWork(ctx context.Context, after time.Time) (time.Time, error)
 }
 
+// enrichmentStartupStore applies the saved source settings together with the registry. A store
+// without it keeps the choices of the registry.
+type enrichmentStartupStore interface {
+	ConfigureEnrichmentProvidersWithSettings(context.Context, *enrichment.Registry, []cfg.EnrichmentProviderSetting) error
+}
+
 type enrichmentHistorian interface {
 	HistoricalEnrichmentChanged(context.Context) bool
 	NextHistoricalEnrichmentWork(context.Context, time.Time) (time.Time, error)
@@ -95,9 +101,7 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 	registry := enrichmentRegistry(ctx, mbzc)
 	// Reconcile choices and availability in one startup transaction before processing jobs.
 	var err error
-	if startup, ok := store.(interface {
-		ConfigureEnrichmentProvidersWithSettings(context.Context, *enrichment.Registry, []cfg.EnrichmentProviderSetting) error
-	}); ok {
+	if startup, ok := store.(enrichmentStartupStore); ok {
 		err = startup.ConfigureEnrichmentProvidersWithSettings(ctx, registry, cfg.EnrichmentSettings(cfg.StartupManagedSettings()))
 	} else {
 		err = resolver.ConfigureEnrichmentProviders(ctx, registry)

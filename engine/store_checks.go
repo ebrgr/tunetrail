@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"context"
+
 	"github.com/ebrgr/tunetrail/engine/handlers"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminui"
@@ -8,6 +10,8 @@ import (
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/reconciliation"
+	"github.com/ebrgr/tunetrail/internal/relayoutbox"
 	"github.com/ebrgr/tunetrail/internal/webui"
 )
 
@@ -15,6 +19,26 @@ import (
 // narrower than the production store or because tests use partial stores. A renamed method
 // would only turn the feature off. These checks make it a build error instead (#106). They
 // live here because only engine may import the SQLite store.
+
+// relayStartupStore lifts the startup pauses before the delivery workers begin. Run refuses to
+// start without it.
+type relayStartupStore interface {
+	relayoutbox.Store
+	ActivateRelayDelivery(context.Context) error
+}
+
+// engine: each worker starts only when the store has its methods, so that its tests can run it
+// with a small fake.
+var (
+	_ relayStartupStore       = (*sqlite.Sqlite)(nil)
+	_ ingestResolver          = (*sqlite.Sqlite)(nil)
+	_ ingestWorkSchedule      = (*sqlite.Sqlite)(nil)
+	_ pendingIdentityResolver = (*sqlite.Sqlite)(nil)
+	_ enrichmentResolver      = (*sqlite.Sqlite)(nil)
+	_ enrichmentStartupStore  = (*sqlite.Sqlite)(nil)
+	_ enrichmentHistorian     = (*sqlite.Sqlite)(nil)
+	_ reconciliation.Store    = (*sqlite.Sqlite)(nil)
+)
 
 // engine/handlers
 var (

@@ -8,13 +8,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/idle"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/stretchr/testify/require"
 )
-
-var _ ingestWorkSchedule = (*sqlite.Sqlite)(nil)
 
 type ingestTestStep func(context.Context) (bool, error)
 
