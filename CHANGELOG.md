@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
 Happy New Year, and thank you for listening with TuneTrail!
 
 This version adds sign-in to Navidrome with an API key, shows Now playing at once and does much less work when idle. The database schema does not change.
@@ -39,10 +41,6 @@ This version adds sign-in to Navidrome with an API key, shows Now playing at onc
 - Now playing appears at once, even when MusicBrainz or an image source is slow: a track that is new to the catalog first shows the player's own title, artist and album, and its cover and links appear by themselves when they are found (#102).
 - Home opens faster on large listening histories, most of all for "All time" after a new listen, because its sections load together (#108).
 
-### Removed
-
-- The `TUNETRAIL_ARTIST_SEPARATORS_REGEX` setting, which only split artist names in Now playing; a server that still defines it starts normally and mentions it in the log (#152).
-
 ### Fixed
 
 - Logs above the debug level no longer include artist, album or track names from image and duration lookups; they show the catalog ID instead (#153).
@@ -54,6 +52,10 @@ This version adds sign-in to Navidrome with an API key, shows Now playing at onc
 - The Subsonic connection test and image search no longer send the protocol version twice or fail when the parameters start with `?` (#97).
 - Debug logs no longer include artist image addresses returned by the Subsonic server, which could carry its credentials (#97).
 - The mobile navigation labels no longer overlap when the text size is enlarged (#97).
+
+### Removed
+
+- The `TUNETRAIL_ARTIST_SEPARATORS_REGEX` setting, which only split artist names in Now playing; a server that still defines it starts normally and mentions it in the log (#152).
 
 ## [0.2.0] - 2026-12-28
 
