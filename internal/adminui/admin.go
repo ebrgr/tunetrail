@@ -50,6 +50,10 @@ type Store interface {
 	db.MetadataRuleStore
 	db.IngestHealthStore
 	importer.UploadStore
+	// The account tabs and the artwork forms call these services on every request (#106).
+	admin.RelayStatusStore
+	admin.RelayPolicyStore
+	admin.ArtworkStore
 }
 
 // Settings provides configuration state and operations without depending on its source.

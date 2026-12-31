@@ -30,18 +30,19 @@ func SaveRelay(ctx context.Context, store db.ProfileStore, user *models.User, id
 	return store.SetProfileRelay(ctx, id, raw, token)
 }
 
+// RelayStatusStore reads the relay state of an authorized profile. The method is required:
+// without it a configured relay would look as if it did not exist (#106).
+type RelayStatusStore interface {
+	db.ProfileStore
+	RelayStatus(context.Context, int32) (relay.Status, error)
+}
+
 // RelayStatus reports whether the profile relay is on, off or not configured (ISSUE-268).
-func RelayStatus(ctx context.Context, store db.ProfileStore, user *models.User, id int32, slug string) (relay.Status, error) {
+func RelayStatus(ctx context.Context, store RelayStatusStore, user *models.User, id int32, slug string) (relay.Status, error) {
 	if _, err := Profile(ctx, store, user, id, slug); err != nil {
 		return relay.Status{}, err
 	}
-	states, ok := store.(interface {
-		RelayStatus(context.Context, int32) (relay.Status, error)
-	})
-	if !ok {
-		return relay.Status{}, nil
-	}
-	return states.RelayStatus(ctx, id)
+	return store.RelayStatus(ctx, id)
 }
 
 // DisableRelay stops forwarding and keeps the configuration (ISSUE-268).
@@ -64,9 +65,16 @@ func RemoveRelay(ctx context.Context, store db.ProfileStore, user *models.User, 
 	return store.SetProfileRelay(ctx, id, "", "")
 }
 
+// RelayPolicyStore supplies the network rules of the profile. The method is required, so that a
+// test never silently runs under other rules than the delivery (#106).
+type RelayPolicyStore interface {
+	db.ProfileStore
+	RelayNetworkPolicyForProfile(context.Context, int32) (relay.NetworkPolicy, error)
+}
+
 // TestRelay probes the typed destination, under the delivery network rules, without saving anything or
 // emitting a listening event (ISSUE-268).
-func TestRelay(ctx context.Context, store db.ProfileStore, user *models.User, id int32, slug, raw, token string, client relay.Client) (string, error) {
+func TestRelay(ctx context.Context, store RelayPolicyStore, user *models.User, id int32, slug, raw, token string, client relay.Client) (string, error) {
 	if _, err := Profile(ctx, store, user, id, slug); err != nil {
 		return "", err
 	}
@@ -79,14 +87,9 @@ func TestRelay(ctx context.Context, store db.ProfileStore, user *models.User, id
 	if client.Transport != nil {
 		return client.Test(ctx, raw, token)
 	}
-	var permissions relay.NetworkPolicy
-	if scoped, ok := store.(interface {
-		RelayNetworkPolicyForProfile(context.Context, int32) (relay.NetworkPolicy, error)
-	}); ok {
-		permissions, err = scoped.RelayNetworkPolicyForProfile(ctx, id)
-		if err != nil {
-			return "", err
-		}
+	permissions, err := store.RelayNetworkPolicyForProfile(ctx, id)
+	if err != nil {
+		return "", err
 	}
 	return relay.NewDeliverer(permissions, nil).Test(ctx, raw, token)
 }

@@ -23,6 +23,8 @@ const MaxArtworkBytes = 10 << 20
 type ArtworkStore interface {
 	MediaStore
 	db.ImageStore
+	// UpdateTrackAlbumArtwork replaces the cover only while the track still belongs to the album.
+	UpdateTrackAlbumArtwork(ctx context.Context, trackID, albumID int32, image uuid.UUID, source string) error
 }
 
 // ArtworkClient has one bounded policy for image URLs. Self-hosted HTTP(S) is supported.
@@ -133,13 +135,7 @@ func ReplaceArtwork(ctx context.Context, s ArtworkStore, user *models.User, kind
 		err = s.UpdateArtist(ctx, db.UpdateArtistOpts{ID: target, Image: uid, ImageSrc: source})
 	case "album":
 		if trackID != 0 {
-			if updater, ok := s.(interface {
-				UpdateTrackAlbumArtwork(context.Context, int32, int32, uuid.UUID, string) error
-			}); ok {
-				err = updater.UpdateTrackAlbumArtwork(ctx, trackID, target, uid, source)
-			} else {
-				err = fmt.Errorf("track artwork update unavailable")
-			}
+			err = s.UpdateTrackAlbumArtwork(ctx, trackID, target, uid, source)
 		} else {
 			err = s.UpdateAlbum(ctx, db.UpdateAlbumOpts{ID: target, Image: uid, ImageSrc: source})
 		}

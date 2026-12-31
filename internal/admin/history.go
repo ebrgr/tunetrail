@@ -42,7 +42,9 @@ func ExportPackage(ctx context.Context, store interface {
 // ImportHistory authorizes a server-selected destination before staging or parsing.
 // Creating new musical identities with artwork/aliases is permitted by the user;
 // it does not grant access to the shared catalog's editorial operations.
+// The store must read sessions, because the actor's role decides the import provenance (#106).
 func ImportHistory(ctx context.Context, store interface {
+	SessionReader
 	db.ProfileStore
 	importer.UploadStore
 }, user *models.User, mb mbz.MusicBrainzCaller, id int32, format, filename string) (importer.Result, error) {
@@ -50,11 +52,7 @@ func ImportHistory(ctx context.Context, store interface {
 		return importer.Result{}, err
 	}
 	// Re-read the actor rather than trusting the caller's cached role for import provenance.
-	reader, ok := store.(SessionReader)
-	if !ok {
-		return importer.Result{}, ErrForbidden
-	}
-	identity, err := Authenticate(ctx, reader, user.SessionID)
+	identity, err := Authenticate(ctx, store, user.SessionID)
 	if err != nil {
 		return importer.Result{}, err
 	}

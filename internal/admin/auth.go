@@ -126,6 +126,8 @@ func AuthorizeService(ctx context.Context, store any, user *models.User, action 
 	if user == nil || user.SessionID == uuid.Nil {
 		return ErrUnauthorized
 	}
+	// Callers hold many narrow store types, so the capability is looked up here. A store without
+	// sessions is refused, never trusted (#106).
 	reader, ok := store.(SessionReader)
 	if !ok {
 		return ErrForbidden
