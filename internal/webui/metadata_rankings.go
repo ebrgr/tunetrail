@@ -40,9 +40,7 @@ func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind strin
 		p.MetadataDisabled = true
 		return nil
 	}
-	store, ok := h.store.(interface {
-		MetadataCharts(context.Context, db.Timeframe) ([]db.MetadataChartRow, error)
-	})
+	store, ok := h.store.(MetadataChartsStore)
 	if !ok {
 		return fmt.Errorf("metadata ranking store unavailable")
 	}
@@ -66,7 +64,7 @@ func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind strin
 		case "countries":
 			ranking.Origins = originsView(p.Locale, readOrigins(rows, total))
 		case "genres":
-			if _, ok := h.store.(extrasStore); ok {
+			if _, ok := h.store.(ExtrasStore); ok {
 				flow, err := h.readGenreFlow(ctx, p.Options.Timeframe, h.options.Now())
 				// The flow is optional: a failed read omits it and keeps the ranking.
 				if err != nil {

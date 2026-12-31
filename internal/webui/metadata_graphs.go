@@ -27,9 +27,7 @@ type MetadataGraph struct {
 
 // loadMetadataGraphs reads all three categories once and reuses the selected-period KPI denominator.
 func (h *Pages) loadMetadataGraphs(ctx context.Context, p *LivePage, total int64) error {
-	store, ok := h.store.(interface {
-		MetadataCharts(context.Context, db.Timeframe) ([]db.MetadataChartRow, error)
-	})
+	store, ok := h.store.(MetadataChartsStore)
 	if !ok {
 		return fmt.Errorf("metadata graphs store unavailable")
 	}

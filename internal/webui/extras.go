@@ -19,16 +19,6 @@ import (
 // in internal/extras; this file reads the store, localizes and shapes the same series
 // for the HTML pages (server SVG or plain HTML, no JavaScript) and for the Rewind cards.
 
-// extrasStore is the optional reader of the dated genre and artist rows.
-type extrasStore interface {
-	RewindGenreListens(context.Context, db.Timeframe) (*db.GenreListens, error)
-	RewindArtistListens(context.Context, db.Timeframe) ([]db.ArtistListen, error)
-}
-
-type metadataChartsStore interface {
-	MetadataCharts(context.Context, db.Timeframe) ([]db.MetadataChartRow, error)
-}
-
 // SVG plot size of the genre flow on the genres page.
 const flowWidth, flowHeight = 1000.0, 320.0
 
@@ -160,7 +150,7 @@ func sparse(labels []string, limit int) []string {
 
 // readGenreFlow reads and groups the genre flow of a timeframe.
 func (h *Pages) readGenreFlow(ctx context.Context, tf db.Timeframe, now time.Time) (extras.Flow, error) {
-	store, ok := h.store.(extrasStore)
+	store, ok := h.store.(ExtrasStore)
 	if !ok {
 		return extras.Flow{}, fmt.Errorf("genre flow store unavailable")
 	}
@@ -271,7 +261,7 @@ func genreFlowExtra(locale *i18n.View, f extras.Flow) (*card.Extra, string) {
 
 // readPhases reads and applies the phase rule over a timeframe.
 func (h *Pages) readPhases(ctx context.Context, tf db.Timeframe, now time.Time) (extras.Phases, error) {
-	store, ok := h.store.(extrasStore)
+	store, ok := h.store.(ExtrasStore)
 	if !ok {
 		return extras.Phases{}, fmt.Errorf("phases store unavailable")
 	}
@@ -482,7 +472,7 @@ func originsExtra(locale *i18n.View, o origins) (*card.Extra, string) {
 
 // readCountries reads the country chart and the listen total of a timeframe.
 func (h *Pages) readCountries(ctx context.Context, tf db.Timeframe, now time.Time) (origins, error) {
-	store, ok := h.store.(metadataChartsStore)
+	store, ok := h.store.(MetadataChartsStore)
 	if !ok {
 		return origins{}, fmt.Errorf("origins store unavailable")
 	}

@@ -148,9 +148,7 @@ func (h *Pages) loadMedia(ctx context.Context, p *LivePage, kind string, id int3
 		return true
 	}
 	// Metadata is always read in the visited profile, even on empty admin pages.
-	if store, ok := h.store.(interface {
-		DescriptiveValues(context.Context, string, int32) ([]db.DescriptiveValue, error)
-	}); ok {
+	if store, ok := h.store.(DescriptiveValueStore); ok {
 		values, metadataErr := store.DescriptiveValues(ctx, kind, id)
 		if !fail("metadata", metadataErr) {
 			for _, value := range values {

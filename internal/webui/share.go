@@ -215,9 +215,7 @@ func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
 	}
 	// Share requests reuse ranked rows under the same generation and budget as Home.
 	ctx := r.Context()
-	if store, ok := h.store.(interface {
-		ReuseReads(context.Context) context.Context
-	}); ok {
+	if store, ok := h.store.(ReadReuser); ok {
 		ctx = store.ReuseReads(ctx)
 	}
 	// The availability check and every card in the same period share one summary.
@@ -507,7 +505,7 @@ func (h *Pages) extraCard(ctx context.Context, locale *i18n.View, c cardRequest,
 // shareExtras lists the extra cards under their own "Extras" heading. The genre flow
 // needs three months, so a single month never offers it (ISSUE-367).
 func (h *Pages) shareExtras(ctx context.Context, p LivePage, c cardRequest, page *SharePage, base string, query url.Values) error {
-	if _, ok := h.store.(extrasStore); !ok {
+	if _, ok := h.store.(ExtrasStore); !ok {
 		return nil
 	}
 	enabled, err := h.metadataEnabled(ctx)

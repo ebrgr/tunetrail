@@ -3,8 +3,10 @@ package engine
 import (
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminui"
+	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/listening"
+	"github.com/ebrgr/tunetrail/internal/webui"
 )
 
 // Several packages look for a store capability at runtime, because their static type is
@@ -31,4 +33,17 @@ var (
 var (
 	_ listening.HistoricalStatsStore = (*sqlite.Sqlite)(nil)
 	_ listening.StatisticsCounter    = (*sqlite.Sqlite)(nil)
+)
+
+// internal/webui
+var (
+	_ webui.ExtrasStore             = (*sqlite.Sqlite)(nil)
+	_ webui.MetadataChartsStore     = (*sqlite.Sqlite)(nil)
+	_ webui.RankPositionStore       = (*sqlite.Sqlite)(nil)
+	_ webui.ReadReuser              = (*sqlite.Sqlite)(nil)
+	_ webui.DescriptiveValueStore   = (*sqlite.Sqlite)(nil)
+	_ webui.ClientDistributionStore = (*sqlite.Sqlite)(nil)
+	_ db.AwardsStore                = (*sqlite.Sqlite)(nil)
+	_ db.FeedbackStore              = (*sqlite.Sqlite)(nil)
+	_ db.RecordingFeedbackReader    = (*sqlite.Sqlite)(nil)
 )

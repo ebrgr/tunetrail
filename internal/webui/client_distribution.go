@@ -166,9 +166,7 @@ func buildSoftwareDistribution(rows []db.ClientCount) SoftwareDistribution {
 // loadClientDistribution reads the declared client groups and builds the Home section.
 // It does not depend on metadata enrichment: the client column exists on every final listen.
 func (h *Pages) loadClientDistribution(ctx context.Context, p *LivePage) error {
-	store, ok := h.store.(interface {
-		ClientDistribution(context.Context, db.Timeframe) ([]db.ClientCount, error)
-	})
+	store, ok := h.store.(ClientDistributionStore)
 	if !ok {
 		return fmt.Errorf("client distribution store unavailable")
 	}

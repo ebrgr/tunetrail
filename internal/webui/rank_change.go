@@ -24,15 +24,11 @@ type RankComparison struct {
 	Layout string
 }
 
-type rankPositionStore interface {
-	RankPositions(context.Context, string, db.GetItemsOpts, []int32) (db.RankPositions, error)
-}
-
 // compareRanking annotates items in place and returns the compared interval. It
 // returns nil, leaving the ranking unchanged, when the previous period has
 // nothing to rank or its lookup fails.
 func (h *Pages) compareRanking(ctx context.Context, kind string, o db.GetItemsOpts, cmp db.Comparison, items []Item, locale *i18n.View) *RankComparison {
-	store, ok := h.store.(rankPositionStore)
+	store, ok := h.store.(RankPositionStore)
 	if !ok || len(items) == 0 {
 		return nil
 	}
