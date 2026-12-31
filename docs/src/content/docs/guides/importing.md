@@ -11,11 +11,33 @@ TuneTrail currently supports the following sources to import data from:
 - LastFM (using https://lastfm.ghan.nl/export/)
 - ListenBrainz
 
-:::note
-ListenBrainz and LastFM imports can take a long time for large imports due to MusicBrainz requests being throttled at one per second. If you want these imports to go faster, you can [disable MusicBrainz](/reference/configuration/#tunetrail_disable_musicbrainz) in the config while running the importer.
-However, this means that artist aliases will not be automatically fetched for imported artists.
-You can also use [your own MusicBrainz mirror](https://musicbrainz.org/doc/MusicBrainz_Server/Setup) and [disable MusicBrainz rate limiting](/reference/configuration/#tunetrail_musicbrainz_url) in the config if you want imports to be faster.
-:::
+## How long an import takes
+
+An import has two stages:
+
+1. **Listens enter the history.** TuneTrail saves the listens in the file and
+   then adds them to the history in the background, using only the file and its own
+   catalog. TuneTrail archives are added directly while the file is read. This
+   stage does not contact MusicBrainz or download images. There is no fixed limit
+   of listens per second: the time depends on the size of the file and on the
+   machine.
+2. **Metadata arrives afterwards.** TuneTrail asks the enabled
+   [metadata sources](/reference/configuration/#metadata-enrichment-sources),
+   such as MusicBrainz, for missing IDs, genres and dates. The official MusicBrainz
+   server accepts one request per second, so a large history can take hours. You
+   can use TuneTrail in the meantime, and the work resumes after a restart. The
+   Health center shows its progress.
+
+Disabling MusicBrainz does not make the listens appear sooner; it only leaves out
+the metadata that MusicBrainz provides. If you run
+[your own MusicBrainz mirror](https://musicbrainz.org/doc/MusicBrainz_Server/Setup),
+its [address](/reference/configuration/#tunetrail_musicbrainz_url) and a higher
+[rate limit](/reference/configuration/#tunetrail_musicbrainz_rate_limit) can speed
+up the second stage. MusicBrainz enrichment also has its own limit of 60 requests
+per minute by default, `musicbrainz_per_minute`, which has to be raised too.
+
+Missing images are looked up separately, at startup or when you open the page of an
+artist or album.
 
 ## Choose the destination profile
 
@@ -44,7 +66,8 @@ every item; the whole file is validated before the first row is saved. ListenBra
 1,000 members, 256 MiB of expanded content and JSONL lines up to 1 MiB. Split ListenBrainz exports larger than that before upload.
 
 Import runs synchronously. The result distinguishes newly inserted listens,
-duplicates, ignored entries and errors. A failure can leave a saved prefix;
+duplicates, ignored entries and errors. **Pending** counts listens that are saved
+but not yet in the history. A failure can leave a saved prefix;
 inspect the result before retrying. Closing the connection can cancel work, and
 there is no persistent job or recoverable progress report. Completed input is
 archived; failed HTTP uploads do not enter the startup import queue.
