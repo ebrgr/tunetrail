@@ -47,6 +47,26 @@ func (s *Sqlite) DeleteSession(ctx context.Context, sessionId uuid.UUID) error {
 	return err
 }
 
+const deleteExpiredSessionsSQL = `DELETE FROM sessions WHERE rowid IN (
+	SELECT rowid FROM sessions WHERE expires_at <= ? ORDER BY expires_at, rowid LIMIT ?)`
+
+// DeleteExpiredSessions removes one batch using the inverse of GetUserBySession's
+// expiry check. Selecting and deleting in one statement preserves renewed sessions.
+func (s *Sqlite) DeleteExpiredSessions(ctx context.Context, now time.Time, limit int) (int64, error) {
+	if limit < 1 || limit > 500 {
+		return 0, fmt.Errorf("session batch limit must be between 1 and 500")
+	}
+	result, err := s.db.ExecContext(ctx, deleteExpiredSessionsSQL, now.Unix(), limit)
+	if err != nil {
+		return 0, fmt.Errorf("delete expired sessions: %w", err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count deleted sessions: %w", err)
+	}
+	return count, nil
+}
+
 // GetUserBySession only resolves active accounts, including preserved legacy sessions.
 func (s *Sqlite) GetUserBySession(ctx context.Context, sessionId uuid.UUID) (*models.User, error) {
 	var u models.User

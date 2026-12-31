@@ -313,6 +313,8 @@ func Run(
 	pendingIdentityDone := startPendingIdentityRecovery(ingestCtx, store, mbzC, pendingIdentityRecoveryInterval)
 	// Confirmed reconciliation work resumes independently of requests and metadata enrichment.
 	reconciliationDone := startReconciliation(ingestCtx, store)
+	// Retention runs after the server has had time to start serving requests.
+	retentionDone := startRetention(ingestCtx, store)
 	// Notices are answered at once; their external lookups run here and end with the receipts (#102).
 	playback.Start(ingestCtx)
 	serveErr := make(chan error, 1)
@@ -414,7 +416,16 @@ func Run(
 	for _, worker := range []struct {
 		name string
 		done <-chan struct{}
-	}{{"relay delivery", relayDone}, {"receipt recovery", ingestDone}, {"pending identity recovery", pendingIdentityDone}, {"enrichment", enrichmentDone}, {"reconciliation", reconciliationDone}, {"image lookup", imageFetcher.Shutdown()}, {"now playing", playback.Shutdown()}} {
+	}{
+		{"relay delivery", relayDone},
+		{"receipt recovery", ingestDone},
+		{"pending identity recovery", pendingIdentityDone},
+		{"enrichment", enrichmentDone},
+		{"reconciliation", reconciliationDone},
+		{"retention", retentionDone},
+		{"image lookup", imageFetcher.Shutdown()},
+		{"now playing", playback.Shutdown()},
+	} {
 		select {
 		case <-worker.done:
 		case <-workerCtx.Done():
