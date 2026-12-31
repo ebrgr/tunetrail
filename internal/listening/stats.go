@@ -32,6 +32,19 @@ type StatsStore interface {
 	db.ArtistStore
 }
 
+// HistoricalStatsStore answers the all-time panel from one shared read. It stays out of
+// StatsStore because it only saves queries: a store without it gives the same numbers
+// through ReadStatsUncachedAt (#106).
+type HistoricalStatsStore interface {
+	ReadHistoricalStats(context.Context, *time.Location, time.Time) (db.HistoricalStats, error)
+}
+
+// StatisticsCounter reads the all-time counts in one query. It is optional for the same
+// reason; the separate counts of StatsStore are the fallback (#106).
+type StatisticsCounter interface {
+	CountStatistics(context.Context, db.Timeframe) ([5]int64, error)
+}
+
 func Ratio(a, b int64) float32 {
 	if b == 0 {
 		return 0
@@ -50,9 +63,7 @@ func ReadStats(ctx context.Context, s StatsStore, tf db.Timeframe) (Stats, error
 func ReadStatsAt(ctx context.Context, s StatsStore, tf db.Timeframe, now time.Time) (Stats, error) {
 	// Stores may share the immutable historical panel across HTTP and HTML readers.
 	if tf.AllTime() && !tf.Resolved && tf.To.IsZero() && tf.ToUnix == 0 {
-		if cached, ok := s.(interface {
-			ReadHistoricalStats(context.Context, *time.Location, time.Time) (db.HistoricalStats, error)
-		}); ok {
+		if cached, ok := s.(HistoricalStatsStore); ok {
 			facts, err := cached.ReadHistoricalStats(ctx, tf.Timezone, now)
 			if err != nil {
 				return Stats{}, err
@@ -97,9 +108,7 @@ func ReadStatsUncachedAt(ctx context.Context, s StatsStore, tf db.Timeframe, now
 		dst *int64
 		get func(context.Context, db.Timeframe) (int64, error)
 	}{{&v.ListenCount, s.CountListens}, {&v.TrackCount, s.CountTracks}, {&v.AlbumCount, s.CountAlbums}, {&v.ArtistCount, s.CountArtists}}
-	combined, ok := s.(interface {
-		CountStatistics(context.Context, db.Timeframe) ([5]int64, error)
-	})
+	combined, ok := s.(StatisticsCounter)
 	var undated int64
 	if tf.AllTime() && ok {
 		numbers, err := combined.CountStatistics(ctx, resolved)
