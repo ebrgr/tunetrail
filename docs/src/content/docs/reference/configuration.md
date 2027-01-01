@@ -51,7 +51,7 @@ All settings below have corresponding environment variables named `TUNETRAIL_ENR
 | `musicbrainz_rate` | `0` | Extra enrichment limit per second, 1 to 100; `0` uses only the shared `musicbrainz.rate_limit` |
 | `navidrome_timeout`, `musicbrainz_timeout`, `listenbrainz_timeout` | `5`, `20`, `5` | Request timeout in seconds, 1 to 60 |
 
-Switches and order apply when saved. Rate limits and timeouts apply after restart. MusicBrainz enrichment always shares `musicbrainz.rate_limit` with the resolver. A positive `enrichment.musicbrainz_rate` adds a separate ceiling; it can never raise the shared limit. Connection tests use server-configured endpoints, and never accept an endpoint from the submitted request.
+Switches and order apply when saved. Rate limits and timeouts apply after restart. MusicBrainz enrichment always shares `musicbrainz.rate_limit` with the resolver. A positive `enrichment.musicbrainz_rate` adds a separate ceiling; it can never raise the shared limit. For MusicBrainz, the timeout covers the whole lookup, and each request in it waits at most 15 seconds. Connection tests use server-configured endpoints, and never accept an endpoint from the submitted request.
 
 ### Descriptive metadata
 

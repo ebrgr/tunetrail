@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/retry"
@@ -26,6 +27,8 @@ const (
 	mbPauseLimit = 5 * time.Minute
 	// Leave five seconds of the default 20-second lookup budget for queueing and other work.
 	mbEnrichmentHTTPTimeout = 15 * time.Second
+	// A request that MusicBrainz held this long before a deadline counts as a service timeout.
+	mbSlowRequest = 5 * time.Second
 )
 
 type mbEnrichmentKey struct{}
@@ -88,7 +91,8 @@ func (m *MusicBrainz) fetch(ctx context.Context, path string, query url.Values, 
 
 // request sends one request and maps its status without retaining any provider text.
 func (m *MusicBrainz) request(ctx context.Context, path string, query url.Values, notFound error) ([]byte, error) {
-	return m.budget.Do(ctx, func(ctx context.Context, client *http.Client) (_ []byte, err error) {
+	var sent atomic.Int64 // When the request left the queue, in Unix nanoseconds; zero while it waits.
+	body, err := m.budget.Do(ctx, func(ctx context.Context, client *http.Client) ([]byte, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.endpoint+path+"?"+query.Encode(), nil)
 		if err != nil {
 			return nil, err
@@ -100,15 +104,8 @@ func (m *MusicBrainz) request(ctx context.Context, path string, query url.Values
 		boundedClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		if ctx.Value(mbEnrichmentKey{}) != nil {
 			boundedClient.Timeout = mbEnrichmentHTTPTimeout
-			defer func() {
-				// Check the queue's job context before it is cleaned up. A caller deadline
-				// or shutdown ends that context, while an HTTP timeout leaves it live.
-				var timeout net.Error
-				if ctx.Err() == nil && errors.As(err, &timeout) && timeout.Timeout() {
-					err = busyError{cause: context.DeadlineExceeded}
-				}
-			}()
 		}
+		sent.Store(time.Now().UnixNano())
 		resp, err := boundedClient.Do(req)
 		if err != nil {
 			return nil, err
@@ -133,6 +130,14 @@ func (m *MusicBrainz) request(ctx context.Context, path string, query url.Values
 		}
 		return body, nil
 	})
+	// The limit of the whole lookup can end before the limit of one request: it is configurable and
+	// earlier requests use part of it. Time spent in the queue and a shutdown are not the service's delay.
+	var timeout net.Error
+	if ctx.Value(mbEnrichmentKey{}) != nil && errors.As(err, &timeout) && timeout.Timeout() &&
+		sent.Load() != 0 && time.Since(time.Unix(0, sent.Load())) >= mbSlowRequest {
+		err = busyError{cause: context.DeadlineExceeded}
+	}
+	return body, err
 }
 
 var mbEntityPath = regexp.MustCompile(`^/ws/2/(recording|release|release-group|artist)/([0-9a-fA-F-]{36})$`)

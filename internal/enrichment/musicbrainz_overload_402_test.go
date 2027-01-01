@@ -44,7 +44,9 @@ func TestMusicBrainzEnrichmentTimeoutSources(t *testing.T) {
 		pause   time.Duration
 	}{
 		{"service timeout", "timeout", 15 * time.Second, 5 * time.Second},
-		{"caller deadline", "timeout", time.Second, 0},
+		{"lookup deadline during a slow request", "timeout", 8 * time.Second, 5 * time.Second},
+		{"lookup deadline soon after the request", "timeout", time.Second, 0},
+		{"lookup deadline in the queue", "timeout", 8 * time.Second, 0},
 		{"queue shutdown", "canceled", time.Second, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -54,10 +56,16 @@ func TestMusicBrainzEnrichmentTimeoutSources(t *testing.T) {
 				p := newMusicBrainz(t, "http://127.0.0.1", "test", mbQueuedBudget{q})
 				ctx := t.Context()
 				switch tc.name {
-				case "caller deadline":
+				case "lookup deadline during a slow request", "lookup deadline soon after the request", "lookup deadline in the queue":
 					var cancel context.CancelFunc
-					ctx, cancel = context.WithTimeout(ctx, time.Second)
+					ctx, cancel = context.WithTimeout(ctx, tc.elapsed)
 					defer cancel()
+					if tc.name == "lookup deadline in the queue" {
+						// Ten requests at one per second keep the lookup waiting until its deadline.
+						for range 10 {
+							q.EnqueueContext(t.Context(), func(context.Context, *http.Client) queue.RequestResult { return queue.RequestResult{} })
+						}
+					}
 				case "queue shutdown":
 					go func() {
 						time.Sleep(time.Second)
