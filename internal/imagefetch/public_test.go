@@ -37,13 +37,13 @@ func TestImportedImageLocalBlock160(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); _, _ = w.Write([]byte("test image")) }))
 	defer server.Close()
 	source := PublicSource(server.URL)
-	if _, err := Download(context.Background(), source); err == nil {
+	if _, err := Download(context.Background(), source, ""); err == nil {
 		t.Fatal("accepted imported loopback source")
 	}
 	if hits.Load() != 0 {
 		t.Fatal("restricted request reached internal server")
 	}
-	if _, err := Download(context.Background(), server.URL); err != nil {
+	if _, err := Download(context.Background(), server.URL, ""); err != nil {
 		t.Fatal(err)
 	}
 	if hits.Load() != 1 {

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ebrgr/tunetrail/internal/imagefetch"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/google/uuid"
 )
@@ -122,12 +121,4 @@ func findImage[T any](ctx context.Context, operation string, chain []lookup[T], 
 		lastErr = err
 	}
 	return "", lastErr
-}
-
-// ValidateImageURL keeps the legacy call signature with a bounded timeout.
-func ValidateImageURL(raw string) error { return ValidateImageURLContext(context.Background(), raw) }
-
-// ValidateImageURLContext validates an image source with cancellation and redirect limits.
-func ValidateImageURLContext(ctx context.Context, raw string) error {
-	return imagefetch.Validate(ctx, raw, true)
 }

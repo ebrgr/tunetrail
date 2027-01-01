@@ -23,7 +23,7 @@ func validURL(u *url.URL) bool {
 }
 
 // request applies a deadline and validates every redirect without logging the URL.
-func request(ctx context.Context, method, raw string) (*http.Response, error) {
+func request(ctx context.Context, method, raw, userAgent string) (*http.Response, error) {
 	u, err := url.Parse(raw)
 	publicOnly := err == nil && u.Fragment == PublicSourceFragment
 	if publicOnly {
@@ -35,6 +35,10 @@ func request(ctx context.Context, method, raw string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
 	if err != nil {
 		return nil, errors.New("invalid image request")
+	}
+	// Go copies User-Agent to redirected requests, including across hosts.
+	if userAgent != "" {
+		req.Header.Set("User-Agent", userAgent)
 	}
 	client := imageClient(publicOnly, nil)
 	resp, err := client.Do(req)
@@ -55,8 +59,8 @@ func request(ctx context.Context, method, raw string) (*http.Response, error) {
 }
 
 // Validate checks an image source with a bounded, cancellable HEAD request.
-func Validate(ctx context.Context, raw string, requireImage bool) error {
-	resp, err := request(ctx, http.MethodHead, raw)
+func Validate(ctx context.Context, raw, userAgent string, requireImage bool) error {
+	resp, err := request(ctx, http.MethodHead, raw, userAgent)
 	if err != nil {
 		return err
 	}
@@ -68,8 +72,8 @@ func Validate(ctx context.Context, raw string, requireImage bool) error {
 }
 
 // Download reads no more than MaxBytes; the caller validates supported image data.
-func Download(ctx context.Context, raw string) ([]byte, error) {
-	resp, err := request(ctx, http.MethodGet, raw)
+func Download(ctx context.Context, raw, userAgent string) ([]byte, error) {
+	resp, err := request(ctx, http.MethodGet, raw, userAgent)
 	if err != nil {
 		return nil, err
 	}

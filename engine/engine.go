@@ -284,8 +284,8 @@ func Run(
 	streamCtx, stopStreams := context.WithCancel(ctx)
 	defer stopStreams()
 	// #158: the only image cache of the server. Every package that saves or reads covers receives
-	// this value, so they all use the same folder and the same publication gate.
-	imageCache := imagecache.New(cfg.ConfigDir())
+	// this value, so they share the folder, publication gate and download identification.
+	imageCache := imagecache.NewWithUserAgent(cfg.ConfigDir(), cfg.UserAgent())
 	imports := newImporter(imageCache)
 	// Pages without an image ask this fetcher; it stays idle until the startup import is settled.
 	imageFetcher := catalog.NewImageFetcher(store, imageSources, importer.PackageRestoreActive)

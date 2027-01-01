@@ -34,17 +34,21 @@ type ImageSourceOpts struct {
 // NewConfiguredRegistry registers the available providers using their default search priorities.
 func NewConfiguredRegistry(opts ImageSourceOpts) *Registry {
 	r := &Registry{}
+	userAgent := opts.UserAgent
 	if opts.EnableSubsonic {
-		registerSubsonic(r, NewSubsonicClient(opts.SubsonicURL, opts.SubsonicParams, opts.UserAgent))
+		registerSubsonic(r, NewSubsonicClient(opts.SubsonicURL, opts.SubsonicParams, userAgent))
 	}
 	if opts.EnableCAA {
-		r.Register(archiveImages, providerAdapter{album: coverArchiveImage})
+		// Its image probes use the same identification as the other providers.
+		r.Register(archiveImages, providerAdapter{album: func(ctx context.Context, album AlbumImageOpts) (string, error) {
+			return coverArchiveImage(ctx, album, userAgent)
+		}})
 	}
 	if opts.EnableLastFM {
-		registerLastFM(r, NewLastFMClient(opts.LastFMApiKey, opts.UserAgent))
+		registerLastFM(r, NewLastFMClient(opts.LastFMApiKey, userAgent))
 	}
 	if opts.EnableDeezer {
-		registerDeezer(r, NewDeezerClient(opts.UserAgent))
+		registerDeezer(r, NewDeezerClient(userAgent))
 	}
 	return r
 }
@@ -132,16 +136,16 @@ func registerDeezer(r *Registry, c *DeezerClient) {
 }
 
 // coverArchiveImage tries the specific release before the release group.
-func coverArchiveImage(ctx context.Context, opts AlbumImageOpts) (string, error) {
+func coverArchiveImage(ctx context.Context, opts AlbumImageOpts, userAgent string) (string, error) {
 	if id := opts.ReleaseMbzID; id != nil && *id != uuid.Nil {
 		url := caaBaseUrl + "/release/" + id.String() + "/front"
-		if err := imagefetch.Validate(ctx, url, false); err == nil {
+		if err := imagefetch.Validate(ctx, url, userAgent, false); err == nil {
 			return url, nil
 		}
 	}
 	if id := opts.ReleaseGroupMbzID; id != nil && *id != uuid.Nil {
 		url := caaBaseUrl + "/release-group/" + id.String() + "/front"
-		if err := imagefetch.Validate(ctx, url, false); err == nil {
+		if err := imagefetch.Validate(ctx, url, userAgent, false); err == nil {
 			return url, nil
 		}
 	}

@@ -31,6 +31,7 @@ type ArtworkStore interface {
 type ArtworkClient struct {
 	Transport http.RoundTripper
 	Timeout   time.Duration
+	UserAgent string
 }
 
 // validArtworkURL keeps the same HTTP(S), no-userinfo policy for every hop.
@@ -45,6 +46,10 @@ func (c ArtworkClient) download(ctx context.Context, raw string) ([]byte, error)
 	req, err := http.NewRequestWithContext(ctx, "GET", raw, nil)
 	if err != nil {
 		return nil, db.ErrInvalidInput
+	}
+	// Go retains the public client identification when following redirects.
+	if c.UserAgent != "" {
+		req.Header.Set("User-Agent", c.UserAgent)
 	}
 	timeout := c.Timeout
 	if timeout <= 0 {

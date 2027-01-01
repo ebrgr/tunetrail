@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/ebrgr/tunetrail/internal/imagefetch"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/settings"
 	"github.com/ebrgr/tunetrail/queue"
@@ -216,7 +217,7 @@ func (c *SubsonicClient) GetArtistImage(ctx context.Context, mbid *uuid.UUID, ar
 		l.Debug().Str("mbid", idQuery).Msg("Searching artist image by MBID")
 		results, err = c.searchArtists(ctx, idQuery)
 		if err == nil {
-			img := findArtistImage(ctx, results, func(a subsonicImageArtist) bool {
+			img := c.findArtistImage(ctx, results, func(a subsonicImageArtist) bool {
 				return strings.EqualFold(a.MBID, idQuery)
 			})
 			if img != "" {
@@ -234,7 +235,7 @@ func (c *SubsonicClient) GetArtistImage(ctx context.Context, mbid *uuid.UUID, ar
 			results, err = c.searchArtists(ctx, artist)
 		}
 		if err == nil {
-			img := findArtistImage(ctx, results, func(a subsonicImageArtist) bool {
+			img := c.findArtistImage(ctx, results, func(a subsonicImageArtist) bool {
 				return strings.EqualFold(a.Name, artist) && !artistMBIDConflicts(mbid, a.MBID)
 			})
 			if img != "" {
@@ -260,8 +261,8 @@ func (c *SubsonicClient) searchArtists(ctx context.Context, query string) ([]sub
 	return resp.SubsonicResponse.SearchResult3.Artist, nil
 }
 
-// findArtistImage validates only matching URLs. Navidrome can return a URL that serves a 404.
-func findArtistImage(ctx context.Context, results []subsonicImageArtist, match func(subsonicImageArtist) bool) string {
+// findArtistImage checks matching URLs with the client identification. Navidrome can return a URL that serves a 404.
+func (c *SubsonicClient) findArtistImage(ctx context.Context, results []subsonicImageArtist, match func(subsonicImageArtist) bool) string {
 	l := logger.FromContext(ctx)
 	// Some servers put the request credentials in artistImageUrl (#97).
 	l.Debug().Int("artists", len(results)).Msg("Checking Subsonic artist search results")
@@ -269,8 +270,8 @@ func findArtistImage(ctx context.Context, results []subsonicImageArtist, match f
 		if a.ArtistImageUrl == "" || !match(a) {
 			continue
 		}
-		// Subsonic seems to have a tendency to return an artist image even though the url is a 404
-		if err := ValidateImageURLContext(ctx, a.ArtistImageUrl); err != nil {
+		// Identify the client at the image host using only its public User-Agent.
+		if err := imagefetch.Validate(ctx, a.ArtistImageUrl, c.userAgent, true); err != nil {
 			l.Debug().Msg("Skipping artist image URL that does not serve an image")
 			continue
 		}

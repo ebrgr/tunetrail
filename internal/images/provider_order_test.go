@@ -29,6 +29,7 @@ func (tr coverArchiveTransport) RoundTrip(r *http.Request) (*http.Response, erro
 
 // TestAlbumProviderOrder fixes the current order, including both archive IDs and skipped lookups.
 func TestAlbumProviderOrder(t *testing.T) {
+	const userAgent = "TuneTrail/test ( https://github.com/ebrgr/tunetrail )"
 	release, group, zero := uuid.New(), uuid.New(), uuid.Nil
 	releasePath := "/release/" + release.String() + "/front"
 	groupPath := "/release-group/" + group.String() + "/front"
@@ -53,6 +54,10 @@ func TestAlbumProviderOrder(t *testing.T) {
 				calls <- r.URL.Path
 				switch r.URL.Path {
 				case tt.archiveHit:
+					if r.UserAgent() != userAgent {
+						w.WriteHeader(http.StatusForbidden)
+						return
+					}
 					if r.Method != http.MethodHead {
 						t.Errorf("archive method = %s", r.Method)
 					}
@@ -75,11 +80,10 @@ func TestAlbumProviderOrder(t *testing.T) {
 			subsonic := &SubsonicClient{url: server.URL, requestQueue: queue.NewRequestQueue(100, 100)}
 			deezer := &DeezerClient{url: server.URL, requestQueue: queue.NewRequestQueue(100, 100)}
 			lastfm := &LastFMClient{baseUrl: server.URL + "/lastfm", requestQueue: queue.NewRequestQueue(100, 100)}
-			registry := &Registry{}
+			registry := NewConfiguredRegistry(ImageSourceOpts{EnableCAA: true, UserAgent: userAgent})
 			registerSubsonic(registry, subsonic)
 			registerDeezer(registry, deezer)
 			registerLastFM(registry, lastfm)
-			registry.Register(archiveImages, providerAdapter{album: coverArchiveImage})
 			defer registry.Shutdown()
 			opts := AlbumImageOpts{Artists: tt.artists, Album: "Record", ReleaseMbzID: &zero}
 			if tt.ids {

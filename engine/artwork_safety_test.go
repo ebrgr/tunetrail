@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -70,17 +71,26 @@ func TestArtworkPublicationAndTrackAlbumIdentity(t *testing.T) {
 	_, err = admin.ReplaceArtwork(ctx, a.store, TestImageCache(), user, "album", 11, "http://localhost/image", nil, admin.ArtworkClient{Transport: transport})
 	require.Error(t, err)
 	require.Equal(t, 1, calls)
-	redirects := 0
-	validTransport := artworkTransport(func(r *http.Request) (*http.Response, error) {
-		redirects++
-		if redirects == 1 {
-			return &http.Response{StatusCode: 302, Header: http.Header{"Location": []string{"http://localhost/final"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+	// A host that refuses the default Go client accepts the public identification at both hops.
+	const userAgent = "TuneTrail/test ( https://github.com/ebrgr/tunetrail )"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.UserAgent() != userAgent {
+			w.WriteHeader(http.StatusForbidden)
+			return
 		}
-		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(b.Bytes()))}, nil
-	})
-	remote, err := admin.ReplaceArtwork(ctx, a.store, TestImageCache(), user, "album", 11, "http://localhost/start", nil, admin.ArtworkClient{Transport: validTransport})
+		switch r.URL.Path {
+		case "/start":
+			http.Redirect(w, r, "/final", http.StatusFound)
+		case "/final":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(b.Bytes())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	remote, err := admin.ReplaceArtwork(ctx, a.store, TestImageCache(), user, "album", 11, server.URL+"/start", nil, admin.ArtworkClient{UserAgent: userAgent})
 	require.NoError(t, err)
-	require.Equal(t, 2, redirects)
 	require.NoError(t, a.store.Exec(`INSERT INTO releases(id,various_artists) VALUES(20,0)`))
 	changedDuringDownload := artworkTransport(func(r *http.Request) (*http.Response, error) {
 		require.NoError(t, a.store.Exec(`UPDATE tracks SET release_id=20 WHERE id=12`))

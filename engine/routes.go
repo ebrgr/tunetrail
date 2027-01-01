@@ -240,7 +240,7 @@ func bindRoutes(
 			panic(fmt.Errorf("initialize settings: %w", err))
 		}
 		// Bind configuration operations and private file paths at the composition boundary.
-		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, Imports: imports, ForcedTimezone: forcedTimezone, ReconciliationRoot: imports.ConfigDir, ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, RelayClient: relay.Client{UserAgent: cfg.UserAgent()}, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), AutomaticNews: cfg.ShowNews(), DefaultTheme: cfg.DefaultTheme()})
+		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, UserAgent: cfg.UserAgent(), Imports: imports, ForcedTimezone: forcedTimezone, ReconciliationRoot: imports.ConfigDir, ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, RelayClient: relay.Client{UserAgent: cfg.UserAgent()}, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), AutomaticNews: cfg.ShowNews(), DefaultTheme: cfg.DefaultTheme()})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}

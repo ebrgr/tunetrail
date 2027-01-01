@@ -112,6 +112,8 @@ type Options struct {
 	Logs *logger.Ring
 	// ImageCache receives uploads and looked-up covers, and is where their files are checked (#158).
 	ImageCache *imagecache.Cache
+	// UserAgent is the public client identification for artwork added from a URL.
+	UserAgent string
 	// Imports carries the import settings of the server to the upload page (#158).
 	Imports *importer.Importer
 	// ForcedTimezone replaces the time zone of every browser; nil keeps the browser zone (#162).
@@ -145,6 +147,7 @@ type Handler struct {
 	settings             Settings
 	imageSources         *images.Registry
 	imageCache           *imagecache.Cache
+	userAgent            string
 	imports              *importer.Importer
 	forcedTimezone       *time.Location
 	subsonicTest         func(context.Context, string, string) error
@@ -273,7 +276,7 @@ func New(store Store, opts Options) (*Handler, error) {
 	if opts.Logs == nil {
 		opts.Logs = logger.Recent()
 	}
-	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, reconciliationWake: opts.ReconciliationWake, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, imageSources: opts.ImageSources, imageCache: opts.ImageCache, imports: opts.Imports, forcedTimezone: opts.ForcedTimezone, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, automaticNews: opts.AutomaticNews, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
+	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, reconciliationWake: opts.ReconciliationWake, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, imageSources: opts.ImageSources, imageCache: opts.ImageCache, userAgent: opts.UserAgent, imports: opts.Imports, forcedTimezone: opts.ForcedTimezone, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, automaticNews: opts.AutomaticNews, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
 	h.login = http.HandlerFunc(h.postLogin)
 	if opts.LoginMiddleware != nil {
 		h.login = opts.LoginMiddleware(h.login)

@@ -14,6 +14,7 @@
 ### Fixed
 
 - Catalog edits and ListenBrainz listen deletions no longer fail when another database write commits at the same time (#148).
+- Image downloads identify themselves as TuneTrail so hosts such as Wikimedia can serve covers added by URL (#145).
 - Last.fm image lookups use HTTPS and stop until the next restart if the key requires Last.fm Pro. TuneTrail logs one warning and continues using other image sources (#116).
 
 ### Security

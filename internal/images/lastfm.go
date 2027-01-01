@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/ebrgr/tunetrail/internal/imagefetch"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/queue"
 	"github.com/google/uuid"
@@ -147,7 +148,7 @@ func (c *LastFMClient) getEntity(ctx context.Context, params url.Values) (*lastF
 // Last.fm stopped serving real artist images years ago and returns this for nearly every artist.
 const lastFMPlaceholderHash = "2a96cbd8b46e442fc41c2b86b821562f"
 
-// selectBestImage checks image candidates with the caller context.
+// selectBestImage checks candidates with the same identification as Last.fm API requests.
 func (c *LastFMClient) selectBestImage(ctx context.Context, images []lastFMImage) string {
 	// Rank preference: mega > extralarge > large > medium > small
 	// Since LastFM usually returns them in order of size, we could take the last one,
@@ -161,21 +162,21 @@ func (c *LastFMClient) selectBestImage(ctx context.Context, images []lastFMImage
 	}
 
 	if url, ok := imgMap["mega"]; ok {
-		if err := ValidateImageURLContext(ctx, overrideImgSize(url)); err == nil {
+		if err := imagefetch.Validate(ctx, overrideImgSize(url), c.userAgent, true); err == nil {
 			return overrideImgSize(url)
 		} else {
 			return url
 		}
 	}
 	if url, ok := imgMap["extralarge"]; ok {
-		if err := ValidateImageURLContext(ctx, overrideImgSize(url)); err == nil {
+		if err := imagefetch.Validate(ctx, overrideImgSize(url), c.userAgent, true); err == nil {
 			return overrideImgSize(url)
 		} else {
 			return url
 		}
 	}
 	if url, ok := imgMap["large"]; ok {
-		if err := ValidateImageURLContext(ctx, overrideImgSize(url)); err == nil {
+		if err := imagefetch.Validate(ctx, overrideImgSize(url), c.userAgent, true); err == nil {
 			return overrideImgSize(url)
 		} else {
 			return url
@@ -276,7 +277,7 @@ func (c *LastFMClient) validArtistImage(ctx context.Context, candidates []lastFM
 	if best == "" {
 		return "", fmt.Errorf("GetArtistImage: no suitable image found")
 	}
-	if err := ValidateImageURLContext(ctx, best); err != nil {
+	if err := imagefetch.Validate(ctx, best, c.userAgent, true); err != nil {
 		return "", fmt.Errorf("GetArtistImage: failed to validate image url")
 	}
 	return best, nil

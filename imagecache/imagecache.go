@@ -26,7 +26,8 @@ import (
 // same folder and the same publication gate. The package keeps no folder of its own: a nil Cache
 // is a wiring mistake and panics on first use instead of writing somewhere else.
 type Cache struct {
-	dir string
+	dir       string
+	userAgent string
 	// gate coordinates cache publication with orphan collection.
 	gate chan struct{}
 	// reservations is accessed only while gate is held.
@@ -37,8 +38,14 @@ type Cache struct {
 // New returns the cache stored in the image_cache folder of configDir. Nothing is created on
 // disk until the first image is saved.
 func New(configDir string) *Cache {
+	return NewWithUserAgent(configDir, "")
+}
+
+// NewWithUserAgent sets the public client identification for cache downloads.
+func NewWithUserAgent(configDir, userAgent string) *Cache {
 	return &Cache{
 		dir:          filepath.Join(configDir, ImageCacheDir),
+		userAgent:    userAgent,
 		gate:         make(chan struct{}, 1),
 		reservations: make(map[uuid.UUID]int),
 		resize:       imagework.New(5, 30*time.Second),
@@ -142,7 +149,7 @@ func (c *Cache) DownloadImage(imgid uuid.UUID, url string) error {
 
 // DownloadImageContext bounds network I/O and observes request cancellation.
 func (c *Cache) DownloadImageContext(ctx context.Context, imgid uuid.UUID, url string) error {
-	data, err := imagefetch.Download(ctx, url)
+	data, err := imagefetch.Download(ctx, url, c.userAgent)
 	if err != nil {
 		return fmt.Errorf("DownloadImage: %w", err)
 	}
