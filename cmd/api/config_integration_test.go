@@ -65,7 +65,8 @@ force_tz="America/Sao_Paulo"
 			env = append(env, v)
 		}
 	}
-	env = append(env, "KOITO_CONFIG_DIR_FILE="+dirFile, "KOITO_BIND_ADDR=127.0.0.1", fmt.Sprintf("KOITO_LISTEN_PORT=%d", port), "KOITO_DEFAULT_PASSWORD=fixture-only", "KOITO_SKIP_IMPORT=true")
+	// The started server must not ask GitHub for a newer release (#159).
+	env = append(env, "KOITO_CONFIG_DIR_FILE="+dirFile, "KOITO_BIND_ADDR=127.0.0.1", fmt.Sprintf("KOITO_LISTEN_PORT=%d", port), "KOITO_DEFAULT_PASSWORD=fixture-only", "KOITO_SKIP_IMPORT=true", "TUNETRAIL_CHECK_UPDATES=false")
 	command := func(action string) *exec.Cmd {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestTOMLStartupAndReset$")
 		cmd.Env = append(append([]string{}, env...), "TUNETRAIL_TEST_039_ACTION="+action)

@@ -67,7 +67,8 @@ disable_cover_art_archive=true
 			env = append(env, v)
 		}
 	}
-	env = append(env, "TUNETRAIL_TEST_041_SERVER=1", "KOITO_CONFIG_DIR="+dir, "KOITO_BIND_ADDR=127.0.0.1", fmt.Sprintf("KOITO_LISTEN_PORT=%d", port), "KOITO_DEFAULT_PASSWORD=fixture-only", "KOITO_SKIP_IMPORT=true", "TUNETRAIL_LOG_LEVEL=error", "KOITO_DISABLE_DEEZER_FILE="+envFile)
+	// The started server must not ask GitHub for a newer release (#159).
+	env = append(env, "TUNETRAIL_TEST_041_SERVER=1", "KOITO_CONFIG_DIR="+dir, "KOITO_BIND_ADDR=127.0.0.1", fmt.Sprintf("KOITO_LISTEN_PORT=%d", port), "KOITO_DEFAULT_PASSWORD=fixture-only", "KOITO_SKIP_IMPORT=true", "TUNETRAIL_LOG_LEVEL=error", "KOITO_DISABLE_DEEZER_FILE="+envFile, "TUNETRAIL_CHECK_UPDATES=false")
 	cmd := exec.Command(os.Args[0], "-test.run=^TestSettingsHTTPJourney$")
 	cmd.Env = env
 	cmd.Stdout = io.Discard
