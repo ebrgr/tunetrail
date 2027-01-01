@@ -321,6 +321,10 @@ func (s *Sqlite) SaveAlbumAliases(ctx context.Context, id int32, aliases []strin
 		return fmt.Errorf("SaveAlbumAliases: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
+	// Acquire the writer before transactional reads to avoid stale WAL snapshots.
+	if _, err := tx.ExecContext(ctx, `UPDATE release_aliases SET is_primary=is_primary WHERE 0`); err != nil {
+		return fmt.Errorf("SaveAlbumAliases: acquire writer: %w", err)
+	}
 	// Automatic enrichment must not turn an imported alias into a global resolver input.
 	if !db.CatalogEditorial(ctx) {
 		var provenance string
@@ -376,6 +380,10 @@ func (s *Sqlite) UpdateAlbum(ctx context.Context, opts db.UpdateAlbumOpts) error
 		return fmt.Errorf("UpdateAlbum: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
+	// Acquire the writer before transactional reads to avoid stale WAL snapshots.
+	if _, err := tx.ExecContext(ctx, `UPDATE releases SET id=id WHERE 0`); err != nil {
+		return fmt.Errorf("UpdateAlbum: acquire writer: %w", err)
+	}
 	var present int
 	err = tx.QueryRowContext(ctx, `SELECT 1 FROM releases WHERE id=?`, opts.ID).Scan(&present)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -513,6 +521,10 @@ func (s *Sqlite) SetPrimaryAlbumAlias(ctx context.Context, id int32, alias strin
 		return fmt.Errorf("SetPrimaryAlbumAlias: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
+	// Acquire the writer before transactional reads to avoid stale WAL snapshots.
+	if _, err := tx.ExecContext(ctx, `UPDATE release_aliases SET is_primary=is_primary WHERE 0`); err != nil {
+		return fmt.Errorf("SetPrimaryAlbumAlias: acquire writer: %w", err)
+	}
 
 	rows, err := tx.QueryContext(ctx,
 		`SELECT alias, is_primary FROM release_aliases WHERE release_id = ?`, id)

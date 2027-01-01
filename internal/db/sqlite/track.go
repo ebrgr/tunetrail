@@ -299,6 +299,10 @@ func (s *Sqlite) SaveTrackAliases(ctx context.Context, id int32, aliases []strin
 		return fmt.Errorf("SaveTrackAliases: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
+	// Acquire the writer before transactional reads to avoid stale WAL snapshots.
+	if _, err := tx.ExecContext(ctx, `UPDATE track_aliases SET is_primary=is_primary WHERE 0`); err != nil {
+		return fmt.Errorf("SaveTrackAliases: acquire writer: %w", err)
+	}
 	// Automatic enrichment must not turn an imported alias into a global resolver input.
 	if !db.CatalogEditorial(ctx) {
 		var provenance string
@@ -370,6 +374,10 @@ func (s *Sqlite) UpdateTrack(ctx context.Context, opts db.UpdateTrackOpts) error
 		return fmt.Errorf("UpdateTrack: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
+	// Acquire the writer before transactional reads to avoid stale WAL snapshots.
+	if _, err := tx.ExecContext(ctx, `UPDATE tracks SET duration=duration WHERE 0`); err != nil {
+		return fmt.Errorf("UpdateTrack: acquire writer: %w", err)
+	}
 	var exists int
 	err = tx.QueryRowContext(ctx, `SELECT 1 FROM tracks WHERE id=?`, opts.ID).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -567,6 +575,10 @@ func (s *Sqlite) SetPrimaryTrackAlias(ctx context.Context, id int32, alias strin
 		return fmt.Errorf("SetPrimaryTrackAlias: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
+	// Acquire the writer before transactional reads to avoid stale WAL snapshots.
+	if _, err := tx.ExecContext(ctx, `UPDATE track_aliases SET is_primary=is_primary WHERE 0`); err != nil {
+		return fmt.Errorf("SetPrimaryTrackAlias: acquire writer: %w", err)
+	}
 
 	rows, err := tx.QueryContext(ctx,
 		`SELECT alias, is_primary FROM track_aliases WHERE track_id = ?`, id)

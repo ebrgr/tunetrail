@@ -30,6 +30,10 @@ func (s *Sqlite) DeleteListensByRecordingMSID(ctx context.Context, msid string, 
 		return 0, err
 	}
 	defer tx.Rollback()
+	// Acquire the writer before transactional reads to avoid stale WAL snapshots.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM listens WHERE profile_id=? AND 0`, profile); err != nil {
+		return 0, err
+	}
 	// Candidates are only the listens of that profile at that second, found through
 	// the profile+time index; the shared projection keeps the computed MSID identical
 	// to the one GET user/{user}/listens returned to the client.
