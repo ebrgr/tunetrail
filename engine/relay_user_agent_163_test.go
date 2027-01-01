@@ -6,8 +6,6 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
-	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -22,16 +20,7 @@ import (
 // TestRunningServerIdentifiesEveryRelayRequest drives the server that engine.Run started, so it covers
 // the real wiring of the four relay senders: a missing identification raises no error (#163).
 func TestRunningServerIdentifiesEveryRelayRequest(t *testing.T) {
-	// Run alone in a new process: other tests open and close a second store over the folder of the running
-	// server, and that close can silence the wakes of its delivery workers for up to a minute.
-	if os.Getenv("TUNETRAIL_TEST_RELAY_AGENT_163") != "1" {
-		child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRunningServerIdentifiesEveryRelayRequest$", "-test.v")
-		child.Env = append(os.Environ(), "TUNETRAIL_TEST_RELAY_AGENT_163=1")
-		out, err := child.CombinedOutput()
-		require.NoError(t, err, "%s", out)
-		require.Contains(t, string(out), "--- PASS: TestRunningServerIdentifiesEveryRelayRequest")
-		return
-	}
+	// Run against the shared test server, whose tracker remains active across other stores' closes.
 	login(t)
 	type call struct{ path, agent string }
 	calls := make(chan call, 8)

@@ -33,7 +33,14 @@ type historicalStatsCache struct {
 // newStatsStore keeps data_version on one read-only connection: its values are connection-local.
 // Observe SQL on both dedicated connections using the same driver as the main pool.
 // This also catches deletes, duration edits and shared-catalog merges/splits without schema changes.
-func newStatsStore(database *sql.DB, dsn string) (*Sqlite, error) {
+func newStatsStore(database *sql.DB, dsn string) (_ *Sqlite, err error) {
+	// Reserve the tracker before opening any connections, and transfer ownership only on success.
+	tracker := retainChangeTracker(dsn)
+	defer func() {
+		if err != nil {
+			tracker.release(dsn)
+		}
+	}()
 	observer, err := openObserved(dsn)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("statistics observer: %w", err), database.Close())
@@ -47,10 +54,14 @@ func newStatsStore(database *sql.DB, dsn string) (*Sqlite, error) {
 		_, err = settler.ExecContext(context.Background(), `PRAGMA busy_timeout=20`)
 	}
 	if err != nil {
+		conn.Close()
+		if settler != nil {
+			settler.Close()
+		}
 		return nil, errors.Join(fmt.Errorf("statistics settle connection: %w", err), observer.Close(), database.Close())
 	}
 	return &Sqlite{db: database, statsObserver: observer, statsConnection: conn, settleConnection: settler,
-		changes: trackChanges(dsn), dsn: dsn, absenceKinds: defaultAbsenceKinds,
+		changes: tracker, dsn: dsn, absenceKinds: defaultAbsenceKinds,
 		rediscovery: newRediscoveryCache()}, nil
 }
 

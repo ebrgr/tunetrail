@@ -32,7 +32,7 @@ func memoryDSN() string {
 	return fmt.Sprintf("file:%s?mode=memory&cache=shared&_pragma=foreign_keys(ON)", uuid.New().String())
 }
 
-// openMemory opens an empty in-memory database limited to one connection, which keeps it alive.
+// openMemory sets up a lazy in-memory pool limited to one connection, which keeps the database alive.
 // Use the observed pool so tests exercise the production driver path.
 // Concurrent callers must hold memoryMu.
 func openMemory(dsn string) (*sql.DB, error) {
@@ -41,10 +41,6 @@ func openMemory(dsn string) (*sql.DB, error) {
 		return nil, fmt.Errorf("open: %w", err)
 	}
 	db.SetMaxOpenConns(1)
-	if err := db.Ping(); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("ping: %w", err)
-	}
 	// Callers may drive goose directly afterwards, so its globals are set even when copying.
 	goose.SetBaseFS(migrations_sqlite.Files)
 	goose.SetDialect("sqlite3") //nolint:errcheck // it fails only for an unknown dialect name

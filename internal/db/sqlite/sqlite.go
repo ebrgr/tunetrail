@@ -25,6 +25,7 @@ type Sqlite struct {
 	settleConnection *sql.Conn
 	changes          *changeTracker
 	chartsCache      metadataChartsCache
+	closeOnce        sync.Once
 	// reuse keeps the all-time Home aggregates of the current data generation (#56).
 	reuse                reuseCache
 	dsn                  string
@@ -86,17 +87,12 @@ func newDatabase(configDir string, allowCreate bool) (*Sqlite, error) {
 		return nil, fmt.Errorf("sqlite.New: bootstrap: %w", err)
 	}
 	dsn := sqliteURI(databasePath) + "?mode=rw&_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)&_pragma=synchronous(FULL)"
-	trackChanges(dsn)
 	db, err := openObserved(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.New: open: %w", err)
 	}
 
-	if err := db.Ping(); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("sqlite.New: ping: %w", err)
-	}
-
+	// The observer validates the file after registering the tracker, before the main pool connects.
 	return newStatsStore(db, dsn)
 }
 
@@ -107,19 +103,18 @@ func NewInMemory() (*Sqlite, error) {
 	memoryMu.Lock()
 	defer memoryMu.Unlock()
 	dsn := memoryDSN()
-	trackChanges(dsn)
 	sqldb, err := openMemory(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
 	}
-	if err := copyMemoryTemplate(context.Background(), sqldb); err != nil {
-		sqldb.Close()
-		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
-	}
-
 	s, err := newStatsStore(sqldb, dsn)
 	if err != nil {
 		return nil, err
+	}
+	// Copy only after the store has registered the tracker for its connections.
+	if err := copyMemoryTemplate(context.Background(), sqldb); err != nil {
+		s.Close(context.Background())
+		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
 	}
 	// Tests read small databases: waiting for the rediscovery scan keeps their pages stable.
 	s.rediscovery.firstWait = 10 * time.Second
@@ -154,21 +149,24 @@ func (s *Sqlite) Ping(ctx context.Context) error {
 }
 
 func (s *Sqlite) Close(_ context.Context) {
-	// Release the dedicated change observer before closing its owning pool.
-	// Shutdown is best-effort because this store interface cannot return close errors.
-	// Stop the rediscovery scan first: it reads through the pool closed below.
-	if s.rediscovery != nil {
-		s.rediscovery.close()
-	}
-	if s.statsConnection != nil {
-		s.statsConnection.Close()
-		if s.settleConnection != nil {
-			s.settleConnection.Close()
-			changeTrackers.Delete(s.dsn)
+	// Close the pools before giving up this store's tracker reference, exactly once.
+	s.closeOnce.Do(func() {
+		// Stop the rediscovery scan first: it reads through the pool closed below.
+		if s.rediscovery != nil {
+			s.rediscovery.close()
 		}
-		s.statsObserver.Close()
-	}
-	s.db.Close()
+		if s.statsConnection != nil {
+			s.statsConnection.Close()
+			if s.settleConnection != nil {
+				s.settleConnection.Close()
+			}
+			s.statsObserver.Close()
+		}
+		s.db.Close()
+		if s.changes != nil {
+			s.changes.release(s.dsn)
+		}
+	})
 }
 
 // artistsForTrack fetches artists for a track as []models.SimpleArtist,

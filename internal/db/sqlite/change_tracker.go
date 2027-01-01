@@ -26,6 +26,8 @@ var unrelatedTables = map[string]bool{
 
 // changeTracker is shared by every connection opened on one data source.
 type changeTracker struct {
+	stores int // guarded by changeTrackersMu
+
 	// commits counts every commit; generation only the ones that wrote a related table.
 	commits, generation atomic.Int64
 	unsettled           atomic.Int64
@@ -38,7 +40,10 @@ type changeTracker struct {
 	seenCommits, seenVersion int64
 }
 
-var changeTrackers sync.Map // data source name -> *changeTracker
+var (
+	changeTrackers   sync.Map   // data source name -> *changeTracker, read by connection hooks
+	changeTrackersMu sync.Mutex // serializes store ownership changes
+)
 
 // init installs the write observers before any database is opened. The hooks see the writes of
 // this process only; the observer connection still reports writers from outside it.
@@ -96,7 +101,8 @@ func init() {
 	})
 }
 
-// trackChanges must run before the data source is opened, so that every connection is observed.
+// trackChanges makes the tracker available to connection hooks. Store ownership is counted
+// separately, so test fixtures can install hooks before handing a pool to newStatsStore.
 func trackChanges(dsn string) *changeTracker {
 	value, _ := changeTrackers.LoadOrStore(dsn, &changeTracker{
 		relay:           newWorkSignal(1),
@@ -106,6 +112,25 @@ func trackChanges(dsn string) *changeTracker {
 		history:         historySignal{signal: newWorkSignal(1)},
 	})
 	return value.(*changeTracker)
+}
+
+// retainChangeTracker reserves the tracker before the store opens its connections.
+func retainChangeTracker(dsn string) *changeTracker {
+	changeTrackersMu.Lock()
+	defer changeTrackersMu.Unlock()
+	tracker := trackChanges(dsn)
+	tracker.stores++
+	return tracker
+}
+
+// release drops the registry entry once no store owns it.
+func (t *changeTracker) release(dsn string) {
+	changeTrackersMu.Lock()
+	defer changeTrackersMu.Unlock()
+	t.stores--
+	if t.stores == 0 {
+		changeTrackers.Delete(dsn)
+	}
 }
 
 // settledGeneration returns a number that changes only when related data does. A commit hook runs

@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"database/sql"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -13,10 +14,9 @@ import (
 func trackedFileStore(t *testing.T, path string) (*Sqlite, string) {
 	t.Helper()
 	dsn := sqliteURI(path) + "?mode=rw&_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)"
-	trackChanges(dsn)
 	database, err := sql.Open("sqlite", dsn)
 	require.NoError(t, err)
-	require.NoError(t, database.Ping())
+	// Leave the pool lazy until newStatsStore has registered its tracker.
 	s, err := newStatsStore(database, dsn)
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close(t.Context()) })
@@ -135,4 +135,91 @@ func databaseFile(t *testing.T, s *Sqlite) string {
 	var path string
 	require.NoError(t, s.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&path))
 	return path
+}
+
+// A connection opened after another store closes must still publish relay wakes.
+func TestSharedChangeTrackerKeepsRelayWake(t *testing.T) {
+	dir := t.TempDir()
+	survivor, err := New(dir)
+	require.NoError(t, err)
+	t.Cleanup(func() { survivor.Close(t.Context()) })
+	other, err := New(dir)
+	require.NoError(t, err)
+	other.Close(t.Context())
+	other.Close(t.Context())
+
+	// Discard idle connections so the next write must run the connection hook.
+	survivor.db.SetMaxIdleConns(0)
+	execSQL(t, survivor, `INSERT INTO users(id,username,password) VALUES(90,'shared-tracker','x')`)
+	execSQL(t, survivor, `INSERT INTO listening_profiles(id,user_id,slug,display_name,created_at) VALUES(90,90,'shared-tracker','Shared tracker',0)`)
+	woken(survivor.RelayWake())
+	require.NoError(t, survivor.SetProfileRelay(t.Context(), 90, "http://127.0.0.1", "test"))
+	require.True(t, woken(survivor.RelayWake()), "new connection must wake relay workers")
+
+	survivor.Close(t.Context())
+	_, registered := changeTrackers.Load(survivor.dsn)
+	require.False(t, registered, "the last close must remove the tracker")
+
+	reopened, err := New(dir)
+	require.NoError(t, err)
+	defer reopened.Close(t.Context())
+	require.NotSame(t, survivor.changes, reopened.changes)
+	require.False(t, woken(reopened.RelayWake()))
+	survivor.Close(t.Context())
+	tracker, registered := changeTrackers.Load(reopened.dsn)
+	require.True(t, registered)
+	require.Same(t, reopened.changes, tracker)
+}
+
+func TestChangeTrackerReleaseOnOpenFailure(t *testing.T) {
+	// A lazy pool opens successfully, but its first connection cannot create this file.
+	dsn := sqliteURI(filepath.Join(t.TempDir(), "missing.db")) + "?mode=rw"
+	pool, err := openObserved(dsn)
+	require.NoError(t, err)
+	s, err := newStatsStore(pool, dsn)
+	require.ErrorContains(t, err, "statistics connection")
+	require.Nil(t, s)
+	_, registered := changeTrackers.Load(dsn)
+	require.False(t, registered)
+}
+
+func TestInMemoryChangeTrackerRelease(t *testing.T) {
+	s, err := NewInMemory()
+	require.NoError(t, err)
+	t.Cleanup(func() { s.Close(t.Context()) })
+	tracker, registered := changeTrackers.Load(s.dsn)
+	require.True(t, registered)
+	require.Same(t, s.changes, tracker)
+	s.Close(t.Context())
+	_, registered = changeTrackers.Load(s.dsn)
+	require.False(t, registered)
+}
+
+func TestChangeTrackerConcurrentOpenAndClose(t *testing.T) {
+	dir := t.TempDir()
+	ctx := t.Context()
+	current, err := New(dir)
+	require.NoError(t, err)
+	t.Cleanup(func() { current.Close(ctx) })
+
+	for range 12 {
+		// Skip the already completed bootstrap to race the last close with tracker acquisition.
+		pool, err := openObserved(current.dsn)
+		require.NoError(t, err)
+		closed := make(chan struct{})
+		go func(previous *Sqlite) {
+			previous.Close(ctx)
+			close(closed)
+		}(current)
+		next, err := newStatsStore(pool, current.dsn)
+		<-closed
+		require.NoError(t, err)
+		current = next
+		tracker, registered := changeTrackers.Load(current.dsn)
+		require.True(t, registered)
+		require.Same(t, current.changes, tracker)
+	}
+	current.Close(ctx)
+	_, registered := changeTrackers.Load(current.dsn)
+	require.False(t, registered)
 }
