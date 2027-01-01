@@ -372,7 +372,7 @@ streaks use local calendar days. Weekly activity begins on Monday.
 ##### TUNETRAIL_DISABLE_RATE_LIMIT
 
 - Default: `false`
-- Description: When enabled, disables both sign-in limits (10 attempts per minute for each client and 100 for the whole server) and the ListenBrainz API request limiter. Legacy `/apis/web/v1/login` has been removed; scripts must use the HTML login form and its CSRF cookie and token.
+- Description: When enabled, disables both sign-in limits (10 attempts per minute for each client and 100 for the whole server) and the request limits of the ListenBrainz and display APIs. Legacy `/apis/web/v1/login` has been removed; scripts must use the HTML login form and its CSRF cookie and token.
 
 ##### TUNETRAIL_TRUSTED_PROXIES
 
