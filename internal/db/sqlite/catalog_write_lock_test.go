@@ -18,6 +18,8 @@ import (
 type commitBeforeWriteConnector struct {
 	diagnosticConnector
 	commit func() error
+	// locked runs right after that first Exec, while the transaction is still open.
+	locked func()
 }
 
 func (c commitBeforeWriteConnector) Connect(ctx context.Context) (driver.Conn, error) {
@@ -25,12 +27,13 @@ func (c commitBeforeWriteConnector) Connect(ctx context.Context) (driver.Conn, e
 	if err != nil {
 		return nil, err
 	}
-	return &commitBeforeWriteConn{diagnosticConnInterfaces: conn.(diagnosticConnInterfaces), commit: c.commit}, nil
+	return &commitBeforeWriteConn{diagnosticConnInterfaces: conn.(diagnosticConnInterfaces), commit: c.commit, locked: c.locked}, nil
 }
 
 type commitBeforeWriteConn struct {
 	diagnosticConnInterfaces
 	commit func() error
+	locked func()
 }
 
 func (c *commitBeforeWriteConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
@@ -40,6 +43,9 @@ func (c *commitBeforeWriteConn) ExecContext(ctx context.Context, query string, a
 		if err := commit(); err != nil {
 			return nil, err
 		}
+		result, err := c.diagnosticConnInterfaces.ExecContext(ctx, query, args)
+		c.locked()
+		return result, err
 	}
 	return c.diagnosticConnInterfaces.ExecContext(ctx, query, args)
 }
@@ -102,6 +108,11 @@ func TestCatalogAndListenEditsSurviveConcurrentCommit(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var writer *sql.Tx
 			var committed bool
+			var lockErr error
+			// A writer that does not wait shows whether the first statement holds the write lock.
+			other, err := sql.Open("sqlite", sqliteURI(path)+"?mode=rw&_txlock=immediate&_pragma=busy_timeout(0)")
+			require.NoError(t, err)
+			defer other.Close()
 			pool := sql.OpenDB(commitBeforeWriteConnector{
 				diagnosticConnector: diagnosticConnector{
 					driver: s.db.Driver(),
@@ -112,11 +123,16 @@ func TestCatalogAndListenEditsSurviveConcurrentCommit(t *testing.T) {
 					committed = err == nil
 					return err
 				},
+				locked: func() {
+					var tx *sql.Tx
+					if tx, lockErr = other.BeginTx(ctx, nil); lockErr == nil {
+						_ = tx.Rollback()
+					}
+				},
 			})
 			defer pool.Close()
 			pool.SetMaxOpenConns(1)
 			require.NoError(t, pool.PingContext(ctx))
-			var err error
 			writer, err = s.db.BeginTx(ctx, nil)
 			require.NoError(t, err)
 			defer writer.Rollback()
@@ -127,6 +143,7 @@ func TestCatalogAndListenEditsSurviveConcurrentCommit(t *testing.T) {
 			err = c.edit(t, &Sqlite{db: pool})
 			require.True(t, committed, "the test writer must commit before the first write")
 			require.NoError(t, err)
+			require.ErrorContains(t, lockErr, "database is locked", "the first statement must take the write lock")
 			require.Equal(t, 1, scalar(t, s, c.check))
 		})
 	}
