@@ -143,7 +143,8 @@ func TestHealthImagesTab308(t *testing.T) {
 	missing := root("GET", task, "", nil).Body.String()
 	require.Contains(t, missing, "Search for the image again")
 	require.NotContains(t, missing, "replaces the current image")
-	require.NoError(t, s.Exec(`UPDATE releases SET image='11111111-1111-4111-8111-111111111111', image_source='https://images.example.test/a.jpg' WHERE id=?`, album.ID))
+	// The search tries the stored address again; a closed local port keeps that failure inside this computer (#159).
+	require.NoError(t, s.Exec(`UPDATE releases SET image='11111111-1111-4111-8111-111111111111', image_source='https://127.0.0.1:1/a.jpg' WHERE id=?`, album.ID))
 	replace := root("GET", task, "", nil).Body.String()
 	require.Contains(t, replace, "replaces the current image")
 	posted := root("POST", strings.TrimSuffix(task, "/image")+"/artwork-refetch", "", url.Values{

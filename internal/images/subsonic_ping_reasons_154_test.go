@@ -2,7 +2,9 @@ package images
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -31,8 +33,14 @@ func TestSubsonicProbeReasons154(t *testing.T) {
 	err := TestSubsonic(t.Context(), closed.URL, params)
 	require.ErrorContains(t, err, "refused the connection")
 	require.NotContains(t, err.Error(), "127.0.0.1")
+	// A resolver without a server fails the real name lookup inside this computer (#159).
+	system := net.DefaultResolver
+	t.Cleanup(func() { net.DefaultResolver = system })
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("no name server in tests")
+	}}
 	err = TestSubsonic(t.Context(), "http://secret-host.invalid", params)
-	require.ErrorContains(t, err, "Subsonic connection unavailable")
+	require.ErrorContains(t, err, "Subsonic connection unavailable: the server name was not found")
 	require.NotContains(t, err.Error(), "secret")
 	expired, cancel := context.WithTimeout(t.Context(), 0)
 	defer cancel()
