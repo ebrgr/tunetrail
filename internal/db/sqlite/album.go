@@ -749,6 +749,10 @@ func (s *Sqlite) MergeAlbums(ctx context.Context, fromId, toId int32, replaceIma
 		return fmt.Errorf("MergeAlbums: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
+	// Acquire the writer before transactional reads to avoid stale WAL snapshots.
+	if _, err := tx.ExecContext(ctx, `UPDATE releases SET id=id WHERE 0`); err != nil {
+		return fmt.Errorf("MergeAlbums: acquire writer: %w", err)
+	}
 	if err := mergeAlbumsIn(ctx, tx, fromId, toId, replaceImage); err != nil {
 		return err
 	}

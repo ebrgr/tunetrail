@@ -407,6 +407,11 @@ func (s *Sqlite) ApplyCatalogMutation(ctx context.Context, p db.CatalogPlan) err
 		return err
 	}
 	defer tx.Rollback()
+	// Acquire the writer before the comparison, so that only a change of the reviewed data asks for a
+	// new review. A busy database here says nothing about that data and is reported as it is (#164).
+	if _, err := tx.ExecContext(ctx, `UPDATE recordings SET id=id WHERE 0`); err != nil {
+		return fmt.Errorf("catalog operation: acquire writer: %w", err)
+	}
 	current, err := planCatalogIn(ctx, tx, p)
 	if errors.Is(err, db.ErrNotFound) {
 		return db.ErrConflict

@@ -16,6 +16,7 @@
 
 - The Subsonic connection test identifies itself as TuneTrail so it works through proxies that reject Go's default client (#167).
 - Catalog edits and ListenBrainz listen deletions no longer fail when another database write commits at the same time (#148).
+- Merges, and new tracks that have a MusicBrainz recording ID, no longer fail when another database write commits at the same time. Confirming a merge, a separation or a deletion of listens no longer asks for a new review when that write did not change the reviewed data; for merges and separations, that data is still the whole catalog and history (#164).
 - Image downloads identify themselves as TuneTrail so hosts such as Wikimedia can serve covers added by URL (#145).
 - MusicBrainz enrichment allows more time for slow responses and retries timed-out requests without using up metadata attempts (#149).
 - Last.fm image lookups use HTTPS and stop until the next restart if the key requires Last.fm Pro. TuneTrail logs one warning and continues using other image sources (#116).

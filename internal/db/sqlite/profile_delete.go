@@ -177,6 +177,11 @@ func (s *Sqlite) ApplyProfileDelete(ctx context.Context, expected db.ProfileDele
 		return 0, err
 	}
 	defer tx.Rollback() // Any validation, trigger, cancellation or commit failure rolls back the whole delete.
+	// Acquire the writer before the comparison, so that only a change of the reviewed data asks for a
+	// new review. A busy database here says nothing about that data and is reported as it is (#164).
+	if _, err := tx.ExecContext(ctx, `DELETE FROM listens WHERE profile_id=? AND 0`, expected.ProfileID); err != nil {
+		return 0, fmt.Errorf("delete profile listens: acquire writer: %w", err)
+	}
 	current, selection, args, err := profileDeleteIn(ctx, tx, expected.ProfileID, expected.Kind, expected.ItemID)
 	if errors.Is(err, db.ErrNotFound) {
 		err = db.ErrConflict

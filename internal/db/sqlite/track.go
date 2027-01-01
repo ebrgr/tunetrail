@@ -209,6 +209,11 @@ func (s *Sqlite) SaveTrack(ctx context.Context, opts db.SaveTrackOpts) (*models.
 	// A surviving recording can outlive the primary bridge that carried its MBID.
 	var recording, id64 int64
 	if opts.RecordingMbzID != uuid.Nil {
+		// Acquire the writer before this read to avoid a stale WAL snapshot. Without an MBID the
+		// insert below is the first statement and already takes the lock.
+		if _, err := tx.ExecContext(ctx, `UPDATE tracks SET duration=duration WHERE 0`); err != nil {
+			return nil, fmt.Errorf("SaveTrack: acquire writer: %w", err)
+		}
 		err = tx.QueryRowContext(ctx, `SELECT coalesce((SELECT id FROM recordings WHERE musicbrainz_id=? AND NOT EXISTS (SELECT 1 FROM tracks WHERE musicbrainz_id=recordings.musicbrainz_id)),0)`, opts.RecordingMbzID.String()).Scan(&recording)
 		if err != nil {
 			return nil, err
@@ -784,6 +789,10 @@ func (s *Sqlite) MergeTracks(ctx context.Context, fromId, toId int32) error {
 		return fmt.Errorf("MergeTracks: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
+	// Acquire the writer before transactional reads to avoid stale WAL snapshots.
+	if _, err := tx.ExecContext(ctx, `UPDATE recordings SET id=id WHERE 0`); err != nil {
+		return fmt.Errorf("MergeTracks: acquire writer: %w", err)
+	}
 	if err := mergeTracksIn(ctx, tx, fromId, toId); err != nil {
 		return err
 	}
