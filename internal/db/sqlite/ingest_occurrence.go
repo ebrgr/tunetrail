@@ -201,7 +201,7 @@ type occurrenceIdentity struct {
 // identifyOccurrence decides which catalog entry a snapshot belongs to, without writing. The resolver
 // and the rule preview share it (ISSUE-193). When the exact pass would create a new occurrence, the
 // case-insensitive second pass may join existing entities instead (ISSUE-136).
-func identifyOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceIdentity, error) {
+func identifyOccurrence(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceIdentity, error) {
 	exact, err := identifyExactOccurrence(ctx, tx, snapshot, proof)
 	if err != nil || exact.reason != "" || exact.match.id != 0 {
 		return exact, err
@@ -210,7 +210,7 @@ func identifyOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snaps
 }
 
 // identifyExactOccurrence matches spellings exactly.
-func identifyExactOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceIdentity, error) {
+func identifyExactOccurrence(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceIdentity, error) {
 	result := occurrenceIdentity{proof: proof}
 	artists, artistConflicts, err := identifyOccurrenceArtists(ctx, tx, proof.profile, snapshot, proof.fileDeclared)
 	if err != nil {

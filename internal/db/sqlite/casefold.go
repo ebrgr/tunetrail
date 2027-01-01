@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
 	"slices"
@@ -67,7 +66,7 @@ func init() {
 
 // foldedSpellings lists the distinct stored spellings, other than the received one, that share its
 // casefold-v1 key. The query is only reached after the exact pass found nothing (ISSUE-136).
-func foldedSpellings(ctx context.Context, tx *sql.Conn, query, received string, args ...any) ([]string, error) {
+func foldedSpellings(ctx context.Context, tx catalogConn, query, received string, args ...any) ([]string, error) {
 	//nolint:gosec // query is constant text of the two callers
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT spelling FROM (`+query+`)
 		WHERE spelling<>?1 AND tt_fold(spelling)=tt_fold(?1) ORDER BY spelling LIMIT 33`, append([]any{received}, args...)...)
@@ -89,7 +88,7 @@ func foldedSpellings(ctx context.Context, tx *sql.Conn, query, received string, 
 // foldArtist returns the single artist spelling that the received name folds to. An artist declared
 // by MBID is never folded, and a stored spelling counts only when it names one artist exactly, so the
 // exact resolver run on the substituted name finds that artist (ISSUE-136).
-func foldArtist(ctx context.Context, tx *sql.Conn, store *Sqlite, profile int32, name string) (string, []string, error) {
+func foldArtist(ctx context.Context, tx catalogConn, store *Sqlite, profile int32, name string) (string, []string, error) {
 	lookup := `FROM artist_aliases a WHERE tt_fold(a.alias)=tt_fold(?1)`
 	args := []any{name, profile}
 	if store != nil {
@@ -149,7 +148,7 @@ func foldArtist(ctx context.Context, tx *sql.Conn, store *Sqlite, profile int32,
 
 // foldRelease returns the single stored release spelling that folds like the received title and
 // resolves to exactly one release with the same credits and release evidence as the exact pass.
-func foldRelease(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof, credits string) (string, []string, error) {
+func foldRelease(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, proof occurrenceProof, credits string) (string, []string, error) {
 	spellings, err := foldedSpellings(ctx, tx, `SELECT ra.alias AS spelling FROM release_aliases ra WHERE `+
 		`(ra.is_primary=1 OR ra.source NOT LIKE 'ProfileImport:%')`, snapshot.Release)
 	if err != nil {
@@ -178,7 +177,7 @@ func foldRelease(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, pr
 // foldTitle returns the single stored title spelling, among the occurrences that could take the
 // listen, that the exact resolver then matches to one occurrence. A spelling whose occurrence the
 // exact resolver refuses (another recording MBID, a manual separation) does not count (ISSUE-136).
-func foldTitle(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof, release int64) (ingest.Snapshot, occurrenceIdentity, []string, error) {
+func foldTitle(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, proof occurrenceProof, release int64) (ingest.Snapshot, occurrenceIdentity, []string, error) {
 	scope, args := `o.release_id IS NULL`, []any{}
 	if snapshot.Release != "" {
 		if release == 0 {
@@ -225,7 +224,7 @@ func foldTitle(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proo
 // the title joins only an occurrence the exact resolver accepts. The received spelling stays in the
 // receipt; the catalog keeps its first spelling and gains no alias. With several candidates the
 // receipt goes to review when the profile reviews, and otherwise keeps the exact result.
-func foldOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof, exact occurrenceIdentity) (occurrenceIdentity, error) {
+func foldOccurrence(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, proof occurrenceProof, exact occurrenceIdentity) (occurrenceIdentity, error) {
 	review, err := ingestReviewEnabled(ctx, tx, proof.profile)
 	// Reconciliation treats case-fold ambiguity conservatively without changing the profile policy.
 	review = review || proof.strictReconciliation

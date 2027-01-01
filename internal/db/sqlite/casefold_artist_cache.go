@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -32,7 +31,7 @@ type artistFoldCache struct {
 // the catalog between the version check, the map lookup and the exact SQL query.
 // The write hook detects changes by this connection, and data_version detects other
 // connections, including writers outside TuneTrail.
-func (s *Sqlite) foldedArtistSpellings(ctx context.Context, tx *sql.Conn, name string) ([]string, bool, error) {
+func (s *Sqlite) foldedArtistSpellings(ctx context.Context, tx catalogConn, name string) ([]string, bool, error) {
 	var revision artistFoldRevision
 	if err := tx.Raw(func(raw any) error {
 		if conn, ok := raw.(diagnosticConn); ok {
@@ -68,7 +67,7 @@ func (s *Sqlite) foldedArtistSpellings(ctx context.Context, tx *sql.Conn, name s
 
 // loadArtistFoldSpellings keeps only distinct spellings. A catalog over either size
 // limit keeps the ordinary lookup until the next revision.
-func loadArtistFoldSpellings(ctx context.Context, tx *sql.Conn) (map[string][]string, error) {
+func loadArtistFoldSpellings(ctx context.Context, tx catalogConn) (map[string][]string, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT DISTINCT alias FROM artist_aliases LIMIT ?", artistFoldMaxSpellings+1)
 	if err != nil {
 		return nil, err

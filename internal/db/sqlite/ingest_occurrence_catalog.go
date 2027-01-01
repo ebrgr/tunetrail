@@ -52,7 +52,7 @@ func fileArtistDeclarations(snapshot ingest.Snapshot) map[string]uuid.UUID {
 }
 
 // identifyOccurrenceArtists applies ISSUE-170 before falling back to catalog names.
-func identifyOccurrenceArtists(ctx context.Context, tx *sql.Conn, profile int32, snapshot ingest.Snapshot, fileDeclared bool) (map[string]int64, []string, error) {
+func identifyOccurrenceArtists(ctx context.Context, tx catalogConn, profile int32, snapshot ingest.Snapshot, fileDeclared bool) (map[string]int64, []string, error) {
 	names := observedCredits(snapshot)
 	declared := occurrenceArtistDeclarations(snapshot)
 	if fileDeclared {
@@ -108,7 +108,7 @@ func occurrenceCreditJSON(snapshot ingest.Snapshot, identified map[string]int64)
 
 // resolveOccurrence ranks complete candidate sets under the same lock used to write.
 // Secondary aliases added by a profile import are display and export data.
-func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceMatch, []string, error) {
+func resolveOccurrence(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceMatch, []string, error) {
 	// Release-less presentations are matched without track position or release proof.
 	if snapshot.Release == "" {
 		return resolveStandaloneOccurrence(ctx, tx, snapshot, proof.artists, proof.profile)
@@ -265,7 +265,7 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 // Common names share occurrences across profiles; imported identities remain scoped.
 // Matching occurrences already heard by this profile take precedence.
 // A recording MBID supplies no album.
-func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, identified map[string]int64, profile int32) (occurrenceMatch, []string, error) {
+func resolveStandaloneOccurrence(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, identified map[string]int64, profile int32) (occurrenceMatch, []string, error) {
 	var match occurrenceMatch
 	credits, err := occurrenceCreditJSON(snapshot, identified)
 	if err != nil {
@@ -307,7 +307,7 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
 // standaloneCandidates lists release-less occurrences presenting the title with the exact ordered
 // credits, limited to one recording when mbid is set and, when declaredBy is set, to occurrences
 // whose own receipts declared that recording MBID (ISSUE-243).
-func standaloneCandidates(ctx context.Context, tx *sql.Conn, credits string, profile int32, mbid string, recording int64, title, declaredBy string) (occurrenceMatch, []string, error) {
+func standaloneCandidates(ctx context.Context, tx catalogConn, credits string, profile int32, mbid string, recording int64, title, declaredBy string) (occurrenceMatch, []string, error) {
 	var match occurrenceMatch
 	//nolint:gosec // the condition is built from constants
 	rows, err := tx.QueryContext(ctx, `
@@ -384,7 +384,7 @@ func standaloneRecordingMBID(snapshot ingest.Snapshot) string {
 }
 
 // occurrenceReleaseCandidates prefers known IDs and then a unique primary title.
-func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, credits string, proof occurrenceProof, trackMBID string) ([]string, error) {
+func occurrenceReleaseCandidates(ctx context.Context, tx catalogConn, title, credits string, proof occurrenceProof, trackMBID string) ([]string, error) {
 	if title == "" {
 		return nil, nil
 	}
@@ -458,7 +458,7 @@ func occurrenceReleaseCandidates(ctx context.Context, tx *sql.Conn, title, credi
 }
 
 // storedOccurrenceRelease only returns a release already present under the given MBID.
-func storedOccurrenceRelease(ctx context.Context, tx *sql.Conn, mbid string) ([]string, error) {
+func storedOccurrenceRelease(ctx context.Context, tx catalogConn, mbid string) ([]string, error) {
 	var id string
 	err := tx.QueryRowContext(ctx, `SELECT id FROM releases WHERE musicbrainz_id=?`, mbid).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -471,7 +471,7 @@ func storedOccurrenceRelease(ctx context.Context, tx *sql.Conn, mbid string) ([]
 }
 
 // preferOccurrenceTrackRelease lets a stored release-track identity resolve a release tie.
-func preferOccurrenceTrackRelease(ctx context.Context, tx *sql.Conn, releases []string, trackMBID string) ([]string, error) {
+func preferOccurrenceTrackRelease(ctx context.Context, tx catalogConn, releases []string, trackMBID string) ([]string, error) {
 	if len(releases) < 2 || trackMBID == "" {
 		return releases, nil
 	}
@@ -588,7 +588,7 @@ func createOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsho
 }
 
 // occurrenceCreditConflicts keeps new associations from picking a homonymous artist by row order.
-func occurrenceCreditConflicts(ctx context.Context, tx *sql.Conn, names []string) ([]string, error) {
+func occurrenceCreditConflicts(ctx context.Context, tx catalogConn, names []string) ([]string, error) {
 	credits, err := json.Marshal(names)
 	if err != nil {
 		return nil, err

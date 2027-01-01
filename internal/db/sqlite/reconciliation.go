@@ -28,10 +28,14 @@ func (s *Sqlite) PreviewReconciliation(ctx context.Context, profile int32, items
 		return nil, err
 	}
 	defer conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK") //nolint:errcheck // a read preview never commits writes
+	// #161: a large history repeats the same few queries for every listen, so each one is prepared once.
+	// The deferred Close runs before the rollback and before the connection returns to the pool.
+	prepared := &statementConn{Conn: conn, statements: map[string]*sql.Stmt{}}
+	defer prepared.Close()
 	used := map[string]bool{}
 	decisions := make([]string, len(items))
 	for n, item := range items {
-		decisions[n], err = reconciliationDecision(ctx, conn, profile, item, "", used)
+		decisions[n], err = reconciliationDecision(ctx, prepared, profile, item, "", used)
 		if err != nil {
 			return nil, err
 		}
@@ -41,7 +45,7 @@ func (s *Sqlite) PreviewReconciliation(ctx context.Context, profile int32, items
 
 // reconciliationDecision compares immutable source text as well as current catalog identity.
 // Consumed candidates preserve multiplicity; the admission guard ignores siblings of its own file.
-func reconciliationDecision(ctx context.Context, conn *sql.Conn, profile int32, item ingest.Item, file string, used map[string]bool) (string, error) {
+func reconciliationDecision(ctx context.Context, conn catalogConn, profile int32, item ingest.Item, file string, used map[string]bool) (string, error) {
 	s := item.Snapshot
 	if strings.TrimSpace(s.Artist) == "" || strings.TrimSpace(s.Title) == "" || item.ListenedAt.Unix() <= 0 || item.ListenedAt.After(time.Now().Add(24*time.Hour)) {
 		return "invalid", nil
@@ -185,7 +189,7 @@ func reconciliationSameArtists(a, b ingest.Snapshot) bool {
 }
 
 // reconciliationListenAt recognizes legacy and accepted history without depending on receipt or catalog resolution.
-func reconciliationListenAt(ctx context.Context, conn *sql.Conn, p int32, item ingest.Item, file string, used map[string]bool) (bool, error) {
+func reconciliationListenAt(ctx context.Context, conn catalogConn, p int32, item ingest.Item, file string, used map[string]bool) (bool, error) {
 	//nolint:gosec // the subquery is built from constants
 	rows, err := conn.QueryContext(ctx, `SELECT l.event_id,
  COALESCE(o.presented_title,(SELECT alias FROM track_aliases WHERE track_id=o.legacy_track_id AND is_primary=1 ORDER BY alias LIMIT 1),''),
