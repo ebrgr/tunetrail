@@ -197,7 +197,7 @@ func TestHistoricalBoundaryNeverRelays(t *testing.T) {
 	require.Zero(t, scalar(t, s, `SELECT sum(open_count) FROM relay_destinations`))
 	probe := &historicalRelayProbe{Sqlite: s, polls: make(chan struct{}, 4)}
 	ctx, cancel := context.WithCancel(t.Context())
-	done := relayoutbox.Run(ctx, ctx, probe)
+	done := relayoutbox.Run(ctx, ctx, probe, "fixture-agent")
 	defer func() { cancel(); <-done }()
 	for range 4 {
 		select {

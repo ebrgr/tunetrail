@@ -18,7 +18,7 @@ func configureRelayRuntime(t *testing.T, s *Sqlite) {
 	t.Helper()
 	require.NoError(t, s.ConfigureRelayRuntime(RelayRuntime{
 		Probe: func(ctx context.Context, p relaypolicy.NetworkPolicy, url, token string) error {
-			_, err := relay.NewDeliverer(p, nil).Test(ctx, url, token)
+			_, err := relay.NewDeliverer("fixture-agent", p, nil).Test(ctx, url, token)
 			return err
 		},
 		Log: relay.LogDiagnostic,

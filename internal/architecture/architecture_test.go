@@ -44,6 +44,7 @@ const (
 	pkgCatalog   = "internal/catalog"
 	pkgImporter  = "internal/importer"
 	pkgWebQuery  = "internal/webquery"
+	pkgRelay     = "internal/relay"
 )
 
 const (
@@ -103,9 +104,9 @@ var leafImports = map[string][]string{
 }
 
 // withoutCfg lists the packages that receive their settings from engine, in a constructor or in a
-// value it fills (#112, #158, #162).
+// value it fills (#112, #158, #162, #163).
 // The rule covers direct imports, in tests too: internal/logger, which they use, still reads cfg.
-var withoutCfg = []string{pkgImages, pkgMBZ, pkgImgCache, pkgCatalog, pkgImporter, pkgSQLite, pkgWebQuery, pkgAdmin}
+var withoutCfg = []string{pkgImages, pkgMBZ, pkgImgCache, pkgCatalog, pkgImporter, pkgSQLite, pkgWebQuery, pkgAdmin, pkgRelay}
 
 type exception struct {
 	rule   string

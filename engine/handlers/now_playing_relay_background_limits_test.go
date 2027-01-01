@@ -78,7 +78,7 @@ func TestRejectsDraftAndUnpermittedLoopback(t *testing.T) {
 			defer server.Close()
 			store := &issue256Store{url: server.URL, approved: tc.approved}
 			log := zerolog.New(io.Discard)
-			relayListenRequest(context.Background(), store, 1, []byte(`{}`), &log)
+			relayListenRequest(context.Background(), store, "fixture-agent", 1, []byte(`{}`), &log)
 			time.Sleep(200 * time.Millisecond)
 			if hits.Load() != 0 {
 				t.Fatalf("unexpected delivery: %d", hits.Load())
@@ -105,7 +105,7 @@ func TestAllowedRelayDoesNotFollowRedirect(t *testing.T) {
 	policy := relay.NetworkPolicy{Permissions: relay.Permissions{{HostPort: host, Prefix: netip.MustParsePrefix("127.0.0.1/32"), HTTP: true, Private: true}}}
 	store := &issue256Store{url: destination.URL, approved: true, policy: policy}
 	log := zerolog.New(io.Discard)
-	relayListenRequest(context.Background(), store, 1, []byte(`{}`), &log)
+	relayListenRequest(context.Background(), store, "fixture-agent", 1, []byte(`{}`), &log)
 	select {
 	case <-done:
 	case <-time.After(time.Second):
@@ -128,7 +128,7 @@ func TestSaturatedNowPlayingRelayDoesNotBlockPlayer(t *testing.T) {
 	store := &issue256Store{url: server.URL, approved: true, policy: relay.NetworkPolicy{Permissions: relay.Permissions{{HostPort: host, Prefix: netip.MustParsePrefix("127.0.0.1/32"), HTTP: true, Private: true}}}}
 	log := zerolog.New(io.Discard)
 	for range 4 {
-		relayListenRequest(context.Background(), store, 1, []byte(`{}`), &log)
+		relayListenRequest(context.Background(), store, "fixture-agent", 1, []byte(`{}`), &log)
 	}
 	for range 4 {
 		select {
@@ -139,7 +139,10 @@ func TestSaturatedNowPlayingRelayDoesNotBlockPlayer(t *testing.T) {
 		}
 	}
 	returned := make(chan struct{})
-	go func() { relayListenRequest(context.Background(), store, 1, []byte(`{}`), &log); close(returned) }()
+	go func() {
+		relayListenRequest(context.Background(), store, "fixture-agent", 1, []byte(`{}`), &log)
+		close(returned)
+	}()
 	select {
 	case <-returned:
 	case <-time.After(time.Second):
@@ -171,7 +174,7 @@ func TestNowPlayingRelayFailureIsSanitizedAndNotRetried(t *testing.T) {
 	store := &issue256Store{url: server.URL, approved: true, policy: relay.NetworkPolicy{Permissions: relay.Permissions{{HostPort: host, Prefix: netip.MustParsePrefix("127.0.0.1/32"), HTTP: true, Private: true}}}}
 	output := make(issue256Log, 1)
 	log := zerolog.New(output)
-	relayListenRequest(context.Background(), store, 1, []byte("sensitive payload"), &log)
+	relayListenRequest(context.Background(), store, "fixture-agent", 1, []byte("sensitive payload"), &log)
 	select {
 	case <-hit:
 	case <-time.After(time.Second):
@@ -215,7 +218,7 @@ func TestRelayForwardsOriginalBody(t *testing.T) {
 	policy := relay.NetworkPolicy{Permissions: relay.Permissions{{HostPort: host, Prefix: netip.MustParsePrefix("127.0.0.1/32"), HTTP: true, Private: true}}}
 	store := &issue256Store{url: server.URL, approved: true, policy: policy}
 	log := zerolog.New(io.Discard)
-	relayListenRequest(context.Background(), store, 1, []byte(body), &log)
+	relayListenRequest(context.Background(), store, "fixture-agent", 1, []byte(body), &log)
 	select {
 	case got := <-received:
 		require.Equal(t, body, got)
@@ -235,7 +238,7 @@ func TestNowPlayingRelayAttemptIncludesStoreInDeadline(t *testing.T) {
 	deadlines := make(chan time.Duration, 1)
 	store := &issue256Store{deadline: deadlines}
 	log := zerolog.New(io.Discard)
-	relayListenRequest(context.Background(), store, 1, nil, &log)
+	relayListenRequest(context.Background(), store, "fixture-agent", 1, nil, &log)
 	select {
 	case remaining := <-deadlines:
 		if remaining <= 0 || remaining > 10*time.Second {

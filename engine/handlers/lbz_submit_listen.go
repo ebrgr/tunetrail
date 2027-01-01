@@ -143,7 +143,7 @@ type submitListenHandlerStore interface {
 
 // LbzSubmitListenHandler applies the upstream 10,240,000-byte bound before decoding or relaying.
 // A playing-now notice is answered after local reads; playback resolves its track later (#102).
-func LbzSubmitListenHandler(store submitListenHandlerStore, playback *catalog.PlaybackResolver) func(w http.ResponseWriter, r *http.Request) {
+func LbzSubmitListenHandler(store submitListenHandlerStore, playback *catalog.PlaybackResolver, userAgent string) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		receivedAt := time.Now()
 		l := logger.FromContext(r.Context())
@@ -248,7 +248,7 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, playback *catalog.Pl
 			}
 		}
 
-		relayListenRequest(r.Context(), store, profile.ID, requestBytes, l)
+		relayListenRequest(r.Context(), store, userAgent, profile.ID, requestBytes, l)
 		l.Debug().Msg("LbzSubmitListenHandler: Successfully processed listens")
 		if r.URL.Query().Get("return_msid") != "" {
 			utils.WriteJSON(w, 200, map[string]any{"status": "ok", "recording_msid": listenbrainz.RecordingMSID(req.Payload[0].TrackMeta.RecordingMSIDInput()).String()})
@@ -276,7 +276,8 @@ type NowPlayingRelayStore interface {
 }
 
 // relayListenRequest schedules a single policy-checked attempt when capacity is available.
-func relayListenRequest(ctx context.Context, store submitListenHandlerStore, profile int32, body []byte, l *zerolog.Logger) {
+// userAgent identifies the server to the destination (#163).
+func relayListenRequest(ctx context.Context, store submitListenHandlerStore, userAgent string, profile int32, body []byte, l *zerolog.Logger) {
 	target, ok := store.(NowPlayingRelayStore)
 	if !ok {
 		return
@@ -294,7 +295,7 @@ func relayListenRequest(ctx context.Context, store submitListenHandlerStore, pro
 		if err != nil || base == "" || token == "" {
 			return
 		}
-		result := relay.NewDeliverer(policy, nil).Deliver(ctx, base+"/submit-listens", token, body)
+		result := relay.NewDeliverer(userAgent, policy, nil).Deliver(ctx, base+"/submit-listens", token, body)
 		if result.Class != relay.Success {
 			l.Warn().Msg("ListenBrainz relay submission failed")
 		}

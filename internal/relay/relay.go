@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 )
@@ -19,6 +18,8 @@ const MaxResponse = 64 << 10
 
 // Client disables redirects for every destination, including local servers.
 type Client struct {
+	// UserAgent identifies the server; the engine fills it with the configured value (#163).
+	UserAgent string
 	Transport http.RoundTripper
 	Timeout   time.Duration
 }
@@ -31,7 +32,7 @@ func (c Client) request(ctx context.Context, method, endpoint, token string, pay
 		return 0, nil, db.ErrInvalidInput
 	}
 	req.Header.Set("Authorization", "Token "+token)
-	req.Header.Set("User-Agent", cfg.UserAgent())
+	req.Header.Set("User-Agent", c.UserAgent)
 	req.Header.Set("Accept", "application/json")
 	if method == "POST" {
 		req.Header.Set("Content-Type", "application/json")

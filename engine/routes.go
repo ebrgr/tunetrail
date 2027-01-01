@@ -24,6 +24,7 @@ import (
 	"github.com/ebrgr/tunetrail/internal/images"
 	"github.com/ebrgr/tunetrail/internal/importer"
 	mbz "github.com/ebrgr/tunetrail/internal/mbz"
+	"github.com/ebrgr/tunetrail/internal/relay"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
@@ -184,7 +185,7 @@ func bindRoutes(
 			r.Options(path, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 		}
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
-			Post("/submit-listens", handlers.LbzSubmitListenHandler(db, playback))
+			Post("/submit-listens", handlers.LbzSubmitListenHandler(db, playback, cfg.UserAgent()))
 		// Deletion uses the submission key and group budget; the profile is the key's.
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
 			Post("/delete-listen", handlers.LbzDeleteListenHandler(db))
@@ -239,7 +240,7 @@ func bindRoutes(
 			panic(fmt.Errorf("initialize settings: %w", err))
 		}
 		// Bind configuration operations and private file paths at the composition boundary.
-		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, Imports: imports, ForcedTimezone: forcedTimezone, ReconciliationRoot: imports.ConfigDir, ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
+		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, Imports: imports, ForcedTimezone: forcedTimezone, ReconciliationRoot: imports.ConfigDir, ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, RelayClient: relay.Client{UserAgent: cfg.UserAgent()}, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}

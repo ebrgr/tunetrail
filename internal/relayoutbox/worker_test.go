@@ -74,6 +74,9 @@ func TestWorkerBisectsAndSettles(t *testing.T) {
 			w.WriteHeader(500)
 			return
 		}
+		if got := r.UserAgent(); got != "fixture-agent" {
+			t.Errorf("delivery User-Agent = %q", got)
+		}
 		calls <- batch.Type
 		for _, item := range batch.Payload {
 			if strings.Contains(string(item), `"bad"`) {
@@ -85,7 +88,7 @@ func TestWorkerBisectsAndSettles(t *testing.T) {
 	}))
 	defer server.Close()
 	store := &fixtureStore{base: server.URL, outcomes: map[string]relay.Class{}}
-	process(t.Context(), store, relay.Batch{PostBudget: 6, Items: []relay.Item{{ID: "a"}, {ID: "bad"}, {ID: "b"}, {ID: "deleted"}}}, time.Now)
+	process(t.Context(), store, "fixture-agent", relay.Batch{PostBudget: 6, Items: []relay.Item{{ID: "a"}, {ID: "bad"}, {ID: "b"}, {ID: "deleted"}}}, time.Now)
 	require.Equal(t, map[string]relay.Class{"a": relay.Success, "bad": relay.BadRequest, "b": relay.Success}, store.outcomes)
 	require.Equal(t, 1, store.missing)
 	require.Equal(t, 1, store.releases)
@@ -103,7 +106,7 @@ func TestWorkerCancellation(t *testing.T) {
 	}))
 	defer server.Close()
 	store := &fixtureStore{base: server.URL, outcomes: map[string]relay.Class{}}
-	process(ctx, store, relay.Batch{PostBudget: 2, Items: []relay.Item{{ID: "a"}}}, time.Now)
+	process(ctx, store, "fixture-agent", relay.Batch{PostBudget: 2, Items: []relay.Item{{ID: "a"}}}, time.Now)
 	require.Empty(t, store.outcomes)
 	require.Equal(t, 1, store.releases)
 }
@@ -200,7 +203,7 @@ func startWork(t *testing.T, store Store) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
-	go func() { defer close(done); work(ctx, ctx, store, time.Now) }()
+	go func() { defer close(done); work(ctx, ctx, store, "fixture-agent", time.Now) }()
 	t.Cleanup(func() { cancel(); <-done })
 }
 

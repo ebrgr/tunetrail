@@ -83,7 +83,7 @@ func TestRelay(ctx context.Context, store RelayPolicyStore, user *models.User, i
 		return "", err
 	}
 	// A non-nil transport is a test seam and can bypass the policy dialer.
-	// Production adapters must pass the zero Client so DNS and IP checks stay active.
+	// Production adapters must leave it nil, and pass only the identification (#163), so DNS and IP checks stay active.
 	if client.Transport != nil {
 		return client.Test(ctx, raw, token)
 	}
@@ -91,7 +91,7 @@ func TestRelay(ctx context.Context, store RelayPolicyStore, user *models.User, i
 	if err != nil {
 		return "", err
 	}
-	return relay.NewDeliverer(permissions, nil).Test(ctx, raw, token)
+	return relay.NewDeliverer(client.UserAgent, permissions, nil).Test(ctx, raw, token)
 }
 
 // relayDraft reuses a saved credential only for the same endpoint.

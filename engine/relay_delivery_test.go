@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/ebrgr/tunetrail/internal/relay"
@@ -27,7 +28,7 @@ func startFixtureRelay(t *testing.T, app *profileTestApp, profile int32, url str
 	require.NoError(t, app.store.SetRelayPermission(ctx, profile, relay.Permission{HostPort: host, Private: true, Prefix: netip.MustParsePrefix("127.0.0.1/32")}))
 	claims, stopClaims := context.WithCancel(ctx)
 	attempts, cancel := context.WithCancel(ctx)
-	done := relayoutbox.Run(attempts, claims, app.store)
+	done := relayoutbox.Run(attempts, claims, app.store, cfg.UserAgent())
 	t.Cleanup(func() { stopClaims(); cancel(); <-done })
 }
 
@@ -99,7 +100,7 @@ func TestDurableRelayAdmission(t *testing.T) {
 	require.Zero(t, legacyRows)
 	claims, stopClaims := context.WithCancel(ctx)
 	attempts, cancel := context.WithCancel(ctx)
-	done := relayoutbox.Run(attempts, claims, app.store)
+	done := relayoutbox.Run(attempts, claims, app.store, cfg.UserAgent())
 	defer func() { stopClaims(); cancel(); <-done }()
 	select {
 	case body := <-calls:
@@ -158,7 +159,7 @@ func TestSlowRelayDoesNotBlockOtherProfile(t *testing.T) {
 	submit("first-key")
 	attempts, cancel := context.WithCancel(ctx)
 	claims, stopClaims := context.WithCancel(attempts)
-	done := relayoutbox.Run(attempts, claims, app.store)
+	done := relayoutbox.Run(attempts, claims, app.store, cfg.UserAgent())
 	defer func() { stopClaims(); cancel(); <-done }()
 	select {
 	case <-slowEntered:

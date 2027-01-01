@@ -37,15 +37,15 @@ const (
 	failurePause = time.Second
 )
 
-// Run starts bounded concurrent workers. Stop claims before canceling attempts.
-func Run(ctx, claims context.Context, store Store) <-chan struct{} {
+// Run starts bounded concurrent workers. userAgent identifies the server in each delivery (#163). Stop claims before canceling attempts.
+func Run(ctx, claims context.Context, store Store, userAgent string) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		var workers sync.WaitGroup
 		for range 4 {
 			workers.Go(func() {
-				work(ctx, claims, store, time.Now)
+				work(ctx, claims, store, userAgent, time.Now)
 			})
 		}
 		workers.Go(func() {
@@ -85,7 +85,7 @@ func Run(ctx, claims context.Context, store Store) <-chan struct{} {
 
 // work claims only when an item is due and otherwise sleeps until a wake or the next known due time
 // (ISSUE-400). It continues at once after progress and pauses after a failed or unproductive claim.
-func work(ctx, claims context.Context, store Store, now func() time.Time) {
+func work(ctx, claims context.Context, store Store, userAgent string, now func() time.Time) {
 	// Count claims and delivery with the same counter, keeping their separate cancellation.
 	selectWorker := func(w *logger.Workers) *logger.Worker { return &w.Outbox }
 	ctx = logger.WithWorker(ctx, selectWorker)
@@ -105,7 +105,7 @@ func work(ctx, claims context.Context, store Store, now func() time.Time) {
 		default:
 			batch, err := store.ClaimRelayBatch(claims, now())
 			found = err == nil && len(batch.Items) > 0
-			if found && process(ctx, store, batch, now) {
+			if found && process(ctx, store, userAgent, batch, now) {
 				logger.Step(claims, true)
 				continue
 			}
@@ -118,7 +118,7 @@ func work(ctx, claims context.Context, store Store, now func() time.Time) {
 }
 
 // process persists each sub-lot before starting another POST and always releases the claim.
-func process(ctx context.Context, store Store, batch relay.Batch, now func() time.Time) (progress bool) {
+func process(ctx context.Context, store Store, userAgent string, batch relay.Batch, now func() time.Time) (progress bool) {
 	defer func() {
 		// A failed final write leaves the lease available for crash recovery.
 		_, _ = store.FinishRelayBatch(ctx, batch, nil, relay.Result{}, now(), true)
@@ -138,7 +138,7 @@ func process(ctx context.Context, store Store, batch relay.Batch, now func() tim
 		}
 		return false
 	}
-	sender := relay.NewDeliverer(permissions, now)
+	sender := relay.NewDeliverer(userAgent, permissions, now)
 	queue := [][]relay.Item{batch.Items}
 	for posts := 0; len(queue) > 0 && posts < batch.PostBudget && ctx.Err() == nil; {
 		part := queue[0]

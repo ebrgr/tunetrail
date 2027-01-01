@@ -16,7 +16,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/lbtraffic"
 	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 	"github.com/ebrgr/tunetrail/internal/retry"
@@ -24,18 +23,20 @@ import (
 
 // Deliverer makes one bounded delivery attempt. It is safe for concurrent use.
 type Deliverer struct {
-	https *http.Client
-	http  *http.Client
-	now   func() time.Time
+	userAgent string
+	https     *http.Client
+	http      *http.Client
+	now       func() time.Time
 }
 
-// NewDeliverer builds direct transports with an optional operator allowlist and clock.
-func NewDeliverer(allow Allowlist, now func() time.Time) *Deliverer {
-	return newDeliverer(allow, now, nil)
+// NewDeliverer builds direct transports with an optional operator allowlist and clock. userAgent
+// identifies the server in every request and is a parameter so that no caller can forget it (#163).
+func NewDeliverer(userAgent string, allow Allowlist, now func() time.Time) *Deliverer {
+	return newDeliverer(userAgent, allow, now, nil)
 }
 
 // newDeliverer also supports an isolated DNS resolver for transport tests.
-func newDeliverer(allow Allowlist, now func() time.Time, resolver *net.Resolver) *Deliverer {
+func newDeliverer(userAgent string, allow Allowlist, now func() time.Time, resolver *net.Resolver) *Deliverer {
 	if allow == nil {
 		allow = Permissions(nil)
 	}
@@ -51,7 +52,7 @@ func newDeliverer(allow Allowlist, now func() time.Time, resolver *net.Resolver)
 			},
 		}
 	}
-	return &Deliverer{https: client(false), http: client(true), now: now}
+	return &Deliverer{userAgent: userAgent, https: client(false), http: client(true), now: now}
 }
 
 // Deliver posts to the full submission endpoint and reports only sanitized metadata.
@@ -141,7 +142,7 @@ func (d *Deliverer) request(ctx context.Context, method, endpoint, token string,
 		return nil, PolicyBlocked, Describe(endpoint, "token_invalid", "")
 	}
 	req.Header.Set("Authorization", authorization)
-	req.Header.Set("User-Agent", cfg.UserAgent())
+	req.Header.Set("User-Agent", d.userAgent)
 	req.Header.Set("Accept", "application/json")
 	if method == http.MethodPost {
 		req.Header.Set("Content-Type", "application/json")

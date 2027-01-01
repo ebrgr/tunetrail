@@ -78,11 +78,12 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 // the relay network policy of the configuration (#158).
 func relayRuntime() sqlite.RelayRuntime {
 	allowHTTP, allowPrivate := cfg.RelayNetworkPolicy()
+	userAgent := cfg.UserAgent()
 	return sqlite.RelayRuntime{
 		AllowHTTP:    allowHTTP,
 		AllowPrivate: allowPrivate,
 		Probe: func(ctx context.Context, p relaypolicy.NetworkPolicy, url, token string) error {
-			_, err := relay.NewDeliverer(p, nil).Test(ctx, url, token)
+			_, err := relay.NewDeliverer(userAgent, p, nil).Test(ctx, url, token)
 			return err
 		},
 		Log: relay.LogDiagnostic,
@@ -325,7 +326,7 @@ func Run(
 	defer cancelRelay()
 	claimCtx, stopClaims := context.WithCancel(relayCtx)
 	defer stopClaims()
-	relayDone := relayoutbox.Run(relayCtx, claimCtx, relayStore)
+	relayDone := relayoutbox.Run(relayCtx, claimCtx, relayStore, cfg.UserAgent())
 	// Configure the enrichment gate before the server begins accepting receipts.
 	ingestCtx, stopIngest := context.WithCancel(workerBase)
 	defer stopIngest()

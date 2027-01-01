@@ -70,7 +70,7 @@ func TestDeliverHTTPClasses(t *testing.T) {
 			allow := allowFunc(func(hostPort string, _ netip.Addr) bool {
 				return hostPort == strings.TrimPrefix(server.URL, "http://")
 			})
-			result := NewDeliverer(allow, func() time.Time { return now }).Deliver(
+			result := NewDeliverer(fixtureUserAgent, allow, func() time.Time { return now }).Deliver(
 				t.Context(), server.URL+"/prefix/submit-listens", fixtureToken, []byte(payload))
 			expected := Result{Status: status, Class: class, ServerWait: time.Minute, RemainingZero: true}
 			if class == Auth {
@@ -96,7 +96,7 @@ func TestDeliverSuccessWithUnusableBody(t *testing.T) {
 			}))
 			defer server.Close()
 			allow := allowFunc(func(_ string, ip netip.Addr) bool { return ip.IsLoopback() })
-			require.Equal(t, Result{Status: 200, Class: Success}, NewDeliverer(allow, nil).
+			require.Equal(t, Result{Status: 200, Class: Success}, NewDeliverer(fixtureUserAgent, allow, nil).
 				Deliver(t.Context(), server.URL, fixtureToken, nil))
 		})
 	}
@@ -109,15 +109,15 @@ func TestDeliverTransportFailures(t *testing.T) {
 	}))
 	defer server.Close()
 	allow := allowFunc(func(_ string, ip netip.Addr) bool { return ip.IsLoopback() })
-	delivery := NewDeliverer(allow, nil)
+	delivery := NewDeliverer(fixtureUserAgent, allow, nil)
 	require.Equal(t, TLS, delivery.Deliver(t.Context(), server.URL, fixtureToken, nil).Class)
 	oldTLS := httptest.NewUnstartedServer(server.Config.Handler)
 	oldTLS.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11} //nolint:gosec // the test needs a server with old TLS versions
 	oldTLS.StartTLS()
 	defer oldTLS.Close()
 	require.Equal(t, TLS, delivery.Deliver(t.Context(), oldTLS.URL, fixtureToken, nil).Class)
-	require.Equal(t, PolicyBlocked, NewDeliverer(nil, nil).Deliver(t.Context(), server.URL, fixtureToken, nil).Class)
-	require.Equal(t, PolicyBlocked, NewDeliverer(nil, nil).Deliver(t.Context(), "http://192.0.2.1", fixtureToken, nil).Class)
+	require.Equal(t, PolicyBlocked, NewDeliverer(fixtureUserAgent, nil, nil).Deliver(t.Context(), server.URL, fixtureToken, nil).Class)
+	require.Equal(t, PolicyBlocked, NewDeliverer(fixtureUserAgent, nil, nil).Deliver(t.Context(), "http://192.0.2.1", fixtureToken, nil).Class)
 
 	closed := httptest.NewServer(nil)
 	closed.Close()
@@ -136,7 +136,7 @@ func TestDeliverTransportFailures(t *testing.T) {
 
 // TestDeliverInvalidAuthorization checks corrupt tokens fail before transport.
 func TestDeliverInvalidAuthorization(t *testing.T) {
-	delivery := NewDeliverer(nil, nil)
+	delivery := NewDeliverer(fixtureUserAgent, nil, nil)
 	delivery.https.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
 		t.Fatal("invalid authorization reached transport")
 		return nil, nil
@@ -241,7 +241,7 @@ func TestDeliverRechecksDNS(t *testing.T) {
 		return client, nil
 	}
 	allow := allowFunc(func(_ string, ip netip.Addr) bool { return ip == netip.MustParseAddr("127.0.0.1") })
-	delivery := newDeliverer(allow, nil, resolver)
+	delivery := newDeliverer(fixtureUserAgent, allow, nil, resolver)
 	endpoint := "http://relay.test.:" + base.Port() + "/submit-listens"
 	require.Equal(t, Success, delivery.Deliver(t.Context(), endpoint, fixtureToken, nil).Class)
 	rebound.Store(true)
@@ -275,7 +275,7 @@ func TestTestRechecksDNS268(t *testing.T) {
 	allow := allowFunc(func(_ string, ip netip.Addr) bool {
 		return ip != netip.MustParseAddr("127.0.0.2") && (NetworkPolicy{AllowHTTP: true, AllowPrivate: true}).Allows("http", "relay.test:80", ip)
 	})
-	delivery := newDeliverer(allow, nil, resolver)
+	delivery := newDeliverer(fixtureUserAgent, allow, nil, resolver)
 	endpoint := "http://relay.test.:" + base.Port()
 	name, err := delivery.Test(t.Context(), endpoint, fixtureToken)
 	require.NoError(t, err)
@@ -296,7 +296,7 @@ func TestDeliverNXDOMAIN(t *testing.T) {
 		go answerDNS(peer, nil, true)
 		return client, nil
 	}
-	result := newDeliverer(nil, nil, resolver).Deliver(t.Context(), "https://relay.test./submit-listens", fixtureToken, nil)
+	result := newDeliverer(fixtureUserAgent, nil, nil, resolver).Deliver(t.Context(), "https://relay.test./submit-listens", fixtureToken, nil)
 	require.Equal(t, Transient, result.Class)
 	require.Equal(t, "dns_resolution_failed", result.Diagnostic.Code)
 }
@@ -339,8 +339,8 @@ func TestLegacyRelayGolden(t *testing.T) {
 	const endpoint = "http://relay.test/prefix/"
 	const body = " {\n \"payload\": []\n}\n"
 	if os.Getenv("TUNETRAIL_RELAY_GOLDEN_CHILD") == "1" {
-		require.NoError(t, (Sender{}).Send(t.Context(), endpoint, fixtureToken, []byte(body)))
-		name, err := (Client{}).Test(t.Context(), endpoint, fixtureToken)
+		require.NoError(t, (Sender{Client: Client{UserAgent: fixtureUserAgent}}).Send(t.Context(), endpoint, fixtureToken, []byte(body)))
+		name, err := (Client{UserAgent: fixtureUserAgent}).Test(t.Context(), endpoint, fixtureToken)
 		require.NoError(t, err)
 		require.Equal(t, "listener", name)
 		// An environment proxy would reach the fixture unless the new transport ignores it.
@@ -350,7 +350,7 @@ func TestLegacyRelayGolden(t *testing.T) {
 			return client, nil
 		}}
 		allow := allowFunc(func(hostPort string, _ netip.Addr) bool { return !strings.HasPrefix(hostPort, "relay.test") })
-		require.Equal(t, PolicyBlocked, newDeliverer(allow, nil, resolver).
+		require.Equal(t, PolicyBlocked, newDeliverer(fixtureUserAgent, allow, nil, resolver).
 			Deliver(t.Context(), "http://relay.test./prefix/submit-listens", fixtureToken, []byte(body)).Class)
 		return
 	}
