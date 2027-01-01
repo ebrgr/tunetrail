@@ -276,7 +276,9 @@ func Run(
 		return errors.New("store does not support playing now")
 	}
 	playback := catalog.NewPlaybackResolver(playbackStore, mbzC, imageSources)
-	bindRoutes(mux, &ready, store, mbzC, imageFetcher, playback, imageSources, streamCtx)
+	// #156: the page that confirms an import and the worker that runs it share this signal.
+	reconciliationWake := make(chan struct{}, 1)
+	bindRoutes(mux, &ready, store, mbzC, imageFetcher, playback, imageSources, reconciliationWake, streamCtx)
 
 	httpServer := newHTTPServer(cfg.ListenAddr(), mux)
 	httpServer.RegisterOnShutdown(stopStreams)
@@ -314,7 +316,7 @@ func Run(
 	ingestDone := startIngestRecovery(ingestCtx, store, mbzC)
 	pendingIdentityDone := startPendingIdentityRecovery(ingestCtx, store, mbzC, pendingIdentityRecoveryInterval)
 	// Confirmed reconciliation work resumes independently of requests and metadata enrichment.
-	reconciliationDone := startReconciliation(ingestCtx, store)
+	reconciliationDone := startReconciliation(ingestCtx, store, reconciliationWake)
 	// Retention runs after the server has had time to start serving requests.
 	retentionDone := startRetention(ingestCtx, store)
 	// Notices are answered at once; their external lookups run here and end with the receipts (#102).

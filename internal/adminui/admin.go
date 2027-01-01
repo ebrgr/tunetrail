@@ -88,8 +88,10 @@ type Settings interface {
 type Options struct {
 	// ReconciliationClient overrides the network client for synthetic tests.
 	// ReconciliationRoot is the configuration directory supplied by the engine.
+	// ReconciliationWake is shared with the worker that runs confirmed imports (#156).
 	ReconciliationClient   reconciliation.Client
 	ReconciliationRoot     string
+	ReconciliationWake     chan struct{}
 	Now                    func() time.Time
 	Languages              *i18n.Catalog
 	Settings               Settings
@@ -129,6 +131,7 @@ type notice struct {
 type Handler struct {
 	reconciliationClient reconciliation.Client
 	reconciliationRoot   string
+	reconciliationWake   chan struct{}
 	now                  func() time.Time
 	languages            *i18n.Catalog
 	settings             Settings
@@ -258,7 +261,7 @@ func New(store Store, opts Options) (*Handler, error) {
 	if opts.Logs == nil {
 		opts.Logs = logger.Recent()
 	}
-	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, imageSources: opts.ImageSources, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
+	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, reconciliationWake: opts.ReconciliationWake, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, imageSources: opts.ImageSources, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
 	h.login = http.HandlerFunc(h.postLogin)
 	if opts.LoginMiddleware != nil {
 		h.login = opts.LoginMiddleware(h.login)

@@ -29,6 +29,9 @@ type Manager struct {
 	Client Client
 	Now    func() time.Time
 	Store  Store
+	// Wake tells the worker that Queue saved work (#156). Managers that queue and the one that runs
+	// must share it, with a buffer of one so a signal raised while the worker is busy is kept.
+	Wake chan struct{}
 }
 type Entry struct {
 	Item                 ingest.Item
@@ -410,7 +413,8 @@ func (m Manager) Update(ctx context.Context, p int32, token, id, consent string)
 
 // Queue persists exact user consent and returns before any receipt admission or external request.
 func (m Manager) Queue(ctx context.Context, p int32, id, consent string, selected []string) error {
-	return m.withProfile(ctx, p, func(dir string) error {
+	marked := false
+	err := m.withProfile(ctx, p, func(dir string) error {
 		j, err := readJob(dir)
 		if err != nil {
 			return err
@@ -464,8 +468,18 @@ func (m Manager) Queue(ctx context.Context, p int32, id, consent string, selecte
 		if err := WriteJSON(filepath.Join(dir, "work.json"), workMarker{ID: j.ID}); err != nil {
 			return err
 		}
+		marked = true
 		return saveJob(dir, j)
 	})
+	// Wake after the files are written and the lock is free. A failed save may still have published
+	// the job, and the worker removes a marker that has no work behind it.
+	if marked {
+		select {
+		case m.Wake <- struct{}{}:
+		default: // A signal is already pending, or no worker shares this manager.
+		}
+	}
+	return err
 }
 
 // Finish clears only the consultation/result. History and per-account remembered choices are untouched.

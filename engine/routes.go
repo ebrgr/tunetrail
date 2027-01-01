@@ -37,6 +37,7 @@ func bindRoutes(
 	imageFetcher *catalog.ImageFetcher,
 	playback *catalog.PlaybackResolver, // #102: publishes notices and resolves their tracks later.
 	imageSources *images.Registry,
+	reconciliationWake chan struct{}, // #156: tells the worker that an import was confirmed.
 	streams ...context.Context, // ISSUE-084: ends live streams on shutdown.
 ) {
 	// Retired URLs bypass CORS preflight and the document wildcard's 405 fallback.
@@ -234,7 +235,7 @@ func bindRoutes(
 			panic(fmt.Errorf("initialize settings: %w", err))
 		}
 		// Bind configuration operations and private file paths at the composition boundary.
-		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ReconciliationRoot: cfg.ConfigDir(), RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
+		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ReconciliationRoot: cfg.ConfigDir(), ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}

@@ -35,7 +35,7 @@ type reconciliationPage struct {
 
 // reconciliationManager binds private files and injection seams without consulting environment credentials.
 func (h *Handler) reconciliationManager() reconciliation.Manager {
-	return reconciliation.Manager{Root: h.reconciliationRoot, Client: h.reconciliationClient, Now: h.now, Store: h.store}
+	return reconciliation.Manager{Root: h.reconciliationRoot, Client: h.reconciliationClient, Now: h.now, Store: h.store, Wake: h.reconciliationWake}
 }
 
 // reconciliationContext serves only administrators operating an explicitly authorized account.

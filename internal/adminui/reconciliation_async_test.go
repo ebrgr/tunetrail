@@ -64,7 +64,9 @@ func TestReconciliationBackgroundHTTP087(t *testing.T) {
 		w.WriteHeader(500)
 	}))
 	defer remote.Close()
-	h, err := adminui.New(store, adminui.Options{DisableRateLimit: true, RequireSubmissionToken: true, ReconciliationRoot: root, ReconciliationClient: reconciliation.Client{Base: remote.URL}})
+	// Two channels prove that the POST raises the signal, not that the worker happened to look.
+	pageWake, workerWake := make(chan struct{}, 1), make(chan struct{}, 1)
+	h, err := adminui.New(store, adminui.Options{ReconciliationWake: pageWake, DisableRateLimit: true, RequireSubmissionToken: true, ReconciliationRoot: root, ReconciliationClient: reconciliation.Client{Base: remote.URL}})
 	require.NoError(t, err)
 	cookie := &http.Cookie{Name: adminweb.SessionCookie, Value: session.ID.String()}
 	get := func() *httptest.ResponseRecorder {
@@ -83,7 +85,7 @@ func TestReconciliationBackgroundHTTP087(t *testing.T) {
 	}
 	form := url.Values{"csrf_token": {value("csrf_token")}, "submission_token": {value("submission_token")}, "profile_slug": {p.Slug}, "job": {job.ID}, "consent": {value("consent")}}
 	workerCtx, stop := context.WithCancel(ctx)
-	m := reconciliation.Manager{Root: root, Store: store}
+	m := reconciliation.Manager{Root: root, Store: store, Wake: workerWake}
 	done := m.Run(workerCtx)
 	defer func() {
 		stop()
@@ -105,6 +107,12 @@ func TestReconciliationBackgroundHTTP087(t *testing.T) {
 		require.Equal(t, 303, w.Code, w.Body.String())
 	case <-time.After(2 * time.Second):
 		t.Fatal("POST waited for the blocked admission worker")
+	}
+	select {
+	case signal := <-pageWake:
+		workerWake <- signal
+	default:
+		t.Fatal("the confirmed import did not wake the worker")
 	}
 	cancelBrowser()
 	select {

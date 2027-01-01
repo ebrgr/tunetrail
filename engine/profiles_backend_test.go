@@ -76,7 +76,7 @@ func newProfileTestAppWith(t *testing.T, caller mbz.MusicBrainzCaller) *profileT
 	router := chi.NewRouter()
 	var ready atomic.Bool
 	ready.Store(true)
-	bindRoutes(router, &ready, s, caller, nil, playback, nil)
+	bindRoutes(router, &ready, s, caller, nil, playback, nil, nil)
 	return &profileTestApp{s, router, session.ID.String(), playback, caller}
 }
 

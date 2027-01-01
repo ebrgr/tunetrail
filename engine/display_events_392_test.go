@@ -27,7 +27,7 @@ func server392(t *testing.T) (*profileTestApp, *httptest.Server, context.CancelF
 	streams, stop := context.WithCancel(context.Background())
 	router := chi.NewRouter()
 	var ready atomic.Bool
-	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, a.playback, nil, streams)
+	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, a.playback, nil, nil, streams)
 	server := httptest.NewServer(router)
 	server.Config.RegisterOnShutdown(stop)
 	t.Cleanup(func() { stop(); server.Close() })

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ebrgr/tunetrail/internal/idle"
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/logger"
 )
@@ -162,11 +163,15 @@ func (m Manager) Advance(ctx context.Context, p int32) (bool, error) {
 	return active, err
 }
 
-// profiles scans only numeric private directories; idle snapshots are never decoded on polling ticks.
-func (m Manager) profiles() []int32 {
+// profiles scans only numeric private directories; idle snapshots are never decoded by a scan.
+// A missing folder means that no reconciliation was ever started; any other failure is reported.
+func (m Manager) profiles() ([]int32, error) {
 	entries, err := os.ReadDir(filepath.Join(m.Root, "reconciliation"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var ids []int32
 	for _, e := range entries {
@@ -178,12 +183,14 @@ func (m Manager) profiles() []int32 {
 			ids = append(ids, int32(id))
 		}
 	}
-	return ids
+	return ids, nil
 }
 
 // recoverWork recreates markers once at startup for older manifests interrupted during import.
 func (m Manager) recoverWork(ctx context.Context) {
-	for _, p := range m.profiles() {
+	// The first scan of Run reports an unreadable folder and keeps retrying it.
+	ids, _ := m.profiles()
+	for _, p := range ids {
 		if ctx.Err() != nil {
 			return
 		}
@@ -206,7 +213,34 @@ func (m Manager) recoverWork(ctx context.Context) {
 	}
 }
 
-// Run resumes confirmed local work on startup and joins the engine's shutdown lifecycle.
+// workPace is the time between steps while there is work, and the pause after a failure.
+const workPace = time.Second
+
+// scan advances every profile with a work marker by one step. One profile's failure does not stop the
+// others, and is returned so that the caller never mistakes unreadable state for no work.
+func (m Manager) scan(ctx context.Context) (bool, error) {
+	ids, failure := m.profiles()
+	found := false
+	for _, p := range ids {
+		if ctx.Err() != nil {
+			break
+		}
+		_, err := os.Lstat(filepath.Join(m.Root, "reconciliation", strconv.Itoa(int(p)), "work.json"))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err == nil {
+			var active bool
+			active, err = m.Advance(ctx, p)
+			found = found || active
+		}
+		failure = errors.Join(failure, err)
+	}
+	return found, failure
+}
+
+// Run resumes confirmed local work on startup and joins the engine's shutdown lifecycle. It takes one
+// step per second while there is work and otherwise sleeps until Queue raises Wake (#156).
 func (m Manager) Run(ctx context.Context) <-chan struct{} {
 	done := make(chan struct{})
 	// Count one scan per iteration, including scans with no durable work markers.
@@ -214,29 +248,28 @@ func (m Manager) Run(ctx context.Context) <-chan struct{} {
 	go func() {
 		defer close(done)
 		m.recoverWork(ctx)
-		timer := time.NewTicker(time.Second)
-		defer timer.Stop()
 		for ctx.Err() == nil {
-			found := false
-			for _, p := range m.profiles() {
-				if ctx.Err() != nil {
-					return
-				}
-				if _, err := os.Lstat(filepath.Join(m.Root, "reconciliation", strconv.Itoa(int(p)), "work.json")); err != nil {
-					continue
-				}
-				active, err := m.Advance(ctx, p)
-				found = found || active
-				if err != nil && ctx.Err() == nil {
+			// Take the signal before the scan that serves it. Work saved after this point raises
+			// it again, so it cannot be lost when the worker goes to sleep.
+			select {
+			case <-m.Wake:
+			default:
+			}
+			started := time.Now()
+			found, err := m.scan(ctx)
+			logger.Step(ctx, found)
+			wake, delay := m.Wake, idle.Max
+			switch {
+			case err != nil:
+				if ctx.Err() == nil {
 					logger.FromContext(ctx).Warn().Msg("Reconciliation work remains durable and will be retried")
 				}
+				wake, delay = nil, workPace // A signal cannot shorten the pause.
+			case found:
+				wake, delay = nil, idle.Until(started.Add(workPace), time.Now())
 			}
-			logger.Step(ctx, found)
-			select {
-			case <-ctx.Done():
+			if !idle.Wait(ctx, wake, 0, delay) {
 				return
-			case <-timer.C:
-				logger.Wake(ctx, false, false)
 			}
 		}
 	}()
