@@ -5,6 +5,7 @@
 ### Changed
 
 - Artist and album pages wait longer between repeated automatic searches when no image is found (#114).
+- File imports match artist names that differ only in letter case faster on large catalogs (#114).
 - Large ListenBrainz reconciliation imports use less CPU and memory while waiting for listens to be processed (#114).
 - An idle server wakes up about half as often, because the task that runs ListenBrainz reconciliation imports now sleeps until you confirm one (#156).
 - The Docker health check, which runs every 30 seconds, uses much less CPU, because it no longer prepares a password hash that only sign-in needs (#156).

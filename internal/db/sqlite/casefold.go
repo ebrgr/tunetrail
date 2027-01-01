@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,16 +89,37 @@ func foldedSpellings(ctx context.Context, tx *sql.Conn, query, received string, 
 // foldArtist returns the single artist spelling that the received name folds to. An artist declared
 // by MBID is never folded, and a stored spelling counts only when it names one artist exactly, so the
 // exact resolver run on the substituted name finds that artist (ISSUE-136).
-func foldArtist(ctx context.Context, tx *sql.Conn, profile int32, name string) (string, []string, error) {
+func foldArtist(ctx context.Context, tx *sql.Conn, store *Sqlite, profile int32, name string) (string, []string, error) {
+	lookup := `FROM artist_aliases a WHERE tt_fold(a.alias)=tt_fold(?1)`
+	args := []any{name, profile}
+	if store != nil {
+		names, ready, err := store.foldedArtistSpellings(ctx, tx, name)
+		if err != nil {
+			return "", nil, err
+		}
+		if ready {
+			if len(names) == 0 {
+				return "", nil, nil
+			}
+			payload, err := json.Marshal(names)
+			if err != nil {
+				return "", nil, err
+			}
+			lookup = `FROM artist_aliases a INDEXED BY idx_artist_aliases_alias WHERE a.alias IN (SELECT value FROM json_each(?3))`
+			args = append(args, string(payload))
+		}
+	}
+	// The cache narrows the spelling search. The same transaction still checks artist,
+	// profile and primary-alias rules, including ambiguity and ordering.
 	//nolint:gosec // the condition is built from constants
-	rows, err := tx.QueryContext(ctx, `SELECT a.artist_id,a.alias FROM artist_aliases a
-		WHERE tt_fold(a.alias)=tt_fold(?1) AND a.alias<>?1
+	rows, err := tx.QueryContext(ctx, `SELECT a.artist_id,a.alias `+lookup+`
+		  AND a.alias<>?1
 		  AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%')
 		  AND (a.source NOT LIKE 'ProfileImport:%' OR a.source='ProfileImport:'||?2)
 		  AND `+standaloneArtistVisible("a.artist_id", "?2")+`
 		  AND (SELECT count(DISTINCT b.artist_id) FROM artist_aliases b WHERE b.alias=a.alias
 		       AND (b.is_primary=1 OR b.source NOT LIKE 'ProfileImport:%'))=1
-		ORDER BY a.artist_id,a.is_primary DESC,a.alias LIMIT 64`, name, profile)
+		ORDER BY a.artist_id,a.is_primary DESC,a.alias LIMIT 64`, args...)
 	if err != nil {
 		return "", nil, err
 	}
@@ -235,7 +257,7 @@ func foldOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot,
 		if known {
 			continue
 		}
-		spelling, conflicts, err := foldArtist(ctx, tx, proof.profile, name)
+		spelling, conflicts, err := foldArtist(ctx, tx, proof.foldStore, proof.profile, name)
 		if err != nil {
 			return exact, err
 		}

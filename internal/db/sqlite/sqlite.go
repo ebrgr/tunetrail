@@ -31,6 +31,7 @@ type Sqlite struct {
 	statsCache           historicalStatsCache
 	awardsCache          awardsCache
 	occurrenceProofCache occurrenceReleaseCache
+	artistFoldCache      artistFoldCache
 	// rediscovery caches the candidates of the background "worth rediscovering" scan (ISSUE-301).
 	rediscovery       *rediscoveryCache
 	relayRuntime      atomic.Pointer[RelayRuntime]

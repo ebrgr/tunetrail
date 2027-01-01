@@ -29,6 +29,7 @@ type changeTracker struct {
 	// commits counts every commit; generation only the ones that wrote a related table.
 	commits, generation atomic.Int64
 	unsettled           atomic.Int64
+	artistAliases       atomic.Uint64
 	// Commit signals wake the background workers that can have new work.
 	relay, enrichment, identityRecheck, ingest *workSignal
 	history                                    historySignal
@@ -54,6 +55,10 @@ func init() {
 		var work workTopic
 		var history historyWrites
 		hooks.RegisterPreUpdateHook(func(change sqlite.SQLitePreUpdateData) {
+			// PRAGMA data_version cannot see alias edits by the connection doing the lookup.
+			if change.TableName == "artist_aliases" {
+				tracker.artistAliases.Add(1)
+			}
 			related = related || !unrelatedTables[change.TableName]
 			work |= workTables[change.TableName]
 			if work&identityRecheckTopic == 0 && affectsPendingIdentity(change) {

@@ -61,6 +61,7 @@ type occurrenceProof struct {
 	// variousArtists reports the credit of the confirmed release. Only a playing-now notice stores it (#152).
 	variousArtists bool
 	evidence       *occurrenceMBEvidence
+	foldStore      *Sqlite
 }
 
 type occurrenceMBEvidence struct {
@@ -344,6 +345,10 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		}
 		proof.profile = r.profile
 		proof.aliasSource = "Canonical"
+		// Only file imports reuse the spelling index across resolutions.
+		if proof.fileDeclared && s.changes != nil {
+			proof.foldStore = s
+		}
 		if r.snapshot.OwnerImport && proof.fileDeclared {
 			proof.aliasSource = fmt.Sprintf("%s%d", db.ImportedAliasPrefix, r.profile)
 		}

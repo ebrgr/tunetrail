@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"sync/atomic"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/logger"
@@ -65,10 +66,16 @@ func (c diagnosticConnector) Connect(_ context.Context) (driver.Conn, error) {
 	if !ok {
 		return nil, errors.Join(errors.New("SQLite driver capabilities changed"), conn.Close())
 	}
-	return diagnosticConn{native}, nil
+	// A connection-local SQLite data_version is comparable only within this ID.
+	return diagnosticConn{diagnosticConnInterfaces: native, id: nextDiagnosticConnID.Add(1)}, nil
 }
 
-type diagnosticConn struct{ diagnosticConnInterfaces }
+var nextDiagnosticConnID atomic.Uint64
+
+type diagnosticConn struct {
+	diagnosticConnInterfaces
+	id uint64
+}
 
 type sqlExecution struct {
 	request *logger.RequestSQL
