@@ -109,7 +109,7 @@ var settingsFields = []settingSpec{
 	{settings.DISABLE_MUSICBRAINZ_ENV, "Disable MusicBrainz", "Disables all uses of MusicBrainz.", "bool", "musicbrainz"},
 	{settings.DISABLE_DEEZER_ENV, "Disable Deezer images", "Disables the Deezer artwork provider.", "bool", "images"},
 	{settings.DISABLE_COVER_ART_ARCHIVE_ENV, "Disable Cover Art Archive", "Disables the Cover Art Archive provider.", "bool", "images"},
-	{settings.LASTFM_API_KEY_ENV, "Last.fm API key", "Enables Last.fm artwork lookup when set.", "text", "images"},
+	{settings.LASTFM_API_KEY_ENV, "Last.fm API key", "Fetches artwork from Last.fm with an API key whose owner has Last.fm Pro.", "text", "images"},
 	{settings.SUBSONIC_URL_ENV, "Subsonic URL", "Server used to find artists, albums and artwork.", "text", "subsonic"},
 	{settings.SUBSONIC_PARAMS_ENV, "Subsonic parameters", "Query parameters used to access the server: apiKey, or u, t and s.", "text", "subsonic"},
 	{settings.FORCE_TZ, "Application time zone", "IANA time zone, for example America/Sao_Paulo. Leave empty for automatic selection.", "text", "general"},

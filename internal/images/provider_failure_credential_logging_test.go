@@ -73,9 +73,8 @@ func TestProviderFailureDoesNotLogCredentials(t *testing.T) {
 	ctx := logger.NewContext(&l)
 	c := &LastFMClient{baseUrl: server.URL, apiKey: "fictional-api-secret", requestQueue: queue.NewRequestQueue(100, 100)}
 	defer c.Shutdown()
-	var output map[string]any
-	if err := c.getEntity(ctx, url.Values{"method": {"artist.getInfo"}}, &output); err == nil {
-		t.Fatal("expected upstream error")
+	if _, err := c.getEntity(ctx, url.Values{"method": {"artist.getInfo"}}); err == nil || bytes.Contains([]byte(err.Error()), []byte(c.apiKey)) {
+		t.Fatal("expected a sanitized upstream error")
 	}
 	// A closed local listener deterministically returns a transport error containing the URL internally.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -87,8 +86,8 @@ func TestProviderFailureDoesNotLogCredentials(t *testing.T) {
 	c.baseUrl = "http://" + address
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	if err := c.getEntity(ctx, url.Values{"method": {"artist.getInfo"}}, &output); err == nil {
-		t.Fatal("expected transport error")
+	if _, err := c.getEntity(ctx, url.Values{"method": {"artist.getInfo"}}); err == nil || bytes.Contains([]byte(err.Error()), []byte(c.apiKey)) {
+		t.Fatal("expected a sanitized transport error")
 	}
 	if bytes.Contains(logs.Bytes(), []byte("fictional-api-secret")) {
 		t.Fatal("credential appeared in logs")

@@ -54,6 +54,7 @@ func TestRegistriesKeepTheirOwnSettings(t *testing.T) {
 		require.Equal(t, []string{"1.13.0"}, subsonic.URL.Query()["v"], "the parameters are still normalized")
 		lastfm := requests["ws.audioscrobbler.com"]
 		require.NotNil(t, lastfm)
+		require.Equal(t, "https", lastfm.URL.Scheme)
 		require.Equal(t, "key-"+name, lastfm.URL.Query().Get("api_key"))
 		require.NotNil(t, requests["api.deezer.com"])
 	}

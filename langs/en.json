@@ -907,7 +907,7 @@
   "admin.setting.DISABLE_COVER_ART_ARCHIVE.label": "Disable Cover Art Archive",
   "admin.setting.DISABLE_COVER_ART_ARCHIVE.description": "Disables the Cover Art Archive provider.",
   "admin.setting.LASTFM_API_KEY.label": "Last.fm API key",
-  "admin.setting.LASTFM_API_KEY.description": "Enables Last.fm artwork lookup when set.",
+  "admin.setting.LASTFM_API_KEY.description": "Fetches artwork from Last.fm with an API key whose owner has Last.fm Pro.",
   "admin.setting.SUBSONIC_URL.label": "Subsonic URL",
   "admin.setting.SUBSONIC_URL.description": "Server used to find artists, albums and artwork.",
   "admin.setting.SUBSONIC_PARAMS.label": "Subsonic parameters",

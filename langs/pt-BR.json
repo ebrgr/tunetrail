@@ -907,7 +907,7 @@
   "admin.setting.DISABLE_COVER_ART_ARCHIVE.label": "Desativar Cover Art Archive",
   "admin.setting.DISABLE_COVER_ART_ARCHIVE.description": "Desativa o provedor de capas Cover Art Archive.",
   "admin.setting.LASTFM_API_KEY.label": "Chave de API Last.fm",
-  "admin.setting.LASTFM_API_KEY.description": "Habilita a busca de imagens no Last.fm quando preenchida.",
+  "admin.setting.LASTFM_API_KEY.description": "Busca imagens no Last.fm com uma chave de API cujo titular tem Last.fm Pro.",
   "admin.setting.SUBSONIC_URL.label": "URL Subsonic",
   "admin.setting.SUBSONIC_URL.description": "Servidor usado para buscar artistas, álbuns e capas.",
   "admin.setting.SUBSONIC_PARAMS.label": "Parâmetros Subsonic",

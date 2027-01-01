@@ -362,7 +362,7 @@ streaks use local calendar days. Weekly activity begins on Monday.
 ##### TUNETRAIL_LASTFM_API_KEY
 
 - Required: `false`
-- Description: Your LastFM API key, which will be used for fetching images if provided. You can get an API key [here](https://www.last.fm/api/authentication),
+- Description: [Last.fm API key](https://www.last.fm/api/authentication) for artist and album images. The account that owns the key must have an active Last.fm Pro subscription. If Last.fm rejects the key with a Pro-required error, TuneTrail logs a warning and skips Last.fm image lookups until the next restart.
 
 ##### TUNETRAIL_SKIP_IMPORT
 

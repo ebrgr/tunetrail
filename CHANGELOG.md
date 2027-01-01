@@ -10,6 +10,10 @@
 - An idle server wakes up about half as often, because the task that runs ListenBrainz reconciliation imports now sleeps until you confirm one (#156).
 - The Docker health check, which runs every 30 seconds, uses much less CPU, because it no longer prepares a password hash that only sign-in needs (#156).
 
+### Fixed
+
+- Last.fm image lookups use HTTPS and stop until the next restart if the key requires Last.fm Pro. TuneTrail logs one warning and continues using other image sources (#116).
+
 ### Removed
 
 - The `TUNETRAIL_FETCH_IMAGES_DURING_IMPORT` setting, which had no effect; a server that still defines it starts normally, and you can delete it from your configuration (#155).
