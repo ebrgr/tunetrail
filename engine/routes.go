@@ -25,7 +25,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
-	"github.com/go-chi/httprate"
 )
 
 // bindRoutes composes Go documents, actions and JSON routes with their startup services.
@@ -76,13 +75,13 @@ func bindRoutes(
 	r.With(chimiddleware.RequestSize(5<<20), handlers.ImageAccess(db)).
 		Get("/image/profile/{profile_id}/{image_id}/{filename}", image)
 
-	// The administration login keeps the global brute-force budget.
+	// The administration login is limited by client and for the whole server (#115).
 	loginLimit := func(h http.Handler) http.Handler { return h }
 	if !cfg.RateLimitDisabled() {
-		loginLimit = httprate.Limit(10, time.Minute, httprate.WithLimitHandler(func(w http.ResponseWriter, r *http.Request) {
+		loginLimit = middleware.LoginLimit(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
 			http.Error(w, `{"error":"too many requests"}`, http.StatusTooManyRequests)
-		}))
+		})
 	}
 	r.Route("/apis/tunetrail/v1", func(r chi.Router) {
 		// Preserve the stable reads' default method response alongside retired mutation URLs.

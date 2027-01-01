@@ -129,6 +129,10 @@ HTTPS over untrusted networks.
 - The cover route answers `404` when the track has no artwork. Artwork added
   after the track started shows up with the next change of token.
 
+Limits per IP address count a whole `/64` network as one address for IPv6. Behind a
+reverse proxy, set [`TUNETRAIL_TRUSTED_PROXIES`](/reference/configuration/#tunetrail_trusted_proxies);
+otherwise everyone behind it shares them.
+
 These routes share a limit of 30 requests per 10 seconds per IP address, separate
 from the ListenBrainz limit used by submissions. Over the limit they return
 `429`; polling every 2 or 3 seconds is enough.

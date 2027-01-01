@@ -3,7 +3,6 @@ package webui
 import (
 	"bytes"
 	"html/template"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
+	"github.com/ebrgr/tunetrail/internal/httpx"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/models"
@@ -36,12 +36,8 @@ func (h *Pages) serveEvents(w http.ResponseWriter, r *http.Request, profile int3
 	}
 	// ISSUE-392: the frame writer is shared with the network display stream.
 	send := utils.EventSender(w)
-	client, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		client = r.RemoteAddr
-	}
 	// Subscribe before the first read so no change can fall in between.
-	signal, release, ok := listening.Subscribe(profile, client)
+	signal, release, ok := listening.Subscribe(profile, httpx.ClientKey(r))
 	if !ok {
 		// EventSource gives up on a non-200 answer, so a full server asks it to wait.
 		send("retry: 60000\n\n")

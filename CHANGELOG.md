@@ -4,6 +4,7 @@
 
 ### Changed
 
+- **Behind a reverse proxy, set the new `TUNETRAIL_TRUSTED_PROXIES`** to the proxy's address; until then, everyone behind it shares the same limits for sign-in, API requests and live updates (#115).
 - Artist and album pages wait longer between repeated automatic searches when no image is found (#114).
 - File imports match artist names that differ only in letter case faster on large catalogs (#114).
 - Large ListenBrainz reconciliation imports use less CPU and memory while waiting for listens to be processed (#114).
@@ -13,6 +14,10 @@
 ### Fixed
 
 - Last.fm image lookups use HTTPS and stop until the next restart if the key requires Last.fm Pro. TuneTrail logs one warning and continues using other image sources (#116).
+
+### Security
+
+- Sign-in attempts are now limited by client address, so one client can no longer keep everyone else from signing in, and client addresses in request headers are accepted only from proxies you trust (#115).
 
 ### Removed
 

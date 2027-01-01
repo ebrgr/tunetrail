@@ -126,8 +126,8 @@ Layer 1 and the `/stats` extension use JSON errors such as
 OPTIONS, `Cache-Control: private, no-store` and `Vary: Authorization`.
 The legacy session fallback also varies on Cookie.
 
-ListenBrainz routes share a default budget of 30 requests per client IP per
-10-second fixed window and return 429 when exhausted. Responses expose
+ListenBrainz routes share a default budget of 30 requests per client IP (per
+`/64` network for IPv6) per 10-second fixed window and return 429 when exhausted. Responses expose
 `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (Unix seconds)
 and `X-RateLimit-Reset-In` (seconds). Counters are per server process, reset on
 restart, and are disabled by the existing `DISABLE_RATE_LIMIT` option.

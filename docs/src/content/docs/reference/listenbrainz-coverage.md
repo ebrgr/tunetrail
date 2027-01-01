@@ -19,7 +19,7 @@ the [dashboard reading API](/reference/dashboard-api/) and the
   gets 404. Public profiles ignore the key that was sent.
 - Statistics are calculated on demand from the local database, so they never
   come from a background snapshot.
-- Requests are limited to 30 per IP in each 10-second window, shared by all routes.
+- Requests are limited to 30 per IP (per `/64` network for IPv6) in each 10-second window, shared by all routes.
 - Routes that are not implemented answer 404 or 405 in the ListenBrainz error format.
 
 ## Core

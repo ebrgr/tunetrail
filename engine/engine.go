@@ -270,10 +270,8 @@ func Run(
 	mux.Use(middleware.WithRequestID)
 	mux.Use(middleware.Logger(l))
 	mux.Use(chimiddleware.Recoverer)
-	// ISSUE-319: chi deprecates RealIP because clients can forge these headers; upgrading
-	// chi does not change that. Only the per-client live stream cap trusts the address
-	// (the login limit uses one global bucket), and the total stream cap still applies.
-	mux.Use(chimiddleware.RealIP) //nolint:staticcheck // SA1019: known limit, explained above (ISSUE-319)
+	// The limits per client read RemoteAddr, which only a configured proxy can change (#115).
+	mux.Use(middleware.ClientAddress(cfg.TrustedProxies(), l))
 	// Shutdown does not cancel active requests, so live streams get their own signal (ISSUE-084).
 	streamCtx, stopStreams := context.WithCancel(ctx)
 	defer stopStreams()

@@ -37,6 +37,11 @@ your reverse proxy with HTTPS or explicitly set `TUNETRAIL_HOST_BIND` to the hos
 address you intend to expose. The container's internal API binds to all container
 interfaces, independently of this host setting.
 
+Behind a reverse proxy, set `TUNETRAIL_TRUSTED_PROXIES` in `deploy/.env` to the address from
+which the proxy reaches TuneTrail. Without it, everyone behind the proxy shares the same limits
+for sign-in attempts, API requests and live updates. See
+[the installation guide](docs/src/content/docs/guides/installation.md#behind-a-reverse-proxy).
+
 ## Update an existing deployment environment
 
 Before using the new Compose file, stop the existing project with its old file:

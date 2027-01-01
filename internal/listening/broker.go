@@ -10,7 +10,7 @@ import (
 )
 
 // Fixed ceilings for open live streams (ISSUE-084). The total one exists because
-// the client address comes from forwardable headers and can be forged.
+// one person can use many addresses. Callers name the client with httpx.ClientKey (#115).
 const (
 	MaxStreamsPerClient = 8
 	MaxStreams          = 64

@@ -124,7 +124,7 @@ func CurrentName(key string) string {
 // Removed settings stay listed for the same reason: their presence is still
 // checked for the startup notice, under their literal names (ISSUE-197).
 func EnvironmentNames() []string {
-	keys := append([]string{WEB_UI_ENV, DATABASE_URL_ENV, SQLITE_ENABLED}, aliasedKeys...)
+	keys := append([]string{WEB_UI_ENV, DATABASE_URL_ENV, SQLITE_ENABLED, TRUSTED_PROXIES_ENV}, aliasedKeys...)
 	for k := range managedDefaults {
 		if strings.HasPrefix(k, "TUNETRAIL_ENRICHMENT_") {
 			keys = append(keys, k)

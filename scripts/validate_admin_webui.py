@@ -216,7 +216,7 @@ def rate_limit(binary,root,html_first):
     server=Server(binary,root,environment={'KOITO_WEB_UI':'go','TUNETRAIL_DISABLE_RATE_LIMIT':'false'})
     try:
         server.start();f=Forms(server);token=f.token()
-        # Distinct usernames still consume the single global ten-attempt allowance.
+        # Distinct usernames still consume the ten-attempt allowance of one client address.
         for i in range(10):
             f.request('POST','/admin/login',{'csrf_token':token,'username':f'missing-{i}','password':'wrong-password'},expected=401)
         _, headers = f.request('POST','/admin/login',{'csrf_token':token,'username':'default','password':'wrong-password'},expected=429)

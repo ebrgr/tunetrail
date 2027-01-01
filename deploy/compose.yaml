@@ -11,6 +11,8 @@ services:
       TUNETRAIL_DEFAULT_USERNAME: ${TUNETRAIL_ADMIN_USERNAME:-admin}
       TUNETRAIL_DEFAULT_PASSWORD: ${TUNETRAIL_ADMIN_PASSWORD:?Set TUNETRAIL_ADMIN_PASSWORD in deploy/.env before starting}
       TUNETRAIL_SKIP_IMPORT: "true"
+      # Reverse proxies allowed to say who the client is; empty without a proxy (#115).
+      TUNETRAIL_TRUSTED_PROXIES: ${TUNETRAIL_TRUSTED_PROXIES:-}
       TZ: ${TUNETRAIL_TIMEZONE:-Etc/UTC}
     volumes:
       # /etc/tunetrail is the default configuration and data directory inside the image.

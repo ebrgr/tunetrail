@@ -3,6 +3,7 @@ package cfg
 import (
 	"fmt"
 	"maps"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -79,6 +80,7 @@ type config struct {
 	skipImport           bool
 	allowedOrigins       []string
 	disableRateLimit     bool
+	trustedProxies       []netip.Prefix // #115
 	importThrottleMs     int
 	userAgent            string
 	importBefore         time.Time
@@ -252,6 +254,12 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	cfg.relayHTTP = parseBool(getenv(RelayAllowHTTPKey))
 	cfg.relayPrivate = parseBool(getenv(RelayAllowPrivateKey))
 	cfg.disableRateLimit = parseBool(getenv(DISABLE_RATE_LIMIT_ENV))
+	// An unreadable list stops the startup: ignoring it would silently put everyone behind the proxy
+	// under one shared limit (#115).
+	cfg.trustedProxies, err = parseTrustedProxies(getenv(TRUSTED_PROXIES_ENV))
+	if err != nil {
+		return nil, err
+	}
 
 	// Preserve legacy environment parsing: only case-insensitive "true" enables JSON logs.
 	cfg.structuredLogging = parseBool(getenv(ENABLE_STRUCTURED_LOGGING_ENV))

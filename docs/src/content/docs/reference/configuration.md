@@ -372,7 +372,22 @@ streaks use local calendar days. Weekly activity begins on Monday.
 ##### TUNETRAIL_DISABLE_RATE_LIMIT
 
 - Default: `false`
-- Description: When enabled, disables the `/admin/login` rate limiter and the ListenBrainz API request limiter. Legacy `/apis/web/v1/login` has been removed; scripts must use the HTML login form and its CSRF cookie and token.
+- Description: When enabled, disables both sign-in limits (10 attempts per minute for each client and 100 for the whole server) and the ListenBrainz API request limiter. Legacy `/apis/web/v1/login` has been removed; scripts must use the HTML login form and its CSRF cookie and token.
+
+##### TUNETRAIL_TRUSTED_PROXIES
+
+- Default: empty
+- Description: The reverse proxies that TuneTrail trusts to say who the client is, as a comma-separated list of IP addresses and networks. Example: `127.0.0.1,172.18.0.0/16`. Without a reverse proxy, leave it empty. It is read only from the environment, not from `conf.toml`, and needs a restart.
+
+Some limits are counted per client address: sign-in attempts, requests to the ListenBrainz and display APIs, and open live updates. Behind a reverse proxy, every connection comes from the proxy, so without this setting **everyone behind it shares one limit**. With it, TuneTrail reads the client address from the `X-Forwarded-For` header that the proxy sends.
+
+- The header counts only when the connection comes from a listed address. It is read from the end, and the first address that is not a listed proxy is the client. With several proxies in a row, list all of them.
+- `X-Real-IP`, `True-Client-IP` and `Forwarded` are always ignored.
+- IPv6 clients are counted by network (`/64`), because one connection usually has a whole network of addresses.
+- List only your proxies, not your whole home network: a device inside a listed network can choose the address it is counted under.
+- An invalid item, or one that includes every address, such as `0.0.0.0/0`, stops the startup with a message.
+
+If you do not know the address of your proxy, open TuneTrail through it once and look at the log: TuneTrail writes one warning with the address when the header arrives from a local or private address that is not listed. See [Behind a reverse proxy](/guides/installation/#behind-a-reverse-proxy) for an example.
 
 ##### TUNETRAIL_THROTTLE_IMPORTS_MS
 

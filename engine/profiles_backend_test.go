@@ -88,7 +88,7 @@ func (a *profileTestApp) settlePlayback(t *testing.T) {
 
 func (a *profileTestApp) request(method, url, body, key string, admin bool) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "http://koito.test"+url, strings.NewReader(body))
-	r.RemoteAddr = fmt.Sprintf("[2001:db8::%x]:1234", profileRequestSequence.Add(1))
+	r.RemoteAddr = fmt.Sprintf("[2001:db8:0:%x::1]:1234", profileRequestSequence.Add(1))
 	r.Header.Set("Content-Type", "application/json")
 	if key != "" {
 		r.Header.Set("Authorization", "Token "+key)

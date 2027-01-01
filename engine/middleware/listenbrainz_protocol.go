@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"errors"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/httpx"
 	"github.com/ebrgr/tunetrail/internal/listenbrainz"
 )
 
@@ -59,10 +59,7 @@ func listenBrainzBudget(limit int, window time.Duration, now func() time.Time, e
 				next.ServeHTTP(w, r)
 				return
 			}
-			host, _, err := net.SplitHostPort(r.RemoteAddr)
-			if err != nil {
-				host = r.RemoteAddr
-			}
+			client := httpx.ClientKey(r)
 			// Sample the clock under the lock so a delayed request cannot reset a newer bucket.
 			mu.Lock()
 			current := now().Unix()
@@ -72,8 +69,8 @@ func listenBrainzBudget(limit int, window time.Duration, now func() time.Time, e
 				reset = boundary
 				clear(counts)
 			}
-			counts[host]++
-			used := counts[host]
+			counts[client]++
+			used := counts[client]
 			mu.Unlock()
 			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(limit))
 			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(max(limit-used, 0)))

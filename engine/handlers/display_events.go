@@ -3,12 +3,12 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"time"
 
 	"github.com/ebrgr/tunetrail/engine/middleware"
 	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/httpx"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/utils"
@@ -40,12 +40,8 @@ func DisplayEventsHandler(store displayEventsStore, done <-chan struct{}) http.H
 		if r.Method == http.MethodHead {
 			return
 		}
-		client, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			client = r.RemoteAddr
-		}
 		// Subscribe before the first read so no change can fall in between.
-		signal, release, ok := listening.SubscribeDevice(profile, client)
+		signal, release, ok := listening.SubscribeDevice(profile, httpx.ClientKey(r))
 		if !ok {
 			w.Header().Set("Retry-After", "60")
 			utils.WriteError(w, "too many open streams", http.StatusServiceUnavailable)

@@ -254,15 +254,17 @@ by Authorization. This protects private and token-bearing responses. CORS allows
 `*`, Authorization and Content-Type, with a 21600-second preflight lifetime.
 `OPTIONS` succeeds without a token or rate-limit charge.
 
-The default request budget is 30 per IP per fixed 10-second window, shared
-by the ListenBrainz routes. Responses include `X-RateLimit-Limit`, `Remaining`, `Reset`
+The default request budget is 30 per IP (per `/64` network for IPv6) per fixed
+10-second window, shared by the ListenBrainz routes. Behind a reverse proxy, set
+[`TUNETRAIL_TRUSTED_PROXIES`](/reference/configuration/#tunetrail_trusted_proxies);
+otherwise everyone behind it shares one budget. Responses include `X-RateLimit-Limit`, `Remaining`, `Reset`
 (Unix seconds) and `Reset-In` (seconds), with CORS exposure headers. Exceeding
 the budget returns 429 in the same JSON error envelope. Follow `Reset-In`
 before retrying. As with the official server's defaults, ordinary keys do not
 change the IP budget. TuneTrail has no upstream token whitelist or Redis counter
 service: counters are local to the server process and reset on restart. Separate
 processes do not share a budget. `TUNETRAIL_DISABLE_RATE_LIMIT=true` disables
-both this limit and the login limiter.
+both this limit and the sign-in limits.
 
 ### Derived recording MSIDs
 

@@ -47,24 +47,22 @@ func TestOrdinaryLoginKeepsAdminRoutesClosed(t *testing.T) {
 	require.ErrorIs(t, err, admin.ErrUnauthorized)
 }
 
-// TestMalformedLoginAttemptsShareGlobalBudget proves HTML preserves the original ten-attempt budget.
-func TestMalformedLoginAttemptsShareGlobalBudget(t *testing.T) {
+// TestMalformedLoginAttemptsShareClientBudget proves that invalid bodies count before authentication and
+// across accounts, for one client address and not for the others (#115).
+func TestMalformedLoginAttemptsShareClientBudget(t *testing.T) {
 	a := newProfileTestApp(t)
-	for range 10 {
-		path := "/admin/login"
-		// Invalid bodies count before authentication, across accounts and client addresses.
-		r := httptest.NewRequest("POST", "http://koito.test"+path, strings.NewReader(`{}`))
-		r.RemoteAddr = "192.0.2.1:1234"
+	attempt := func(address, body string) int {
+		r := httptest.NewRequest("POST", "http://koito.test/admin/login", strings.NewReader(body))
+		r.RemoteAddr = address
 		w := httptest.NewRecorder()
 		a.router.ServeHTTP(w, r)
-		require.NotEqual(t, http.StatusTooManyRequests, w.Code)
+		return w.Code
 	}
-	r := httptest.NewRequest("POST", "http://koito.test/admin/login", strings.NewReader(`{"username":"another-account"}`))
-	r.RemoteAddr = "198.51.100.2:9876"
-	w := httptest.NewRecorder()
-	a.router.ServeHTTP(w, r)
-	require.Equal(t, http.StatusTooManyRequests, w.Code)
-
+	for range 10 {
+		require.NotEqual(t, http.StatusTooManyRequests, attempt("192.0.2.1:1234", `{}`))
+	}
+	require.Equal(t, http.StatusTooManyRequests, attempt("192.0.2.1:9876", `{"username":"another-account"}`))
+	require.NotEqual(t, http.StatusTooManyRequests, attempt("198.51.100.2:9876", `{"username":"another-account"}`))
 }
 
 // TestOrdinaryHTMLLoginAndSessionScopedLogout prevents a non-admin cookie from trapping a browser at a forbidden page.
