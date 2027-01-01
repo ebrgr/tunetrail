@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"sync/atomic"
 
 	"github.com/ebrgr/tunetrail/internal/logger"
@@ -22,7 +21,6 @@ type LastFMClient struct {
 	baseUrl      string
 	userAgent    string
 	requestQueue *queue.RequestQueue
-	requestMu    sync.Mutex
 	disabled     atomic.Bool
 }
 
@@ -65,7 +63,9 @@ func NewLastFMClient(apiKey, userAgent string) *LastFMClient {
 // Shutdown cancels pending provider requests.
 func (c *LastFMClient) Shutdown() { c.requestQueue.Shutdown() }
 
-// getEntity checks for a Pro refusal before allowing another queued request to leave.
+// getEntity sends nothing once Last.fm has refused the key for not being Pro (#116).
+// Requests already in flight at that moment finish on their own, so a slow answer never
+// holds back the other lookups.
 func (c *LastFMClient) getEntity(ctx context.Context, params url.Values) (*lastFMResponse, error) {
 	if c.disabled.Load() {
 		return nil, errLastFMDisabled
@@ -87,15 +87,9 @@ func (c *LastFMClient) getEntity(ctx context.Context, params url.Values) (*lastF
 
 	var entity lastFMResponse
 	result := <-c.requestQueue.EnqueueContext(ctx, func(jobCtx context.Context, client *http.Client) queue.RequestResult {
-		// The queue runs callbacks concurrently. Hold the lock through response decoding
-		// so even a callback that has already left the queue sees the refusal before sending.
-		c.requestMu.Lock()
-		defer c.requestMu.Unlock()
+		// The refusal may have arrived while this request waited in the queue.
 		if c.disabled.Load() {
 			return queue.RequestResult{Err: errLastFMDisabled}
-		}
-		if err := jobCtx.Err(); err != nil {
-			return queue.RequestResult{Err: err}
 		}
 		resp, err := client.Do(req.WithContext(jobCtx))
 		if err != nil {
@@ -117,9 +111,15 @@ func (c *LastFMClient) getEntity(ctx context.Context, params url.Values) (*lastF
 
 		decodeErr := json.Unmarshal(body, &entity)
 		if decodeErr == nil && entity.Error == lastFMProRequired {
-			c.disabled.Store(true)
-			logger.FromContext(jobCtx).Warn().Msg("The Last.fm API key needs Last.fm Pro. Last.fm images are disabled until the next restart.")
+			// Several requests in flight can be refused together: only the first one warns.
+			if c.disabled.CompareAndSwap(false, true) {
+				logger.FromContext(jobCtx).Warn().Msg("The Last.fm API key needs Last.fm Pro. Last.fm images are disabled until the next restart.")
+			}
 			return queue.RequestResult{Err: errLastFMDisabled}
+		}
+		if decodeErr == nil && entity.Error != 0 {
+			// Left to the caller below: an answer such as "not found" is not a failure to log.
+			return queue.RequestResult{}
 		}
 		if resp.StatusCode >= http.StatusBadRequest {
 			return queue.RequestResult{Err: fmt.Errorf("Last.fm returned HTTP %d", resp.StatusCode)}
@@ -127,14 +127,18 @@ func (c *LastFMClient) getEntity(ctx context.Context, params url.Values) (*lastF
 		if decodeErr != nil {
 			return queue.RequestResult{Err: errors.New("Last.fm response is not valid JSON")}
 		}
-		if entity.Error != 0 {
-			// API error messages can echo request parameters, including the key.
-			return queue.RequestResult{Err: fmt.Errorf("Last.fm API error %d", entity.Error)}
-		}
 		return queue.RequestResult{}
 	})
 	if result.Err != nil {
+		// The errors above never carry the URL, which holds the API key.
+		if !errors.Is(result.Err, errLastFMDisabled) && ctx.Err() == nil {
+			logger.FromContext(ctx).Err(result.Err).Msg("Last.fm request failed")
+		}
 		return nil, result.Err
+	}
+	if entity.Error != 0 {
+		// API error messages can echo request parameters, including the key.
+		return nil, fmt.Errorf("Last.fm API error %d", entity.Error)
 	}
 	return &entity, nil
 }

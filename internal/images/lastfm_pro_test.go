@@ -2,6 +2,7 @@ package images
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -132,17 +133,56 @@ func TestLastFMProRefusalStopsQueuedLookups(t *testing.T) {
 	})
 }
 
+// TestLastFMRequestsInFlightWarnOnce proves that a slow answer does not hold back the next
+// request, and that several refusals arriving together log a single warning.
+func TestLastFMRequestsInFlightWarnOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var calls atomic.Int32
+		original := http.DefaultTransport
+		http.DefaultTransport = recordingTransport(func(r *http.Request) (*http.Response, error) {
+			calls.Add(1)
+			<-release
+			return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader(`{"error":33}`)), Request: r}, nil
+		})
+		defer func() { http.DefaultTransport = original }()
+
+		client := &LastFMClient{baseUrl: lastFMApiBaseUrl, requestQueue: queue.NewRequestQueue(5, 5)}
+		defer client.Shutdown()
+		var logs bytes.Buffer
+		log := zerolog.New(zerolog.SyncWriter(&logs)).Level(zerolog.InfoLevel)
+		ctx := logger.NewContext(&log)
+
+		var lookups sync.WaitGroup
+		for range 3 {
+			lookups.Go(func() {
+				_, err := client.GetAlbumImage(ctx, nil, "Fixture artist", "Fixture record")
+				if !errors.Is(err, errLastFMDisabled) {
+					t.Errorf("unexpected error: %v", err)
+				}
+			})
+		}
+		synctest.Wait()
+		require.EqualValues(t, 3, calls.Load(), "requests must not wait for each other")
+		close(release)
+		lookups.Wait()
+		require.Equal(t, 1, strings.Count(logs.String(), "Last.fm Pro"))
+		require.NotContains(t, logs.String(), `"level":"error"`)
+	})
+}
+
 // TestLastFMOtherErrorsKeepProviderEnabled verifies name fallback after ordinary upstream failures.
 func TestLastFMOtherErrorsKeepProviderEnabled(t *testing.T) {
 	for _, failure := range []struct {
 		name   string
 		status int
 		body   string
+		logged bool // failures of the service are logged at the default level; API answers are not
 	}{
-		{"not found", http.StatusOK, `{"error":6}`},
-		{"invalid key", http.StatusForbidden, `{"error":10}`},
-		{"rate limited", http.StatusTooManyRequests, `{"error":29}`},
-		{"server failure", http.StatusServiceUnavailable, "temporary failure"},
+		{"not found", http.StatusOK, `{"error":6}`, false},
+		{"invalid key", http.StatusForbidden, `{"error":10}`, false},
+		{"rate limited", http.StatusTooManyRequests, `{"error":29}`, false},
+		{"server failure", http.StatusServiceUnavailable, "temporary failure", true},
 	} {
 		t.Run(failure.name, func(t *testing.T) {
 			const cover = "https://fixture.invalid/cover"
@@ -168,9 +208,12 @@ func TestLastFMOtherErrorsKeepProviderEnabled(t *testing.T) {
 			client.baseUrl = server.URL
 			defer client.Shutdown()
 
-			got, err := client.GetAlbumImage(t.Context(), &id, "Fixture artist", "Fixture record")
+			var logs bytes.Buffer
+			log := zerolog.New(&logs).Level(zerolog.InfoLevel)
+			got, err := client.GetAlbumImage(logger.NewContext(&log), &id, "Fixture artist", "Fixture record")
 			require.NoError(t, err)
 			require.Equal(t, cover, got)
+			require.Equal(t, failure.logged, strings.Contains(logs.String(), "Last.fm request failed"))
 		})
 	}
 }
