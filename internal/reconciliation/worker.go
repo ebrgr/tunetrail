@@ -58,15 +58,74 @@ func updateOutcome(j *Job) {
 	}
 }
 
-// Advance admits at most 200 rows and releases the profile lock between durable checkpoints.
-// It never needs the ListenBrainz token, a user session, or any network access.
+// workerJob belongs to one worker and is accessed under the profile lock. Holding the
+// descriptor prevents inode reuse when a separate manager atomically replaces job.json.
+type workerJob struct {
+	file             *os.File
+	info             os.FileInfo
+	job              Job
+	nextReceiptCheck time.Time
+	receiptDelay     time.Duration
+}
+
+// reset drops the checkpoint after a write, a load failure or the removal of its work marker.
+func (w *workerJob) reset() {
+	if w.file != nil {
+		_ = w.file.Close() // The descriptor is read-only.
+	}
+	*w = workerJob{}
+}
+
+// load checks the file under the same profile lock used by every manager writing it.
+func (w *workerJob) load(dir string) error {
+	path := filepath.Join(dir, "job.json")
+	info, err := os.Lstat(path)
+	if err == nil && w.info != nil && os.SameFile(w.info, info) &&
+		info.Size() == w.info.Size() && info.ModTime().Equal(w.info.ModTime()) {
+		return nil
+	}
+	w.reset()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	w.file, err = openState(path)
+	if err != nil {
+		return err
+	}
+	if err := readJSONFile(w.file, &w.job); err != nil {
+		return err
+	}
+	if err := validateJob(w.job); err != nil {
+		return err
+	}
+	w.info = info
+	return nil
+}
+
+// save drops the cached revision even when publishing the next checkpoint returns an error.
+func (w *workerJob) save(dir string, j Job) error {
+	w.reset()
+	return saveJob(dir, j)
+}
+
+// Advance performs one immediate local step, without reusing an earlier checkpoint.
 func (m Manager) Advance(ctx context.Context, p int32) (bool, error) {
+	var w workerJob
+	defer w.reset()
+	return m.advance(ctx, p, &w)
+}
+
+// advance admits at most 200 rows and releases the profile lock between durable checkpoints.
+func (m Manager) advance(ctx context.Context, p int32, w *workerJob) (bool, error) {
 	active := false
 	err := m.withProfile(ctx, p, func(dir string) error {
-		j, err := readJob(dir)
-		if err != nil {
+		if err := w.load(dir); err != nil {
 			return err
 		}
+		j := w.job
 		if j.ID != "" && j.Profile != p {
 			return ErrChanged
 		}
@@ -74,6 +133,9 @@ func (m Manager) Advance(ctx context.Context, p int32) (bool, error) {
 			return removeWork(dir)
 		}
 		active = true
+		if m.clock().Before(w.nextReceiptCheck) {
+			return nil
+		}
 		chosen := chosenKeys(j)
 		if len(j.Chosen) == 0 {
 			for _, e := range j.Entries {
@@ -123,7 +185,7 @@ func (m Manager) Advance(ctx context.Context, p int32) (bool, error) {
 				}
 			}
 			j.Done += len(results)
-			return saveJob(dir, j)
+			return w.save(dir, j)
 		}
 		var ids []string
 		for _, e := range j.Entries {
@@ -149,17 +211,23 @@ func (m Manager) Advance(ctx context.Context, p int32) (bool, error) {
 		if j.Finished >= j.Total {
 			j.Phase = "complete"
 			j.Updated = m.clock()
-			if err := saveJob(dir, j); err != nil {
+			if err := w.save(dir, j); err != nil {
 				return err
 			}
 			active = false
 			return removeWork(dir)
 		}
 		if oldImported != j.Imported || oldFinished != j.Finished {
-			return saveJob(dir, j)
+			return w.save(dir, j)
 		}
+		// Back off only while durable receipts are unchanged. A new checkpoint resets the delay.
+		w.receiptDelay = min(max(workPace, 2*w.receiptDelay), 8*workPace)
+		w.nextReceiptCheck = m.clock().Add(w.receiptDelay)
 		return nil
 	})
+	if err != nil || !active {
+		w.reset()
+	}
 	return active, err
 }
 
@@ -186,8 +254,8 @@ func (m Manager) profiles() ([]int32, error) {
 	return ids, nil
 }
 
-// recoverWork recreates markers once at startup for older manifests interrupted during import.
-func (m Manager) recoverWork(ctx context.Context) {
+// recoverWork recreates legacy markers once at startup and hands the decoded checkpoint to scan.
+func (m Manager) recoverWork(ctx context.Context, jobs map[int32]*workerJob) {
 	// The first scan of Run reports an unreadable folder and keeps retrying it.
 	ids, _ := m.profiles()
 	for _, p := range ids {
@@ -195,15 +263,29 @@ func (m Manager) recoverWork(ctx context.Context) {
 			return
 		}
 		err := m.withProfile(ctx, p, func(dir string) error {
-			j, err := readJob(dir)
-			if err != nil {
+			marker := filepath.Join(dir, "work.json")
+			// The first scan will read any checkpoint that already has a marker.
+			if _, err := os.Lstat(marker); !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
+			job := &workerJob{}
+			defer func() {
+				if jobs[p] != job {
+					job.reset()
+				}
+			}()
+			if err := job.load(dir); err != nil {
+				return err
+			}
+			j := job.job
 			if j.Profile != p && j.ID != "" {
 				return ErrChanged
 			}
 			if j.Phase == "importing" {
-				return WriteJSON(filepath.Join(dir, "work.json"), workMarker{ID: j.ID})
+				if err := WriteJSON(marker, workMarker{ID: j.ID}); err != nil {
+					return err
+				}
+				jobs[p] = job
 			}
 			return nil
 		})
@@ -218,7 +300,7 @@ const workPace = time.Second
 
 // scan advances every profile with a work marker by one step. One profile's failure does not stop the
 // others, and is returned so that the caller never mistakes unreadable state for no work.
-func (m Manager) scan(ctx context.Context) (bool, error) {
+func (m Manager) scan(ctx context.Context, jobs map[int32]*workerJob) (bool, error) {
 	ids, failure := m.profiles()
 	found := false
 	for _, p := range ids {
@@ -230,11 +312,27 @@ func (m Manager) scan(ctx context.Context) (bool, error) {
 			continue
 		}
 		if err == nil {
+			job := jobs[p]
+			if job == nil {
+				job = &workerJob{}
+				jobs[p] = job
+			}
 			var active bool
-			active, err = m.Advance(ctx, p)
+			active, err = m.advance(ctx, p, job)
 			found = found || active
 		}
 		failure = errors.Join(failure, err)
+	}
+	// A marker or profile can disappear between scans. Drop any checkpoint no longer needed.
+	for p, job := range jobs {
+		if job.file == nil {
+			delete(jobs, p)
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(m.Root, "reconciliation", strconv.Itoa(int(p)), "work.json")); err != nil {
+			job.reset()
+			delete(jobs, p)
+		}
 	}
 	return found, failure
 }
@@ -247,7 +345,13 @@ func (m Manager) Run(ctx context.Context) <-chan struct{} {
 	ctx = logger.WithWorker(ctx, func(w *logger.Workers) *logger.Worker { return &w.Reconciliation })
 	go func() {
 		defer close(done)
-		m.recoverWork(ctx)
+		jobs := make(map[int32]*workerJob)
+		defer func() {
+			for _, job := range jobs {
+				job.reset()
+			}
+		}()
+		m.recoverWork(ctx, jobs)
 		for ctx.Err() == nil {
 			// Take the signal before the scan that serves it. Work saved after this point raises
 			// it again, so it cannot be lost when the worker goes to sleep.
@@ -256,7 +360,7 @@ func (m Manager) Run(ctx context.Context) <-chan struct{} {
 			default:
 			}
 			started := time.Now()
-			found, err := m.scan(ctx)
+			found, err := m.scan(ctx, jobs)
 			logger.Step(ctx, found)
 			wake, delay := m.Wake, idle.Max
 			switch {

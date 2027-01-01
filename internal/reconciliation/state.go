@@ -79,10 +79,15 @@ func readJob(dir string) (Job, error) {
 	if err != nil {
 		return j, err
 	}
+	return j, validateJob(j)
+}
+
+// validateJob checks both page reads and worker checkpoints.
+func validateJob(j Job) error {
 	if j.Version != 1 || len(j.Entries) > MaxItems || j.ID == "" || j.Account == "" {
-		return j, errors.New("invalid reconciliation job")
+		return errors.New("invalid reconciliation job")
 	}
-	return j, nil
+	return nil
 }
 
 // choices returns only remembered exclusions for the authenticated remote account.

@@ -224,19 +224,111 @@ func TestWorkerPausesAfterErrors(t *testing.T) {
 // TestScanReportsUnreadableState separates no work from a folder or a job that cannot be read.
 func TestScanReportsUnreadableState(t *testing.T) {
 	m := Manager{Root: t.TempDir(), Store: &wakeStore{}}
-	found, err := m.scan(t.Context())
+	found, err := m.scan(t.Context(), make(map[int32]*workerJob))
 	require.NoError(t, err, "no reconciliation was ever started")
 	require.False(t, found)
 
 	dir := filepath.Join(m.Root, "reconciliation", "1")
 	require.NoError(t, WriteJSON(filepath.Join(dir, "work.json"), workMarker{ID: "fictional"}))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "job.json"), []byte("{"), 0600))
-	_, err = m.scan(t.Context())
+	_, err = m.scan(t.Context(), make(map[int32]*workerJob))
 	require.Error(t, err, "a corrupt job is not an empty queue")
 	require.FileExists(t, filepath.Join(dir, "work.json"))
 
 	m.Root = t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(m.Root, "reconciliation"), nil, 0600))
-	_, err = m.scan(t.Context())
+	_, err = m.scan(t.Context(), make(map[int32]*workerJob))
 	require.Error(t, err, "an unreadable folder is not an empty queue")
+}
+
+// changingReceipts models admission finishing independently of the reconciliation worker.
+type changingReceipts struct {
+	wakeStore
+	checks int
+	ready  bool
+}
+
+func (s *changingReceipts) ReconciliationReceipts(ctx context.Context, profile int32, ids []string) (map[string]string, error) {
+	if len(ids) > 0 {
+		s.checks++
+	}
+	if s.ready {
+		return s.wakeStore.ReconciliationReceipts(ctx, profile, ids)
+	}
+	states := make(map[string]string, len(ids))
+	for _, id := range ids {
+		states[id] = "received"
+	}
+	return states, nil
+}
+
+// TestWorkerCheckpointReplacement exercises an atomic write from the separate page manager
+// during a receipt backoff, including a replacement with the same size and modification time.
+func TestWorkerCheckpointReplacement(t *testing.T) {
+	store := &changingReceipts{}
+	now := time.Now()
+	page := Manager{Root: t.TempDir(), Store: store}
+	worker := Manager{Root: page.Root, Store: store, Now: func() time.Time { return now }}
+	j := saveWakeJob(t, page, 1, "ready")
+	require.NoError(t, page.Queue(t.Context(), 1, j.ID, Confirmation(j), nil))
+	var cached workerJob
+	defer cached.reset()
+	step := func() {
+		t.Helper()
+		active, err := worker.advance(t.Context(), 1, &cached)
+		require.NoError(t, err)
+		require.True(t, active)
+		now = now.Add(workPace)
+	}
+	step() // Admission and checkpoint.
+	step()
+	step()
+	checkpoint := cached.file
+	step()
+	require.Equal(t, 2, store.checks)
+	require.Same(t, checkpoint, cached.file)
+
+	require.NoError(t, page.withProfile(t.Context(), 1, func(dir string) error {
+		disk, err := readJob(dir)
+		if err != nil {
+			return err
+		}
+		disk.ID = "fictional-next"
+		if err := saveJob(dir, disk); err != nil {
+			return err
+		}
+		return os.Chtimes(filepath.Join(dir, "job.json"), cached.info.ModTime(), cached.info.ModTime())
+	}))
+	now = now.Add(-time.Millisecond)
+	step() // This would have skipped the receipt query on the old checkpoint.
+	require.Equal(t, 3, store.checks)
+	require.Equal(t, "fictional-next", cached.job.ID)
+}
+
+// TestWorkerResumesAdmittedCheckpoint restarts after admission and resolves the existing
+// receipts without admitting the listen again.
+func TestWorkerResumesAdmittedCheckpoint(t *testing.T) {
+	root := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		store := &changingReceipts{}
+		page := Manager{Root: root, Store: store, Wake: make(chan struct{}, 1)}
+		job := saveWakeJob(t, page, 1, "ready")
+		require.NoError(t, page.Queue(t.Context(), 1, job.ID, Confirmation(job), nil))
+		stop := runWorker(t, Manager{Root: root, Store: store, Wake: page.Wake})
+		synctest.Wait()
+		stop()
+		admitted, _ := store.admissions()
+		require.Len(t, admitted, 1)
+		require.FileExists(t, filepath.Join(root, "reconciliation", "1", "work.json"))
+
+		store.ready = true
+		defer runWorker(t, Manager{Root: root, Store: store})()
+		synctest.Wait()
+		done, err := page.Load(t.Context(), 1)
+		require.NoError(t, err)
+		require.Equal(t, "complete", done.Phase)
+		require.Equal(t, 1, done.Imported)
+		admitted, _ = store.admissions()
+		require.Len(t, admitted, 1)
+	})
 }

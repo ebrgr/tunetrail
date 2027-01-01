@@ -100,11 +100,21 @@ func privateDir(dir string) error {
 
 // ReadJSON refuses oversized or linked state; a missing file is the only empty-state case.
 func ReadJSON(path string, value any) error {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0) //nolint:gosec // callers join constant or hashed names to the private profile folder
+	f, err := openState(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
+	return readJSONFile(f, value)
+}
+
+// openState opens private state without following a link.
+func openState(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) //nolint:gosec // constant or hashed names in the private profile folder
+}
+
+// readJSONFile validates and decodes an already opened state file.
+func readJSONFile(f *os.File, value any) error {
 	info, err := f.Stat()
 	if err != nil {
 		return err

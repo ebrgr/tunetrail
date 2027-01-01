@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Large ListenBrainz reconciliation imports use less CPU and memory while waiting for listens to be processed (#114).
+
 - An idle server wakes up about half as often, because the task that runs ListenBrainz reconciliation imports now sleeps until you confirm one (#156).
 - The Docker health check, which runs every 30 seconds, uses much less CPU, because it no longer prepares a password hash that only sign-in needs (#156).
 
