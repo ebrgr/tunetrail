@@ -32,6 +32,12 @@ func pageStore(t testing.TB) *sqlite.Sqlite {
 // pageStoreWithCatalog applies catalog setup before receipts link to occurrences.
 func pageStoreWithCatalog(t testing.TB, catalogSetup string) *sqlite.Sqlite {
 	t.Helper()
+	return pageStoreAt(t, catalogSetup, time.Now().Add(-time.Hour).Truncate(time.Second))
+}
+
+// pageStoreAt places the base listens at a given time, for tests that assert a fixed calendar period.
+func pageStoreAt(t testing.TB, catalogSetup string, now time.Time) *sqlite.Sqlite {
+	t.Helper()
 	if err := cfg.Load(func(string) string { return "" }, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +68,6 @@ func pageStoreWithCatalog(t testing.TB, catalogSetup string) *sqlite.Sqlite {
 			t.Fatal(err)
 		}
 	}
-	now := time.Now().Add(-time.Hour).Truncate(time.Second)
 	for _, v := range []struct {
 		p, tr int32
 		shift int

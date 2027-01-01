@@ -15,10 +15,11 @@ import (
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 )
 
-// extrasStore367 is pageStore plus testdata/extras367.sql.
+// extrasStore367 is pageStore plus testdata/extras367.sql. Its base listens stay in 2026, the year
+// these tests assert, whatever the current date is.
 func extrasStore367(t *testing.T) *sqlite.Sqlite {
 	t.Helper()
-	s := pageStore(t)
+	s := pageStoreAt(t, "", time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC))
 	sql, err := os.ReadFile("../../testdata/extras367.sql")
 	if err != nil {
 		t.Fatal(err)
