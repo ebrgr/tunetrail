@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -17,9 +18,9 @@ const (
 	// imageFetchBacklog is the global limit of waiting lookups; a full backlog drops the request.
 	imageFetchBacklog = 64
 	imageFetchTimeout = 2 * time.Minute
-	// imageFetchRetryAfter keeps page reloads from asking the providers again after a miss.
-	// It lives in memory only: the schema has no record of attempts.
+	// Repeated page searches start at the previous one-hour cooldown, then back off.
 	imageFetchRetryAfter = time.Hour
+	imageFetchRetryMax   = 8 * time.Hour
 	imageFetchMaxMisses  = 10000
 )
 
@@ -31,6 +32,20 @@ type imageFetchStore interface {
 type imageRequest struct {
 	kind string
 	id   int32
+}
+
+type imageMiss struct {
+	next  time.Time
+	delay time.Duration
+}
+
+// afterMiss doubles sequential cooldowns, or starts at one hour after a long gap.
+func (m imageMiss) afterMiss(now time.Time) imageMiss {
+	delay := imageFetchRetryAfter
+	if m.delay != 0 && now.Before(m.next.Add(imageFetchRetryMax)) {
+		delay = min(2*m.delay, imageFetchRetryMax)
+	}
+	return imageMiss{next: now.Add(delay), delay: delay}
 }
 
 // ImageFetcher looks up the image of an artist or album when its page is opened without one
@@ -47,7 +62,7 @@ type ImageFetcher struct {
 	stopped bool
 	cancel  context.CancelFunc
 	pending map[imageRequest]bool
-	missed  map[imageRequest]time.Time
+	missed  map[imageRequest]imageMiss
 	wg      sync.WaitGroup
 }
 
@@ -58,7 +73,7 @@ func NewImageFetcher(store imageFetchStore, sources *images.Registry, paused fun
 	}
 	return &ImageFetcher{
 		store: store, sources: sources, paused: paused, jobs: make(chan imageRequest, imageFetchBacklog),
-		pending: map[imageRequest]bool{}, missed: map[imageRequest]time.Time{},
+		pending: map[imageRequest]bool{}, missed: map[imageRequest]imageMiss{},
 	}
 }
 
@@ -106,7 +121,8 @@ func (f *ImageFetcher) Request(kind string, id int32) {
 	request := imageRequest{kind, id}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if !f.started || f.stopped || f.pending[request] || time.Since(f.missed[request]) < imageFetchRetryAfter {
+	// Manual searches call RefetchImage directly and never wait on this cooldown.
+	if !f.started || f.stopped || f.pending[request] || time.Now().Before(f.missed[request].next) {
 		return
 	}
 	select {
@@ -121,15 +137,19 @@ func (f *ImageFetcher) run(ctx context.Context, request imageRequest) {
 	ctx, cancel := context.WithTimeout(ctx, imageFetchTimeout)
 	defer cancel()
 	missed := false
+	found := false
 	defer func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		delete(f.pending, request)
-		if missed {
-			if len(f.missed) >= imageFetchMaxMisses {
+		if found {
+			delete(f.missed, request)
+		} else if missed && !errors.Is(ctx.Err(), context.Canceled) {
+			previous, known := f.missed[request]
+			if !known && len(f.missed) >= imageFetchMaxMisses {
 				clear(f.missed)
 			}
-			f.missed[request] = time.Now()
+			f.missed[request] = previous.afterMiss(time.Now())
 		}
 	}()
 	if f.paused() {
@@ -143,17 +163,15 @@ func (f *ImageFetcher) run(ctx context.Context, request imageRequest) {
 			l.Debug().Err(err).Msg("ImageFetcher: Cannot read artist")
 			return
 		}
-		if imageurl.ID(artist.Image) == uuid.Nil {
-			missed = !fetchArtistImage(ctx, f.store, f.sources, artist, f.paused) && !f.paused()
-		}
+		found = imageurl.ID(artist.Image) != uuid.Nil || fetchArtistImage(ctx, f.store, f.sources, artist, f.paused)
+		missed = !found && !f.paused()
 	case "album":
 		album, err := f.store.GetAlbum(ctx, db.GetAlbumOpts{ID: request.id})
 		if err != nil {
 			l.Debug().Err(err).Msg("ImageFetcher: Cannot read album")
 			return
 		}
-		if imageurl.ID(album.Image) == uuid.Nil {
-			missed = !fetchAlbumImage(ctx, f.store, f.sources, album, f.paused) && !f.paused()
-		}
+		found = imageurl.ID(album.Image) != uuid.Nil || fetchAlbumImage(ctx, f.store, f.sources, album, f.paused)
+		missed = !found && !f.paused()
 	}
 }

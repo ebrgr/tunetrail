@@ -152,3 +152,43 @@ func TestAutomaticImageNeverReplaces(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, kept, imageurl.ID(album.Image))
 }
+
+// TestImageMissBackoff doubles the cooldown, caps it and starts over after a long gap.
+func TestImageMissBackoff(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	var miss imageMiss
+	for _, hours := range []time.Duration{1, 2, 4, 8, 8} {
+		miss = miss.afterMiss(now)
+		require.Equal(t, hours*time.Hour, miss.next.Sub(now))
+		now = miss.next
+	}
+	require.Equal(t, time.Hour, miss.afterMiss(now.Add(imageFetchRetryMax)).delay)
+}
+
+// TestImageMissDoesNotBlockManualSearch checks manual lookups during the cooldown
+// and automatic lookups after booting with a replacement provider registry.
+func TestImageMissDoesNotBlockManualSearch(t *testing.T) {
+	store, artists, _ := fictionalCatalog(t, 1)
+	sources, calls, _ := fakeLookups(false, nil)
+	fetcher := NewImageFetcher(store, sources, nil)
+	fetcher.Start(t.Context())
+	t.Cleanup(func() { <-fetcher.Shutdown() })
+	fetcher.Request("artist", artists[0])
+	require.Eventually(t, func() bool {
+		fetcher.mu.Lock()
+		defer fetcher.mu.Unlock()
+		return len(fetcher.missed) == 1
+	}, time.Second, time.Millisecond)
+
+	_, err := RefetchImage(t.Context(), store, sources, "artist", artists[0], nil)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, calls.Load())
+	<-fetcher.Shutdown()
+
+	sources, replacementCalls, _ := fakeLookups(false, nil)
+	restarted := NewImageFetcher(store, sources, nil)
+	restarted.Start(t.Context())
+	t.Cleanup(func() { <-restarted.Shutdown() })
+	restarted.Request("artist", artists[0])
+	require.Eventually(t, func() bool { return replacementCalls.Load() == 1 }, time.Second, time.Millisecond)
+}
