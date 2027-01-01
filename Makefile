@@ -69,8 +69,20 @@ format:
 # External assets read through os.Root are not reliably observed by the Go test result cache.
 # The per-package limit leaves room for 2-vCPU CI runners: internal/db/sqlite and engine
 # grew past 60s there after ISSUE-173..188 (v0.62 CI failed on the old limit).
-api.test:
-	CGO_ENABLED=0 go test -count=1 -timeout 30m ./...
+api.test: netguard
+	CGO_ENABLED=0 $(GUARDED_GO) test $(GUARD_FLAGS) -count=1 -timeout 30m ./...
+
+# Tests and journeys are built with scripts/netguard.go.txt inside Go's net package, so a program that
+# tries to leave this computer stops (#159). Go refuses an overlay on a toolchain kept in the module
+# cache, hence the link. Nothing is written to the toolchain, and ./tunetrail never has the guard.
+GUARDED_GO = GOTOOLCHAIN=local GOROOT="$(CURDIR)/.bin/goroot" "$(CURDIR)/.bin/goroot/bin/go"
+GUARD_FLAGS = -overlay "$(CURDIR)/.bin/netguard.json"
+
+.PHONY: netguard
+netguard:
+	@mkdir -p .bin
+	@ln -sfn "$$(go env GOROOT)" .bin/goroot
+	@printf '{"Replace":{"%s":"%s"}}\n' "$(CURDIR)/.bin/goroot/src/net/zz_netguard.go" "$(CURDIR)/scripts/netguard.go.txt" > .bin/netguard.json
 
 # The SQLite engine (modernc.org) is Go translated from C: instrumenting it made the sqlite
 # tests dozens of times slower. Races in this repository are still detected; races inside
@@ -95,8 +107,9 @@ check: api.vet lint api.test ui.assets.check e2e
 # Starts isolated loopback servers on fictional data; never uses the database in .env.
 E2E_JOBS ?= 2
 
-e2e: api.build
-	python3 scripts/e2e.py --binary ./tunetrail --jobs $(E2E_JOBS)
+e2e: netguard
+	CGO_ENABLED=0 $(GUARDED_GO) build $(GUARD_FLAGS) -ldflags='-s -w' -o .bin/tunetrail-e2e ./cmd/api/main.go
+	python3 scripts/e2e.py --binary .bin/tunetrail-e2e --jobs $(E2E_JOBS)
 
 # Disposable server on fictional data in a temporary folder; never touches .local/tunetrail or the real
 # conf.toml and contacts no external source (ISSUE-363). DEMO_PORT overrides the default port 14180.
