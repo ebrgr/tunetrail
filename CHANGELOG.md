@@ -17,6 +17,7 @@
 - Image downloads identify themselves as TuneTrail so hosts such as Wikimedia can serve covers added by URL (#145).
 - MusicBrainz enrichment allows more time for slow responses and retries timed-out requests without using up metadata attempts (#149).
 - Last.fm image lookups use HTTPS and stop until the next restart if the key requires Last.fm Pro. TuneTrail logs one warning and continues using other image sources (#116).
+- The configuration reference now says that Subsonic lookups also cover existing history, and how to pause them (#151).
 
 ### Security
 

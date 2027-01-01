@@ -148,9 +148,12 @@ When Subsonic is configured, new ListenBrainz listens can also look up missing
 recording and artist MusicBrainz IDs asynchronously. TuneTrail requires an
 unambiguous song match and keeps these IDs as dated declarations scoped to the
 profile and Subsonic configuration. Existing IDs take precedence; an unavailable
-server or an ambiguous result does not block the listen. Existing history is not
-automatically searched. Declarations are bound to the specific listen that
-supports them. Deleting that listen or its profile removes its declarations.
+server or an ambiguous result does not block the listen. Existing history,
+including imported listens, is also searched automatically in the background.
+Turn off `enrichment.history_enabled` to pause that search; new listens are still
+looked up. See [Metadata enrichment sources](#metadata-enrichment-sources).
+Declarations are bound to the specific listen that supports them. Deleting that
+listen or its profile removes its declarations.
 Deleting only the ingestion receipt retains the declarations while the listen exists.
 Version 2 exports preserve their source and date on the supporting listen. Version 1 omits external IDs
 because it cannot preserve their provenance. Older TuneTrail versions that do
