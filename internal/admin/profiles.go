@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/ebrgr/tunetrail/imagecache"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/memkv"
@@ -331,11 +330,12 @@ func Keys(ctx context.Context, store db.ProfileStore, user *models.User, id int3
 }
 
 // DeleteProfile confirms name/count atomically and preserves the shared catalog.
-// An avatar that nothing else uses is removed from cache (#158).
+// An avatar that nothing else uses is removed from cache (#158). configDir is the configuration folder of the same installation, where
+// the remembered reconciliation choices of the profile live (#162).
 func DeleteProfile(ctx context.Context, store interface {
 	db.ProfileStore
 	db.ImageStore
-}, cache *imagecache.Cache, user *models.User, id int32, slug, name string, count int64) error {
+}, cache *imagecache.Cache, configDir string, user *models.User, id int32, slug, name string, count int64) error {
 	// Account/profile deletion is always a root capability.
 	if err := AuthorizeService(ctx, store, user, ManageAccounts, nil); err != nil {
 		return err
@@ -351,7 +351,7 @@ func DeleteProfile(ctx context.Context, store interface {
 	}
 	// Check the confirmed identity and session under the same write lock as the deletion.
 	// Private reconciliation choices are removed under the same cross-process lock as imports.
-	err = reconciliation.RemoveProfile(ctx, cfg.ConfigDir(), id, func() error {
+	err = reconciliation.RemoveProfile(ctx, configDir, id, func() error {
 		return store.DeleteListeningProfileAsRoot(ctx, user.SessionID, id, slug, name, count)
 	})
 	if errors.Is(err, db.ErrNotFound) {

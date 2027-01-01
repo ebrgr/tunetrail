@@ -105,7 +105,7 @@ var leafImports = map[string][]string{
 // withoutCfg lists the packages that receive their settings from engine, in a constructor or in a
 // value it fills (#112, #158, #162).
 // The rule covers direct imports, in tests too: internal/logger, which they use, still reads cfg.
-var withoutCfg = []string{pkgImages, pkgMBZ, pkgImgCache, pkgCatalog, pkgImporter, pkgSQLite, pkgWebQuery}
+var withoutCfg = []string{pkgImages, pkgMBZ, pkgImgCache, pkgCatalog, pkgImporter, pkgSQLite, pkgWebQuery, pkgAdmin}
 
 type exception struct {
 	rule   string

@@ -39,7 +39,7 @@ func bindRoutes(
 	playback *catalog.PlaybackResolver, // #102: publishes notices and resolves their tracks later.
 	imageSources *images.Registry,
 	imageCache *imagecache.Cache, // #158: the one cache that handlers and pages save to and read from.
-	imports *importer.Importer, // #158: import settings for the upload page.
+	imports *importer.Importer, // #158: import settings for the upload page; its folder also holds the reconciliation files (#162).
 	reconciliationWake chan struct{}, // #156: tells the worker that an import was confirmed.
 	forcedTimezone *time.Location, // #162: replaces the time zone of every browser; nil keeps it.
 	streams ...context.Context, // ISSUE-084: ends live streams on shutdown.
@@ -239,7 +239,7 @@ func bindRoutes(
 			panic(fmt.Errorf("initialize settings: %w", err))
 		}
 		// Bind configuration operations and private file paths at the composition boundary.
-		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, Imports: imports, ForcedTimezone: forcedTimezone, ReconciliationRoot: cfg.ConfigDir(), ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
+		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, Imports: imports, ForcedTimezone: forcedTimezone, ReconciliationRoot: imports.ConfigDir, ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}

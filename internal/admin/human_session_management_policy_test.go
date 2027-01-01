@@ -101,7 +101,7 @@ func TestPersonalServices(t *testing.T) {
 		require.Error(t, err)
 		_, err = admin.ApplyPersonalDelete(ctx, store, user, db.ProfileDeletePlan{ProfileID: other.ID})
 		require.Error(t, err)
-		require.Error(t, admin.DeleteProfile(ctx, store, cache, user, own.ID, own.Slug, "Owner", 0))
+		require.Error(t, admin.DeleteProfile(ctx, store, cache, t.TempDir(), user, own.ID, own.Slug, "Owner", 0))
 		_, err = admin.CreateProfile(ctx, store, user, "bad", "bad", "")
 		require.Error(t, err)
 		require.Error(t, admin.MediaExists(ctx, store, user, "track", 1))

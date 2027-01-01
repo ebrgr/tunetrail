@@ -252,7 +252,7 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 			err = db.ErrInvalidInput
 			break
 		}
-		err = admin.DeleteProfile(r.Context(), h.store, h.imageCache, identity.User, id, slug, f.SingleValue("display_name"), count)
+		err = admin.DeleteProfile(r.Context(), h.store, h.imageCache, h.reconciliationRoot, identity.User, id, slug, f.SingleValue("display_name"), count)
 		if err == nil {
 			// A confirmed self-deletion revokes the account's sessions in the store.
 			if profile.UserID == identity.User.ID {
