@@ -74,9 +74,13 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 	return l, ctx, nil
 }
 
-// relayRuntime binds the real probe and shared diagnostic limiter for every engine store.
+// relayRuntime binds the real probe and shared diagnostic limiter for every engine store, with
+// the relay network policy of the configuration (#158).
 func relayRuntime() sqlite.RelayRuntime {
+	allowHTTP, allowPrivate := cfg.RelayNetworkPolicy()
 	return sqlite.RelayRuntime{
+		AllowHTTP:    allowHTTP,
+		AllowPrivate: allowPrivate,
 		Probe: func(ctx context.Context, p relaypolicy.NetworkPolicy, url, token string) error {
 			_, err := relay.NewDeliverer(p, nil).Test(ctx, url, token)
 			return err
@@ -92,7 +96,7 @@ func connectDB(l *zerolog.Logger) (db.DB, error) {
 	var err error
 	// Retry only transient SQLite busy or locked errors; fail closed otherwise.
 	for attempt := range 3 {
-		store, err = sqlite.New()
+		store, err = sqlite.New(cfg.ConfigDir())
 		if err == nil {
 			break
 		}

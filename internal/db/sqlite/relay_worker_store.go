@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 )
 
@@ -47,7 +46,7 @@ func (s *Sqlite) NowPlayingRelayTarget(ctx context.Context, profile int32) (stri
 
 // RelayNetworkPolicyForProfile snapshots the startup flags and scoped exceptions.
 func (s *Sqlite) RelayNetworkPolicyForProfile(ctx context.Context, profile int32) (relaypolicy.NetworkPolicy, error) {
-	httpAllowed, privateAllowed := cfg.RelayNetworkPolicy()
+	httpAllowed, privateAllowed := s.relayNetworkFlags()
 	permissions, err := s.RelayPermissions(ctx, profile)
 	return relaypolicy.NetworkPolicy{Permissions: permissions, AllowHTTP: httpAllowed, AllowPrivate: privateAllowed}, err
 }

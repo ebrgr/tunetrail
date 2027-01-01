@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/admin"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/stretchr/testify/require"
@@ -86,16 +85,15 @@ func TestBootstrapOriginalV2Defaults(t *testing.T) {
 			if existing {
 				execSQL(t, s, `INSERT INTO users(id,username,role,password) VALUES(9,'existing','admin',X'01')`)
 			}
-			require.NoError(t, cfg.Load(func(string) string { return "" }, "test"))
-			require.Equal(t, "default", cfg.DefaultUsername())
-			require.Equal(t, "changeme", cfg.DefaultPassword())
+			// The account that a server without settings creates; the package reads no configuration (#158).
+			const username, password = "default", "changeme"
 			path, err := bootstrap(filepath.Dir(source), true)
 			require.NoError(t, err)
 			conn, err := openExisting(path)
 			require.NoError(t, err)
 			defer conn.Close()
 			upgraded := &Sqlite{db: conn}
-			created, err := upgraded.BootstrapAdministrator(context.Background(), db.BootstrapAdminOpts{Username: cfg.DefaultUsername(), Password: cfg.DefaultPassword(), APIKey: "default-key"})
+			created, err := upgraded.BootstrapAdministrator(context.Background(), db.BootstrapAdminOpts{Username: username, Password: password, APIKey: "default-key"})
 			require.NoError(t, err)
 			require.Equal(t, !existing, created)
 			require.Equal(t, 1, scalar(t, upgraded, `SELECT COUNT(*) FROM users`))

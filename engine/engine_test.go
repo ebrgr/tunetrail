@@ -127,10 +127,10 @@ func TestMain(m *testing.M) {
 	}
 
 	// Open a second connection to the same file the server uses so that direct
-	// DB assertions in tests see the server's actual state. sqlite.New() uses
+	// DB assertions in tests see the server's actual state. sqlite.New receives
 	// cfg.ConfigDir() (set by getTestGetenv) and runs idempotent migrations.
 	var storeErr error
-	store, storeErr = sqlite.New()
+	store, storeErr = sqlite.New(cfg.ConfigDir())
 	if storeErr != nil {
 		log.Fatalf("Could not open server database for test verification: %s", storeErr)
 	}

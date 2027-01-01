@@ -52,7 +52,7 @@ func freshStore(t *testing.T) *recordingStore {
 	for _, entry := range entries {
 		require.NoError(t, os.RemoveAll(filepath.Join(dir, entry.Name())))
 	}
-	store, err := sqlite.New()
+	store, err := sqlite.New(imports.ConfigDir)
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close(context.Background()) })
 	testfixtures.Profile(t, store, 1, "default", "Default", 1)

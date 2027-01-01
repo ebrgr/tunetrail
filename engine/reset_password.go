@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/utils"
 )
@@ -24,8 +25,8 @@ func ResetPassword(getenv func(string) string, w io.Writer, version string, args
 		return fmt.Errorf("ResetPassword: %w", err)
 	}
 
-	// Reset only a previously existing, safely selected database.
-	store, err := sqlite.NewExisting()
+	// Reset only a previously existing, safely selected database, in the configured folder (#158).
+	store, err := sqlite.NewExisting(cfg.ConfigDir())
 	if err != nil {
 		return fmt.Errorf("ResetPassword: %w", err)
 	}

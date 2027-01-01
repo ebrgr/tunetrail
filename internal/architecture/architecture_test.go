@@ -42,6 +42,7 @@ const (
 	pkgCfg       = "internal/cfg"
 	pkgImgCache  = "imagecache"
 	pkgCatalog   = "internal/catalog"
+	pkgImporter  = "internal/importer"
 )
 
 const (
@@ -78,13 +79,13 @@ var ruleText = map[string]string{
 // package and needs an entry in exceptions, which should not grow.
 var sqliteBase = []string{
 	"db/migrations_sqlite",
-	"internal/cfg",
 	pkgDB,
 	pkgImageURL,
 	pkgIngest,
 	"internal/logger",
 	pkgModels,
 	"internal/retry",
+	"internal/settings",
 	"internal/enrichment/types",
 	"internal/relay/policy",
 	"internal/utils",
@@ -103,7 +104,7 @@ var leafImports = map[string][]string{
 // withoutCfg lists the packages that receive their settings from engine, in a constructor or in a
 // value it fills (#112, #158).
 // The rule covers direct imports, in tests too: internal/logger, which they use, still reads cfg.
-var withoutCfg = []string{pkgImages, pkgMBZ, pkgImgCache, pkgCatalog}
+var withoutCfg = []string{pkgImages, pkgMBZ, pkgImgCache, pkgCatalog, pkgImporter, pkgSQLite}
 
 type exception struct {
 	rule   string
@@ -460,6 +461,8 @@ func TestRulesRejectForbiddenImports(t *testing.T) {
 		{"MusicBrainz client imports cfg", []sourceFile{imports(pkgMBZ, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgMBZ}},
 		{"image cache imports cfg", []sourceFile{imports(pkgImgCache, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgImgCache}},
 		{"catalog imports cfg", []sourceFile{imports(pkgCatalog, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgCatalog}},
+		{"importer imports cfg", []sourceFile{imports(pkgImporter, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgImporter}},
+		{"store imports cfg", []sourceFile{imports(pkgSQLite, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgSQLite}},
 		{"web imports sqlite", []sourceFile{imports(pkgHandlers, pkgSQLite)},
 			[]string{ruleSQLiteOwner + " engine/handlers", ruleWeb + " engine/handlers"}},
 		{"web reaches sqlite indirectly", []sourceFile{

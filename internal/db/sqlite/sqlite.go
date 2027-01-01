@@ -8,10 +8,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	enrichtypes "github.com/ebrgr/tunetrail/internal/enrichment/types"
 	"github.com/ebrgr/tunetrail/internal/models"
+	appsettings "github.com/ebrgr/tunetrail/internal/settings"
 	"github.com/google/uuid"
 )
 
@@ -56,7 +56,7 @@ type Sqlite struct {
 	enrichmentPause        time.Time // Retries wait until then, see pauseRetries (ISSUE-402).
 	enrichmentSourceLabels map[string]string
 	enrichmentInstances    map[string]string
-	enrichmentDefaults     map[string]cfg.EnrichmentProviderSetting
+	enrichmentDefaults     map[string]appsettings.EnrichmentProviderSetting
 	// absenceKinds lists, per source label, the entity kinds whose definitive empty answers this
 	// process records. Tests replace it with simulated sources.
 	absenceKinds map[string][]db.EnrichmentAbsenceKind
@@ -69,18 +69,19 @@ type Sqlite struct {
 	reconsultSequence uint64
 }
 
-func New() (*Sqlite, error) {
-	return newDatabase(true)
+// New opens the database kept in configDir, the configuration folder, creating it when missing (#158).
+func New(configDir string) (*Sqlite, error) {
+	return newDatabase(configDir, true)
 }
 
 // NewExisting refuses to create a database when resetting credentials.
-func NewExisting() (*Sqlite, error) {
-	return newDatabase(false)
+func NewExisting(configDir string) (*Sqlite, error) {
+	return newDatabase(configDir, false)
 }
 
-// newDatabase selects and validates the persistent database before use.
-func newDatabase(allowCreate bool) (*Sqlite, error) {
-	databasePath, err := bootstrap(cfg.ConfigDir(), allowCreate)
+// newDatabase selects and validates the persistent database of configDir before use.
+func newDatabase(configDir string, allowCreate bool) (*Sqlite, error) {
+	databasePath, err := bootstrap(configDir, allowCreate)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.New: bootstrap: %w", err)
 	}

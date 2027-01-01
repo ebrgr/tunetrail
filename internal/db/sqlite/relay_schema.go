@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	relaypolicy "github.com/ebrgr/tunetrail/internal/relay/policy"
 	sqlite3 "modernc.org/sqlite"
 )
@@ -82,7 +81,7 @@ func normalizeRelayHostPort(raw string) (string, error) {
 
 // ActivateRelayDelivery lifts startup-dependent pauses before the service accepts requests.
 func (s *Sqlite) ActivateRelayDelivery(ctx context.Context) error {
-	httpAllowed, privateAllowed := cfg.RelayNetworkPolicy()
+	httpAllowed, privateAllowed := s.relayNetworkFlags()
 	return s.activateRelayDelivery(ctx, httpAllowed, privateAllowed)
 }
 

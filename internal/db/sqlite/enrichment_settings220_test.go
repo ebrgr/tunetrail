@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/enrichment"
+	appsettings "github.com/ebrgr/tunetrail/internal/settings"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,19 +16,19 @@ func TestEnrichmentSettingsSync(t *testing.T) {
 	require.NoError(t, r.Register(chainDescriptor("first", 100, enrichment.ChainIdentity), nil))
 	require.NoError(t, r.Register(chainDescriptor("second", 200, enrichment.ChainIdentity), nil))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
-	require.NoError(t, s.SyncEnrichmentProviderSettings(t.Context(), []cfg.EnrichmentProviderSetting{
+	require.NoError(t, s.SyncEnrichmentProviderSettings(t.Context(), []appsettings.EnrichmentProviderSetting{
 		{ID: "first", Enabled: false, Priority: 40},
 		{ID: "second", Enabled: true, Priority: 30},
 	}))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_providers WHERE id='first' AND enabled=0 AND priority=40`))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_providers WHERE id='second' AND enabled=1 AND priority=30`))
-	require.Error(t, s.SyncEnrichmentProviderSettings(t.Context(), []cfg.EnrichmentProviderSetting{
+	require.Error(t, s.SyncEnrichmentProviderSettings(t.Context(), []appsettings.EnrichmentProviderSetting{
 		{ID: "first", Enabled: true, Priority: 1},
 		{ID: "missing", Enabled: true, Priority: 2},
 	}))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_providers WHERE id='first' AND enabled=0 AND priority=40`))
-	require.Error(t, s.SyncEnrichmentProviderSettings(t.Context(), []cfg.EnrichmentProviderSetting{{ID: "first", Priority: -1}}))
-	require.Error(t, s.SyncEnrichmentProviderSettings(t.Context(), []cfg.EnrichmentProviderSetting{{ID: "first"}, {ID: "first"}}))
+	require.Error(t, s.SyncEnrichmentProviderSettings(t.Context(), []appsettings.EnrichmentProviderSetting{{ID: "first", Priority: -1}}))
+	require.Error(t, s.SyncEnrichmentProviderSettings(t.Context(), []appsettings.EnrichmentProviderSetting{{ID: "first"}, {ID: "first"}}))
 }
 
 // TestEnrichmentStartupReplacesOldChoices verifies that the effective configuration wins.
@@ -38,7 +38,7 @@ func TestEnrichmentStartupReplacesOldChoices(t *testing.T) {
 	require.NoError(t, r.Register(chainDescriptor("first", 100, enrichment.ChainIdentity), nil))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 	require.NoError(t, s.SetEnrichmentProvider(t.Context(), "first", false, 3))
-	require.NoError(t, s.ConfigureEnrichmentProvidersWithSettings(t.Context(), r, []cfg.EnrichmentProviderSetting{{ID: "first", Enabled: true, Priority: 55}}))
+	require.NoError(t, s.ConfigureEnrichmentProvidersWithSettings(t.Context(), r, []appsettings.EnrichmentProviderSetting{{ID: "first", Enabled: true, Priority: 55}}))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_providers WHERE id='first' AND enabled=1 AND priority=55`))
 }
 
@@ -66,7 +66,7 @@ func TestEnrichmentSwitchesAffectNextListen(t *testing.T) {
 			return enrichment.Result{Status: enrichment.Absent}
 		}}))
 	}
-	off := []cfg.EnrichmentProviderSetting{{ID: "navidrome-subsonic", Priority: 100}, {ID: "musicbrainz", Priority: 150}, {ID: "listenbrainz", Priority: 200}}
+	off := []appsettings.EnrichmentProviderSetting{{ID: "navidrome-subsonic", Priority: 100}, {ID: "musicbrainz", Priority: 150}, {ID: "listenbrainz", Priority: 200}}
 	require.NoError(t, s.ConfigureEnrichmentProvidersWithSettings(t.Context(), r, off))
 	receipt := chainReceipt(t, s, "Disabled source", 1700001800)
 	// Existing metadata survives disabling and later re-enabling the sources.
@@ -129,7 +129,7 @@ func TestEnrichmentDisableDuringLookupDoesNotRecordAbsence(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { _, err := s.ResolveNextEnrichmentChain(context.Background(), r); done <- err }()
 	<-entered
-	require.NoError(t, s.SyncEnrichmentProviderSettings(t.Context(), []cfg.EnrichmentProviderSetting{{ID: d.ID, Priority: 100}}))
+	require.NoError(t, s.SyncEnrichmentProviderSettings(t.Context(), []appsettings.EnrichmentProviderSetting{{ID: d.ID, Priority: 100}}))
 	close(release)
 	require.NoError(t, <-done)
 	require.Equal(t, 0, scalar(t, s, `SELECT count(*) FROM enrichment_absences`))
@@ -145,19 +145,23 @@ func TestEnrichmentGlobalCoversFutureDescriptors(t *testing.T) {
 		d.Commercial = id == "future-commercial"
 		require.NoError(t, r.Register(d, nil))
 	}
-	values := map[string]string{"TUNETRAIL_ENRICHMENT_ENABLED": "false"}
-	for _, name := range []string{"NAVIDROME", "MUSICBRAINZ", "LISTENBRAINZ"} {
-		values["TUNETRAIL_ENRICHMENT_"+name+"_ENABLED"] = "true"
-		values["TUNETRAIL_ENRICHMENT_"+name+"_PRIORITY"] = "100"
+	// mirror is what the configuration hands over for the three built-in providers, each one
+	// switched on at priority 100, under the given global switch and with history off (#158).
+	mirror := func(global bool) []appsettings.EnrichmentProviderSetting {
+		history := false
+		var out []appsettings.EnrichmentProviderSetting
+		for _, id := range []string{"navidrome-subsonic", "musicbrainz", "listenbrainz"} {
+			out = append(out, appsettings.EnrichmentProviderSetting{ID: id, Enabled: global, Priority: 100, GlobalEnabled: &global, HistoryEnabled: &history})
+		}
+		return out
 	}
-	require.NoError(t, s.ConfigureEnrichmentProvidersWithSettings(t.Context(), r, cfg.EnrichmentSettings(values)))
+	require.NoError(t, s.ConfigureEnrichmentProvidersWithSettings(t.Context(), r, mirror(false)))
 	require.Equal(t, 0, scalar(t, s, `SELECT count(*) FROM enrichment_providers WHERE enabled=1`))
-	values["TUNETRAIL_ENRICHMENT_ENABLED"] = "true"
-	require.NoError(t, s.SyncEnrichmentProviderSettings(t.Context(), cfg.EnrichmentSettings(values)))
+	require.NoError(t, s.SyncEnrichmentProviderSettings(t.Context(), mirror(true)))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_providers WHERE id='future-open' AND enabled=1`))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_providers WHERE id='future-commercial' AND enabled=0`))
 	// A future integration can supply its individual choice through the same synchronization contract.
-	settings := append(cfg.EnrichmentSettings(values), cfg.EnrichmentProviderSetting{ID: "future-open", Enabled: false, Priority: 20})
+	settings := append(mirror(true), appsettings.EnrichmentProviderSetting{ID: "future-open", Enabled: false, Priority: 20})
 	require.NoError(t, s.SyncEnrichmentProviderSettings(t.Context(), settings))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_providers WHERE id='future-open' AND enabled=0 AND priority=20`))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_providers WHERE id='musicbrainz' AND enabled=1`))

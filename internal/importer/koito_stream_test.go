@@ -30,7 +30,7 @@ func streamFixtureStore(t *testing.T) *sqlite.Sqlite {
 	t.Helper()
 	require.NoError(t, os.RemoveAll(imports.ConfigDir))
 	require.NoError(t, os.MkdirAll(imports.ConfigDir, 0700))
-	store, err := sqlite.New()
+	store, err := sqlite.New(imports.ConfigDir)
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close(context.Background()) })
 	testfixtures.Profile(t, store, 1, "default", "Default", 100)

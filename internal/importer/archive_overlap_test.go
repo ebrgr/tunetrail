@@ -149,7 +149,7 @@ func TestArchiveOverUpgradedKoito(t *testing.T) {
 	open := func(offset, tracks, listens int) *sqlite.Sqlite {
 		clear()
 		writeKoitoV2(t, dir, offset, tracks, listens)
-		store, err := sqlite.New()
+		store, err := sqlite.New(imports.ConfigDir)
 		require.NoError(t, err)
 		t.Cleanup(func() { store.Close(context.Background()) })
 		return store

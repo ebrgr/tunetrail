@@ -17,6 +17,18 @@ var errRelayRuntimeMissing = errors.New("relay runtime is not configured")
 type RelayRuntime struct {
 	Probe func(ctx context.Context, p relaypolicy.NetworkPolicy, url, token string) error
 	Log   func(ctx context.Context, profile int32, d relaypolicy.Diagnostic, now time.Time)
+	// AllowHTTP and AllowPrivate are the relay network policy of the server configuration (#158).
+	// A store without a runtime allows neither.
+	AllowHTTP, AllowPrivate bool
+}
+
+// relayNetworkFlags returns the startup relay network policy that the engine configured.
+func (s *Sqlite) relayNetworkFlags() (allowHTTP, allowPrivate bool) {
+	runtime := s.relayRuntime.Load()
+	if runtime == nil {
+		return false, false
+	}
+	return runtime.AllowHTTP, runtime.AllowPrivate
 }
 
 // ConfigureRelayRuntime publishes complete relay operations once for this store's lifetime.

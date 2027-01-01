@@ -40,7 +40,7 @@ func TestResetPasswordCommand(t *testing.T) {
 	if err := cfg.Load(getenv, "test"); err != nil {
 		t.Fatal(err)
 	}
-	store, err := sqlite.New()
+	store, err := sqlite.New(cfg.ConfigDir())
 	if err != nil {
 		t.Fatal(err)
 	}

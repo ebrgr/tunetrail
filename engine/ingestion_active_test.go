@@ -134,7 +134,7 @@ func TestActiveIngestACK(t *testing.T) {
 // TestActiveIngestBusy uses a separate SQLite writer against the running test engine.
 func TestActiveIngestBusy(t *testing.T) {
 	ctx := context.Background()
-	store, err := sqlite.NewExisting()
+	store, err := sqlite.NewExisting(cfg.ConfigDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close(ctx) })
 	profile, err := store.GetListeningProfileByID(ctx, 1)

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/enrichment"
 	"github.com/ebrgr/tunetrail/internal/ingest"
+	appsettings "github.com/ebrgr/tunetrail/internal/settings"
 	"github.com/stretchr/testify/require"
 )
 
@@ -90,7 +90,7 @@ func TestHistoricalPauseAndDisable(t *testing.T) {
 		return enrichment.Result{Status: enrichment.Absent}
 	})
 	for _, tc := range []struct{ global, history bool }{{true, false}, {false, true}, {false, false}, {true, true}} {
-		require.NoError(t, s.SyncEnrichmentProviderSettings(t.Context(), []cfg.EnrichmentProviderSetting{{ID: "history-fixture", Enabled: tc.global, Priority: 100, GlobalEnabled: &tc.global, HistoryEnabled: &tc.history}}))
+		require.NoError(t, s.SyncEnrichmentProviderSettings(t.Context(), []appsettings.EnrichmentProviderSetting{{ID: "history-fixture", Enabled: tc.global, Priority: 100, GlobalEnabled: &tc.global, HistoryEnabled: &tc.history}}))
 		found, err := s.QueueHistoricalEnrichment(t.Context())
 		require.NoError(t, err)
 		require.Equal(t, tc.global && tc.history, found)
