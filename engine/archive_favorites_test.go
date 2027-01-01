@@ -41,7 +41,7 @@ func TestArchiveRestoresFavoritesPerProfile(t *testing.T) {
 	profile, err := source.store.GetListeningProfileByID(t.Context(), 1)
 	require.NoError(t, err)
 	var zipped bytes.Buffer
-	require.NoError(t, export.ExportPackage(t.Context(), profile, source.store, &zipped))
+	require.NoError(t, export.ExportPackage(t.Context(), profile, source.store, TestImageCache(), &zipped))
 	packaged := newProfileTestApp(t)
 	folder103(t, packaged, zipped.Bytes(), 204)
 	values, err = packaged.store.RecordingFeedback(first)

@@ -179,8 +179,8 @@ func TestNewTrackCoverIsCachedBeforeLink152(t *testing.T) {
 	require.NoError(t, err)
 	id, err := uuid.Parse(record.Image)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = imagecache.DeleteImage(id) })
-	_, err = os.Stat(imagecache.BuildImagePath(id, imagecache.ImageSizeSource))
+	t.Cleanup(func() { _ = TestCache.DeleteImage(id) })
+	_, err = os.Stat(TestCache.BuildImagePath(id, imagecache.ImageSizeSource))
 	require.NoError(t, err)
 	require.Eventually(t, r.Idle, wait102, time.Millisecond)
 }
@@ -201,7 +201,7 @@ func TestUnplayedEntriesStay152(t *testing.T) {
 	var other int32
 	require.NoError(t, store.QueryRow("SELECT track_id FROM listens").Scan(&other))
 	require.NoError(t, store.DeleteListen(db.WithProfile(t.Context(), 1), other, time.Unix(1700000000, 0)))
-	require.NoError(t, PruneOrphanedImages(t.Context(), store))
+	require.NoError(t, PruneOrphanedImages(t.Context(), store, TestCache))
 	state, err := listening.ReadNowPlaying(db.WithProfile(t.Context(), 1), store)
 	require.NoError(t, err)
 	require.True(t, state.CurrentlyPlaying)

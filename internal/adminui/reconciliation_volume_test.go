@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
@@ -58,7 +59,7 @@ func TestReconciliationList20000(t *testing.T) {
 		w.WriteHeader(500)
 	}))
 	defer remote.Close()
-	h, err := adminui.New(s, adminui.Options{DisableRateLimit: true, ReconciliationRoot: root, ReconciliationClient: reconciliation.Client{Base: remote.URL}, Now: func() time.Time { return now }})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), DisableRateLimit: true, ReconciliationRoot: root, ReconciliationClient: reconciliation.Client{Base: remote.URL}, Now: func() time.Time { return now }})
 	require.NoError(t, err)
 	var durations []time.Duration
 	var allocated []uint64

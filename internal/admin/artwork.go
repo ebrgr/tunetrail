@@ -76,7 +76,8 @@ func (c ArtworkClient) download(ctx context.Context, raw string) ([]byte, error)
 
 // ReplaceArtwork publishes a new image and associates it atomically with collection.
 // A track explicitly targets its current album; previous files remain for orphan collection.
-func ReplaceArtwork(ctx context.Context, s ArtworkStore, user *models.User, kind string, id int32, rawURL string, upload io.Reader, c ArtworkClient) (uuid.UUID, error) {
+// The image is saved in cache (#158).
+func ReplaceArtwork(ctx context.Context, s ArtworkStore, cache *imagecache.Cache, user *models.User, kind string, id int32, rawURL string, upload io.Reader, c ArtworkClient) (uuid.UUID, error) {
 	// Authorize before occupying a limited administrative image slot.
 	if err := AuthorizeService(ctx, s, user, ManageCatalog, nil); err != nil {
 		return uuid.Nil, err
@@ -118,7 +119,7 @@ func ReplaceArtwork(ctx context.Context, s ArtworkStore, user *models.User, kind
 	if err != nil {
 		return uuid.Nil, err
 	}
-	unlock, err := imagecache.LockPublicationContext(ctx)
+	unlock, err := cache.LockPublicationContext(ctx)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -127,7 +128,7 @@ func ReplaceArtwork(ctx context.Context, s ArtworkStore, user *models.User, kind
 		return uuid.Nil, err
 	}
 	uid := uuid.New()
-	if err = imagecache.SaveImageContext(ctx, uid, bytes.NewReader(data)); err != nil {
+	if err = cache.SaveImageContext(ctx, uid, bytes.NewReader(data)); err != nil {
 		return uuid.Nil, fmt.Errorf("save artwork: %w", err)
 	}
 	switch kind {
@@ -145,7 +146,7 @@ func ReplaceArtwork(ctx context.Context, s ArtworkStore, user *models.User, kind
 	if err != nil {
 		used, e := s.ImageHasAssociation(context.WithoutCancel(ctx), uid)
 		if e == nil && !used {
-			_ = imagecache.DeleteImage(uid)
+			_ = cache.DeleteImage(uid)
 		}
 		return uuid.Nil, err
 	}

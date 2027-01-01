@@ -26,7 +26,7 @@ func TestMediaSectionsWithoutReload(t *testing.T) {
 		`INSERT INTO artists(id) VALUES(20)`, `INSERT INTO artist_aliases VALUES(20,'Fictional Guest','User',1)`} {
 		require.NoError(t, a.store.Exec(q))
 	}
-	h, err := adminui.New(a.store, adminui.Options{TempDir: t.TempDir(), RequireSubmissionToken: true})
+	h, err := adminui.New(a.store, adminui.Options{ImageCache: TestImageCache(), Imports: TestImports(), TempDir: t.TempDir(), RequireSubmissionToken: true})
 	require.NoError(t, err)
 	call := func(method, path string, values url.Values, headers map[string]string) *httptest.ResponseRecorder {
 		body := ""

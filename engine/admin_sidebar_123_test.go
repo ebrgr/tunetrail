@@ -58,7 +58,7 @@ func TestAdminActionsCurrentInAdministration(t *testing.T) {
 // before authentication (login rate limit) must not offer administrator links (ISSUE-123).
 func TestAdminActionsPreAuthErrorShowsVisitorItems(t *testing.T) {
 	a := newProfileTestApp(t)
-	h, err := adminui.New(a.store, adminui.Options{TempDir: t.TempDir()})
+	h, err := adminui.New(a.store, adminui.Options{ImageCache: TestImageCache(), Imports: TestImports(), TempDir: t.TempDir()})
 	require.NoError(t, err)
 	var last *httptest.ResponseRecorder
 	for range 12 {

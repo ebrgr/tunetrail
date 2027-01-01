@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
@@ -32,7 +33,7 @@ func TestAdministrationJourney(t *testing.T) {
 	_, err = s.SaveUser(ctx, db.SaveUserOpts{Username: "admin", Password: "original-password", Role: models.UserRoleAdmin})
 	require.NoError(t, err)
 	calls := 0
-	h, err := adminui.New(s, adminui.Options{DisableRateLimit: true, RelayClient: relay.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), DisableRateLimit: true, RelayClient: relay.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
 		calls++
 		require.Equal(t, "GET", r.Method)
 		require.Equal(t, "/validate-token", r.URL.Path)

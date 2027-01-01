@@ -131,7 +131,7 @@ func (h *Pages) servePlayingFragment(w http.ResponseWriter, r *http.Request, p L
 		if playing.CurrentlyPlaying && (kind == "" || mediaMatchesPlaying(kind, int32(id), playing.Track)) {
 			item := playingItem(profile.Slug, playing)
 			// ISSUE-366: the live fragment carries the same cover colour as the full page.
-			item.Accent = playingAccent(r.Context(), item.Image.Small)
+			item.Accent = h.playingAccent(r.Context(), item.Image.Small)
 			p.Playing = &item
 			// A live fragment must use the same favorite markers as the full document.
 			if markerErr := h.markFavorites(r.Context(), &p); markerErr != nil {

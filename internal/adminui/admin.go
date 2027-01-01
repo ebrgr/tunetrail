@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"github.com/ebrgr/tunetrail/internal/db"
@@ -108,6 +109,10 @@ type Options struct {
 	LoginMiddleware        func(http.Handler) http.Handler
 	// Logs is the buffer behind /admin/logs; empty selects the process buffer (ISSUE-294).
 	Logs *logger.Ring
+	// ImageCache receives uploads and looked-up covers, and is where their files are checked (#158).
+	ImageCache *imagecache.Cache
+	// Imports carries the import settings of the server to the upload page (#158).
+	Imports *importer.Importer
 }
 type pendingCatalogPlan struct {
 	Session     uuid.UUID
@@ -136,6 +141,8 @@ type Handler struct {
 	languages            *i18n.Catalog
 	settings             Settings
 	imageSources         *images.Registry
+	imageCache           *imagecache.Cache
+	imports              *importer.Importer
 	subsonicTest         func(context.Context, string, string) error
 	enrichmentTest       func(context.Context, string) error
 	requireSubmission    bool
@@ -261,7 +268,7 @@ func New(store Store, opts Options) (*Handler, error) {
 	if opts.Logs == nil {
 		opts.Logs = logger.Recent()
 	}
-	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, reconciliationWake: opts.ReconciliationWake, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, imageSources: opts.ImageSources, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
+	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, reconciliationWake: opts.ReconciliationWake, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, imageSources: opts.ImageSources, imageCache: opts.ImageCache, imports: opts.Imports, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
 	h.login = http.HandlerFunc(h.postLogin)
 	if opts.LoginMiddleware != nil {
 		h.login = opts.LoginMiddleware(h.login)
@@ -470,7 +477,7 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("images") == "1" {
 			w.Header().Set("Content-Type", "application/zip")
 			w.Header().Set("Content-Disposition", `attachment; filename="tunetrail_images.zip"`)
-			err = admin.ExportPackage(r.Context(), h.store, identity.User, profile.ID, w)
+			err = admin.ExportPackage(r.Context(), h.store, h.imageCache, identity.User, profile.ID, w)
 		} else {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Content-Disposition", `attachment; filename="tunetrail_export.json"`)

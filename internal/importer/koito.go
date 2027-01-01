@@ -20,7 +20,7 @@ import (
 )
 
 // ImportKoitoFile preserves owner-import provenance through catalog writes and image downloads.
-func ImportKoitoFile(ctx context.Context, store importStore, filename string) error {
+func (im *Importer) ImportKoitoFile(ctx context.Context, store importStore, filename string) error {
 	if db.ProfileID(ctx) <= 0 {
 		return fmt.Errorf("explicit import profile required")
 	}
@@ -49,7 +49,7 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 		return fmt.Errorf("%w: %w", ErrInvalidFile, ErrPackageUpload)
 	}
 	if zipped {
-		saved, present, err = importPackage(ctx, store, profileID, f)
+		saved, present, err = im.importPackage(ctx, store, profileID, f)
 		version = export.ArchiveVersion
 	} else {
 		version, saved, present, err = restoreKoitoHistory(ctx, store, profileID, f, nil)

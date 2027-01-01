@@ -46,6 +46,7 @@ type PlaybackResolver struct {
 	store   PlaybackStore
 	mbzc    mbz.MusicBrainzCaller
 	sources *images.Registry
+	cache   *imagecache.Cache // Where the cover of a new album is kept (#158).
 
 	mu      sync.Mutex
 	ready   *sync.Cond // Signals a new job, a free profile or the end.
@@ -58,9 +59,9 @@ type PlaybackResolver struct {
 }
 
 // NewPlaybackResolver returns a resolver that publishes notices but resolves nothing until Start. New albums
-// and artists get their images from sources (#109).
-func NewPlaybackResolver(store PlaybackStore, mbzc mbz.MusicBrainzCaller, sources *images.Registry) *PlaybackResolver {
-	r := &PlaybackResolver{store: store, mbzc: mbzc, sources: sources, running: map[int32]runningPlayback{}}
+// and artists get their images from sources (#109), and the cover files are kept in cache (#158).
+func NewPlaybackResolver(store PlaybackStore, mbzc mbz.MusicBrainzCaller, sources *images.Registry, cache *imagecache.Cache) *PlaybackResolver {
+	r := &PlaybackResolver{store: store, mbzc: mbzc, sources: sources, cache: cache, running: map[int32]runningPlayback{}}
 	r.ready = sync.NewCond(&r.mu)
 	return r
 }
@@ -239,7 +240,7 @@ func (r *PlaybackResolver) completeAlbum(ctx context.Context, resolved db.Playba
 		return false
 	}
 	if id, err := uuid.Parse(record.Image); err == nil && record.Source != "" {
-		if err := imagecache.DownloadRecordedImage(ctx, id, record.Source); err != nil {
+		if err := r.cache.DownloadRecordedImage(ctx, id, record.Source); err != nil {
 			l.Warn().Err(err).Msg("PlaybackResolver: Cover not cached; the source remains available for retry")
 		}
 	}

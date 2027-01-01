@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"github.com/ebrgr/tunetrail/internal/card"
@@ -47,6 +48,8 @@ type Options struct {
 	StreamsDone <-chan struct{}
 	// RequestImage asks for a background lookup of a missing artist or album image (ISSUE-307).
 	RequestImage func(kind string, id int32)
+	// ImageCache is where the pages and the cards read covers and their colours (#158).
+	ImageCache *imagecache.Cache
 	// Heartbeat and StreamLifetime default to 25s and 5 minutes.
 	Heartbeat, StreamLifetime time.Duration
 }

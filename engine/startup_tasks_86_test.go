@@ -52,12 +52,12 @@ func TestStartupTaskFailure(t *testing.T) {
 func TestStartupPruneFailureLogsOnce(t *testing.T) {
 	a := newProfileTestApp(t)
 	id := uuid.New()
-	file := imagecache.BuildImagePath(id, imagecache.ImageSizeSource)
+	file := TestImageCache().BuildImagePath(id, imagecache.ImageSizeSource)
 	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0755))
 	require.NoError(t, os.WriteFile(file, []byte("fixture"), 0600))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(id) })
+	t.Cleanup(func() { _ = TestImageCache().DeleteImage(id) })
 	lines := startupTaskErrors(t, false, "orphaned images", func(ctx context.Context) error {
-		return catalog.PruneOrphanedImages(ctx, failingImageStore{a.store})
+		return catalog.PruneOrphanedImages(ctx, failingImageStore{a.store}, TestImageCache())
 	})
 	require.Len(t, lines, 1)
 	require.Contains(t, lines[0], "check association of image")

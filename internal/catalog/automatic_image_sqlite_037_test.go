@@ -52,19 +52,19 @@ func TestAutomaticImageWithSQLite037(t *testing.T) {
 	for _, kind := range []string{"artist", "album"} {
 		id := uuid.New()
 		idCopy := id
-		t.Cleanup(func() { _ = imagecache.DeleteImage(idCopy) })
+		t.Cleanup(func() { _ = catalog.TestCache.DeleteImage(idCopy) })
 		scoped := scopedSQLiteImages037{ImageStore: store, ids: map[uuid.UUID]bool{id: true}}
 		entered := make(chan struct{})
 		commit := make(chan struct{})
 		done := make(chan error, 1)
 		go func() {
-			release, err := imagecache.ReservePublication(ctx, id)
+			release, err := catalog.TestCache.ReservePublication(ctx, id)
 			if err != nil {
 				done <- err
 				return
 			}
 			defer release()
-			if err = imagecache.DownloadImageContext(ctx, id, server.URL); err != nil {
+			if err = catalog.TestCache.DownloadImageContext(ctx, id, server.URL); err != nil {
 				done <- err
 				return
 			}
@@ -84,10 +84,10 @@ func TestAutomaticImageWithSQLite037(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("timeout")
 		}
-		if err := catalog.PruneOrphanedImages(ctx, scoped); err != nil {
+		if err := catalog.PruneOrphanedImages(ctx, scoped, catalog.TestCache); err != nil {
 			t.Fatal(err)
 		}
-		path := imagecache.BuildImagePath(id, imagecache.ImageSizeSource)
+		path := catalog.TestCache.BuildImagePath(id, imagecache.ImageSizeSource)
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("%s removed before commit: %v", kind, err)
 		}
@@ -99,7 +99,7 @@ func TestAutomaticImageWithSQLite037(t *testing.T) {
 		if err != nil || !associated {
 			t.Fatalf("%s association %v: %v", kind, associated, err)
 		}
-		if err := catalog.PruneOrphanedImages(ctx, scoped); err != nil {
+		if err := catalog.PruneOrphanedImages(ctx, scoped, catalog.TestCache); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(path); err != nil {
@@ -123,12 +123,12 @@ func TestArtistPartialCommit037(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data.Bytes()) }))
 	defer server.Close()
 	id := uuid.New()
-	t.Cleanup(func() { _ = imagecache.DeleteImage(id) })
-	release, err := imagecache.ReservePublication(ctx, id)
+	t.Cleanup(func() { _ = catalog.TestCache.DeleteImage(id) })
+	release, err := catalog.TestCache.ReservePublication(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = imagecache.DownloadImageContext(ctx, id, server.URL); err != nil {
+	if err = catalog.TestCache.DownloadImageContext(ctx, id, server.URL); err != nil {
 		release()
 		t.Fatal(err)
 	}
@@ -142,10 +142,10 @@ func TestArtistPartialCommit037(t *testing.T) {
 		t.Fatalf("committed association %v: %v", associated, err)
 	}
 	scoped := scopedSQLiteImages037{ImageStore: store, ids: map[uuid.UUID]bool{id: true}}
-	if err = catalog.PruneOrphanedImages(ctx, scoped); err != nil {
+	if err = catalog.PruneOrphanedImages(ctx, scoped, catalog.TestCache); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = os.Stat(imagecache.BuildImagePath(id, imagecache.ImageSizeSource)); err != nil {
+	if _, err = os.Stat(catalog.TestCache.BuildImagePath(id, imagecache.ImageSizeSource)); err != nil {
 		t.Fatalf("committed image removed: %v", err)
 	}
 }

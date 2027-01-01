@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
@@ -100,7 +101,7 @@ func TestReconciliationAccountJourney087(t *testing.T) {
 	privateRoot := t.TempDir()
 	// UTC matches what JSON reads back in any host time zone (ISSUE-322).
 	now := time.Unix(1800000000, 0).UTC()
-	h, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true, RequireSubmissionToken: true, ReconciliationRoot: privateRoot, ReconciliationClient: reconciliation.Client{Base: remote.URL}, Now: func() time.Time { return now }})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), Languages: catalog, DisableRateLimit: true, RequireSubmissionToken: true, ReconciliationRoot: privateRoot, ReconciliationClient: reconciliation.Client{Base: remote.URL}, Now: func() time.Time { return now }})
 	require.NoError(t, err)
 	request := func(method, path string, form url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()

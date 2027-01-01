@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/i18n"
@@ -24,13 +24,6 @@ import (
 // initialized in this package, so a lookup answers "not found" without any network call.
 func TestHealthImagesTab308(t *testing.T) {
 	ctx := t.Context()
-	configDir := t.TempDir()
-	require.NoError(t, cfg.Load(func(key string) string {
-		if key == cfg.CONFIG_DIR_ENV {
-			return configDir
-		}
-		return ""
-	}, "test"))
 	s, err := sqlite.NewInMemory()
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close(context.Background()) })
@@ -51,7 +44,7 @@ func TestHealthImagesTab308(t *testing.T) {
 	require.NoError(t, err)
 	catalog, err := i18n.Load("../../langs")
 	require.NoError(t, err)
-	h, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true})
+	h, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true, ImageCache: imagecache.New(t.TempDir())})
 	require.NoError(t, err)
 
 	token := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`)

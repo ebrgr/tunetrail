@@ -5,8 +5,13 @@ import (
 	"os"
 	"testing"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/internal/importer"
 )
+
+// imports is the importer shared by the tests of this package; TestMain fills it (#158).
+var imports *importer.Importer
 
 // TestMain pins the process-wide configuration once (cfg.Load is a sync.Once):
 // every test in this package shares one config directory and clears it before
@@ -30,6 +35,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		log.Fatalf("could not load cfg: %v", err)
 	}
+	imports = &importer.Importer{Images: imagecache.New(dir)}
 	code := m.Run()
 	if err := os.RemoveAll(dir); err != nil {
 		log.Fatalf("could not remove config dir: %v", err)

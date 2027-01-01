@@ -104,7 +104,7 @@ func TestKoitoStreamImports064Archive(t *testing.T) {
 	require.NoError(t, os.WriteFile(source, []byte(v064Archive), 0600))
 	ctx := db.WithProfile(t.Context(), 1)
 
-	first, err := importer.Upload(ctx, store, &mbz.MbzErrorCaller{}, 1, "tunetrail", source)
+	first, err := imports.Upload(ctx, store, &mbz.MbzErrorCaller{}, 1, "tunetrail", source)
 	require.NoError(t, err)
 	require.Equal(t, importer.Result{Processed: 4, Imported: 4}, first)
 	require.Equal(t, 4, streamCount(t, store, `SELECT count(*) FROM listens WHERE profile_id=1`))
@@ -115,7 +115,7 @@ func TestKoitoStreamImports064Archive(t *testing.T) {
 	require.Equal(t, 2, streamCount(t, store, `SELECT count(*) FROM artists`))
 	require.Equal(t, 3, streamCount(t, store, `SELECT count(*) FROM occurrences`))
 
-	second, err := importer.Upload(ctx, store, &mbz.MbzErrorCaller{}, 1, "tunetrail", source)
+	second, err := imports.Upload(ctx, store, &mbz.MbzErrorCaller{}, 1, "tunetrail", source)
 	require.NoError(t, err)
 	require.Equal(t, importer.Result{Processed: 4, Duplicates: 4}, second)
 	require.Equal(t, 4, streamCount(t, store, `SELECT count(*) FROM listens WHERE profile_id=1`))
@@ -141,7 +141,7 @@ func TestKoitoStreamRejectsHostileUploads(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			source := filepath.Join(t.TempDir(), "hostile.json")
 			require.NoError(t, os.WriteFile(source, []byte(tc.doc), 0600))
-			_, err := importer.Upload(ctx, store, &mbz.MbzErrorCaller{}, 1, "tunetrail", source)
+			_, err := imports.Upload(ctx, store, &mbz.MbzErrorCaller{}, 1, "tunetrail", source)
 			require.ErrorIs(t, err, importer.ErrInvalidFile)
 			require.ErrorContains(t, err, tc.want)
 			require.Zero(t, streamCount(t, store, `SELECT count(*) FROM listens WHERE profile_id=1`))
@@ -181,7 +181,7 @@ func TestKoitoStreamRestoresLargeHistory(t *testing.T) {
 
 	// Upload path, as the import screen uses it.
 	uploadPeak, uploadElapsed := measurePeakHeap(t, func() {
-		result, err := importer.Upload(t.Context(), store, &mbz.MbzErrorCaller{}, 1, "tunetrail", archive)
+		result, err := imports.Upload(t.Context(), store, &mbz.MbzErrorCaller{}, 1, "tunetrail", archive)
 		require.NoError(t, err)
 		require.Equal(t, listens, result.Imported)
 		require.Equal(t, listens, result.Processed)
@@ -200,7 +200,7 @@ func TestKoitoStreamRestoresLargeHistory(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(target), 0700))
 	copyArchive(t, archive, target)
 	folderPeak, folderElapsed := measurePeakHeap(t, func() {
-		engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
+		engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{}, imports)
 		// A finished file leaves the boot queue.
 		require.NoFileExists(t, target)
 	})

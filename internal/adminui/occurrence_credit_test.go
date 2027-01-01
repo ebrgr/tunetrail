@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
@@ -68,7 +69,7 @@ func TestStandaloneCreditLinkForm242(t *testing.T) {
 	}
 	languages, err := i18n.Load(dir)
 	require.NoError(t, err)
-	h, err := adminui.New(s, adminui.Options{Languages: languages, DisableRateLimit: true, RequireSubmissionToken: true})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), Languages: languages, DisableRateLimit: true, RequireSubmissionToken: true})
 	require.NoError(t, err)
 	base := "/default/manage/track/90"
 	request := func(method, path string, form url.Values, cookie *http.Cookie, lang string) *httptest.ResponseRecorder {

@@ -106,8 +106,8 @@ func (d *digest) file(name string) PackageFile {
 }
 
 // ExportPackage streams the package. The zip directory is written only on success, so an
-// interrupted download is not a readable zip.
-func ExportPackage(ctx context.Context, profile *models.ListeningProfile, store db.ExportStore, out io.Writer) error {
+// interrupted download is not a readable zip. The covers are read from cache (#158).
+func ExportPackage(ctx context.Context, profile *models.ListeningProfile, store db.ExportStore, cache *imagecache.Cache, out io.Writer) error {
 	archive := zip.NewWriter(checkedWriter{out})
 	recorder := packageRecorder{ExportStore: store, cited: map[string]map[int32]bool{PackageArtist: {}, PackageAlbum: {}}}
 	member, err := archive.Create(PackageHistoryFile)
@@ -119,7 +119,7 @@ func ExportPackage(ctx context.Context, profile *models.ListeningProfile, store 
 		return err
 	}
 	manifest := PackageManifest{Format: PackageFormat, Version: PackageVersion, History: history.file(PackageHistoryFile), Images: []PackageImage{}}
-	if err := writePackageImages(ctx, archive, store, recorder.cited, &manifest); err != nil {
+	if err := writePackageImages(ctx, archive, store, cache, recorder.cited, &manifest); err != nil {
 		return err
 	}
 	member, err = archive.Create(PackageManifestFile)
@@ -137,7 +137,7 @@ func ExportPackage(ctx context.Context, profile *models.ListeningProfile, store 
 
 // writePackageImages adds each cited cover once, even when several items share its bytes. A cover
 // that cannot be obtained is left out; the history still carries its public address, if any.
-func writePackageImages(ctx context.Context, archive *zip.Writer, store db.ExportStore, cited map[string]map[int32]bool, manifest *PackageManifest) error {
+func writePackageImages(ctx context.Context, archive *zip.Writer, store db.ExportStore, cache *imagecache.Cache, cited map[string]map[int32]bool, manifest *PackageManifest) error {
 	written := map[string]bool{}
 	missing, over := 0, 0
 	for _, kind := range []string{PackageArtist, PackageAlbum} {
@@ -158,11 +158,11 @@ func writePackageImages(ctx context.Context, archive *zip.Writer, store db.Expor
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			path := imagecache.BuildImagePath(image.Image, imagecache.ImageSizeSource)
+			path := cache.BuildImagePath(image.Image, imagecache.ImageSizeSource)
 			data, err := os.ReadFile(path) //nolint:gosec // BuildImagePath uses only a UUID inside the image cache
 			if os.IsNotExist(err) && image.Source != "" {
 				// Covers are fetched on first view, so some may not be on disk yet.
-				if err = downloadCover(ctx, image); err == nil {
+				if err = downloadCover(ctx, cache, image); err == nil {
 					data, err = os.ReadFile(path) //nolint:gosec // BuildImagePath uses only a UUID inside the image cache
 				}
 			}
@@ -198,9 +198,9 @@ func writePackageImages(ctx context.Context, archive *zip.Writer, store db.Expor
 
 // downloadCover fetches one cover, waiting for the shared image pipeline. Each request has its own
 // timeout, and the export stops when the person cancels the download.
-func downloadCover(ctx context.Context, image db.ArchiveImage) error {
+func downloadCover(ctx context.Context, cache *imagecache.Cache, image db.ArchiveImage) error {
 	for {
-		err := imagecache.DownloadRecordedImage(ctx, image.Image, image.Source)
+		err := cache.DownloadRecordedImage(ctx, image.Image, image.Source)
 		if !errors.Is(err, imagepipeline.ErrBusy) {
 			return err
 		}

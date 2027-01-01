@@ -18,9 +18,11 @@ import (
 
 	"github.com/ebrgr/tunetrail/engine/handlers"
 	"github.com/ebrgr/tunetrail/engine/middleware"
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	dbstore "github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/images"
+	"github.com/ebrgr/tunetrail/internal/importer"
 	mbz "github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
@@ -36,6 +38,8 @@ func bindRoutes(
 	imageFetcher *catalog.ImageFetcher,
 	playback *catalog.PlaybackResolver, // #102: publishes notices and resolves their tracks later.
 	imageSources *images.Registry,
+	imageCache *imagecache.Cache, // #158: the one cache that handlers and pages save to and read from.
+	imports *importer.Importer, // #158: import settings for the upload page.
 	reconciliationWake chan struct{}, // #156: tells the worker that an import was confirmed.
 	streams ...context.Context, // ISSUE-084: ends live streams on shutdown.
 ) {
@@ -69,7 +73,7 @@ func bindRoutes(
 	r.Use(chimiddleware.GetHead)
 
 	// Both current and legacy image URLs must pass the origin visibility gate.
-	image := handlers.ImageHandler(db)
+	image := handlers.ImageHandler(db, imageCache)
 	r.With(chimiddleware.RequestSize(5<<20), handlers.ImageAccess(db)).
 		Get("/image/{image_id}/{filename}", image)
 	r.With(chimiddleware.RequestSize(5<<20), handlers.ImageAccess(db)).
@@ -116,7 +120,7 @@ func bindRoutes(
 			r.Route("/profiles/{slug}", func(r chi.Router) {
 				r.Use(middleware.ProfileScope(db))
 				r.Get("/", handlers.GetProfileHandler())
-				r.With(middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db))
+				r.With(middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db, imageCache))
 				r.With(middleware.RequireListening(db)).Get("/stats", handlers.StatsHandler(db))
 				r.Group(func(r chi.Router) {
 					r.Use(middleware.SameOrigin, middleware.RequireManagement(db, admin.ManageProfile))
@@ -137,7 +141,7 @@ func bindRoutes(
 			})
 
 			// Export keeps its existing profile and session authorization.
-			r.With(middleware.ProfileScope(db), middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db))
+			r.With(middleware.ProfileScope(db), middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db, imageCache))
 
 		})
 
@@ -162,7 +166,7 @@ func bindRoutes(
 			r.Get("/display", handlers.DisplayHandler(db))
 			// ISSUE-392: the same state, pushed as it changes; shutdown ends the streams.
 			r.Get("/display/events", handlers.DisplayEventsHandler(db, streamsDone(streams)))
-			r.Get("/display/cover", handlers.DisplayCoverHandler(db))
+			r.Get("/display/cover", handlers.DisplayCoverHandler(db, imageCache))
 		})
 		// The other decision-025 read retains its legacy transport unchanged.
 		r.With(middleware.PlayerHistoryRead(db)).Get("/listens", handlers.GetListensHandler(db))
@@ -234,11 +238,11 @@ func bindRoutes(
 			panic(fmt.Errorf("initialize settings: %w", err))
 		}
 		// Bind configuration operations and private file paths at the composition boundary.
-		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ReconciliationRoot: cfg.ConfigDir(), ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
+		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, Imports: imports, ReconciliationRoot: cfg.ConfigDir(), ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}
-		pages, err = webui.NewHandler(db, webui.Options{EnrichmentEnabled: settingsStore.ActiveEnrichmentEnabled, Languages: catalog, DefaultTheme: cfg.DefaultTheme(), ForcedTimezone: cfg.ForceTZ() != nil, Sessions: db, StreamsDone: streamsDone(streams), RequestImage: imageFetcher.Request})
+		pages, err = webui.NewHandler(db, webui.Options{EnrichmentEnabled: settingsStore.ActiveEnrichmentEnabled, Languages: catalog, DefaultTheme: cfg.DefaultTheme(), ForcedTimezone: cfg.ForceTZ() != nil, Sessions: db, StreamsDone: streamsDone(streams), RequestImage: imageFetcher.Request, ImageCache: imageCache})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go pages: %w", err))
 		}

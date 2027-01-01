@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/engine/middleware"
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
@@ -42,7 +43,7 @@ func TestAccountTokenWeb162(t *testing.T) {
 	require.NoError(t, err)
 	rootCookie := &http.Cookie{Name: adminweb.SessionCookie, Value: rootSession.ID.String()}
 	userCookie := &http.Cookie{Name: adminweb.SessionCookie, Value: userSession.ID.String()}
-	h, err := adminui.New(s, adminui.Options{DisableRateLimit: true, RequireSubmissionToken: true})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), DisableRateLimit: true, RequireSubmissionToken: true})
 	require.NoError(t, err)
 	var logs bytes.Buffer
 	l := zerolog.New(&logs)

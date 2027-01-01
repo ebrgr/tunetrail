@@ -3,6 +3,7 @@ package webui
 import (
 	"context"
 	"fmt"
+	"image"
 	"math"
 	"net/url"
 	"os"
@@ -119,7 +120,7 @@ func (h *Pages) cardDetails(ctx context.Context, p LivePage, c cardRequest, stat
 	switch c.kind {
 	case card.KindMonth:
 		if !textOnly && len(spec.Items) > 0 {
-			spec.Accent = cardAccent(ctx, spec.Items[0].Cover, spec.Palette)
+			spec.Accent = h.cardAccent(ctx, spec.Items[0].Cover, spec.Palette)
 		}
 		return spec, nil
 	case card.KindTop5, card.KindAnnual:
@@ -178,7 +179,7 @@ func (h *Pages) cardDetails(ctx context.Context, p LivePage, c cardRequest, stat
 			r.Weights = append(r.Weights, a.ListenCount)
 		}
 	case card.KindCollage:
-		err = collage(locale, c, albums, &spec)
+		err = h.collage(locale, c, albums, &spec)
 	}
 	if err != nil {
 		return card.Spec{}, err
@@ -190,7 +191,7 @@ func (h *Pages) cardDetails(ctx context.Context, p LivePage, c cardRequest, stat
 	if c.kind == card.KindFive || c.kind == card.KindCollage {
 		hero = spec.Items[0].Cover
 	}
-	spec.Accent = cardAccent(ctx, hero, spec.Palette)
+	spec.Accent = h.cardAccent(ctx, hero, spec.Palette)
 	return spec, nil
 }
 
@@ -280,11 +281,11 @@ func listeningPersona(top5, plays int64) string {
 
 // collage picks the largest square grid the albums with a cached cover can fill,
 // without repeating any or using placeholders. Fewer than nine: no card.
-func collage(locale *i18n.View, c cardRequest, albums []db.RankedItem[*models.Album], spec *card.Spec) error {
+func (h *Pages) collage(locale *i18n.View, c cardRequest, albums []db.RankedItem[*models.Album], spec *card.Spec) error {
 	var items []card.Item
 	for _, entry := range albums {
 		a := entry.Item
-		if id := imageurl.ID(a.Image); hasCover(id) {
+		if id := imageurl.ID(a.Image); h.hasCover(id) {
 			items = append(items, card.Item{Name: a.Title, Sub: artistNames(a.Artists), Cover: id})
 		}
 	}
@@ -312,12 +313,17 @@ func collageSide(covers int) int {
 	return 0
 }
 
+// cachedCover reads a card cover from the image cache of the server (#158).
+func (h *Pages) cachedCover(ctx context.Context, id uuid.UUID, size int) (image.Image, error) {
+	return card.CachedCover(ctx, h.options.ImageCache, id, size)
+}
+
 // hasCover reports an image whose source is in the local cache; cards never download.
-func hasCover(id uuid.UUID) bool {
+func (h *Pages) hasCover(id uuid.UUID) bool {
 	if id == uuid.Nil {
 		return false
 	}
-	_, err := os.Stat(imagecache.BuildImagePath(id, imagecache.ImageSizeSource))
+	_, err := os.Stat(h.options.ImageCache.BuildImagePath(id, imagecache.ImageSizeSource))
 	return err == nil
 }
 
@@ -328,7 +334,7 @@ func (h *Pages) band(ctx context.Context, albums []db.RankedItem[*models.Album],
 		if len(out) == bandSegments {
 			break
 		}
-		p, ok := imagecache.CoverAccent(ctx, imageurl.ID(entry.Item.Image))
+		p, ok := h.options.ImageCache.CoverAccent(ctx, imageurl.ID(entry.Item.Image))
 		if !ok {
 			continue
 		}
@@ -340,8 +346,8 @@ func (h *Pages) band(ctx context.Context, albums []db.RankedItem[*models.Album],
 }
 
 // cardAccent solves the cover palette for the card theme; nil keeps the theme colours.
-func cardAccent(ctx context.Context, cover uuid.UUID, palette card.Palette) *card.Accent {
-	p, ok := imagecache.CoverAccent(ctx, cover)
+func (h *Pages) cardAccent(ctx context.Context, cover uuid.UUID, palette card.Palette) *card.Accent {
+	p, ok := h.options.ImageCache.CoverAccent(ctx, cover)
 	if !ok {
 		return nil
 	}

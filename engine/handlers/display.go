@@ -83,8 +83,8 @@ type displayCoverStore interface {
 // DisplayCoverHandler serves the current track's 64x64 WebP (ISSUE-389). Only the
 // image playing now is reachable; an "image" parameter from an older poll, a track
 // without artwork and an unavailable file are all 404, never the SVG placeholder,
-// which a panel could not decode.
-func DisplayCoverHandler(store displayCoverStore) http.HandlerFunc {
+// which a panel could not decode. The file comes from cache (#158).
+func DisplayCoverHandler(store displayCoverStore, cache *imagecache.Cache) http.HandlerFunc {
 	downloads := imagework.New(5, 30*time.Second)
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -103,7 +103,7 @@ func DisplayCoverHandler(store displayCoverStore) http.HandlerFunc {
 			notFound()
 			return
 		}
-		image, err := displayImage(ctx, store, downloads, id)
+		image, err := displayImage(ctx, store, cache, downloads, id)
 		if errors.Is(err, imagepipeline.ErrBusy) {
 			utils.WriteError(w, "image processing is busy; try again", http.StatusServiceUnavailable)
 			return
@@ -127,9 +127,9 @@ func DisplayCoverHandler(store displayCoverStore) http.HandlerFunc {
 
 // displayImage returns the cached 64x64 file, downloading a missing source again
 // as ImageHandler does (ISSUE-389).
-func displayImage(ctx context.Context, store db.ImageStore, downloads *imagework.Group, id uuid.UUID) (*imagecache.ImageInfo, error) {
+func displayImage(ctx context.Context, store db.ImageStore, cache *imagecache.Cache, downloads *imagework.Group, id uuid.UUID) (*imagecache.ImageInfo, error) {
 	filename := imagecache.ImageSizeXS.String() + ".webp"
-	image, err := imagecache.GetImageContext(ctx, id, filename)
+	image, err := cache.GetImageContext(ctx, id, filename)
 	if !errors.Is(err, fs.ErrNotExist) {
 		return image, err
 	}
@@ -138,9 +138,9 @@ func displayImage(ctx context.Context, store db.ImageStore, downloads *imagework
 		return nil, err
 	}
 	if err := downloads.Do(ctx, id.String(), func(workCtx context.Context) error {
-		return imagecache.DownloadRecordedImage(workCtx, id, source)
+		return cache.DownloadRecordedImage(workCtx, id, source)
 	}); err != nil {
 		return nil, err
 	}
-	return imagecache.GetImageContext(ctx, id, filename)
+	return cache.GetImageContext(ctx, id, filename)
 }

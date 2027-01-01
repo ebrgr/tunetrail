@@ -25,7 +25,7 @@ func TestCatalogReviewStaleAndOneUse(t *testing.T) {
 	for _, q := range []string{`INSERT INTO artists(id) VALUES(10)`, `INSERT INTO artist_aliases VALUES(10,'Fictional Artist','User',1)`, `INSERT INTO releases(id,various_artists) VALUES(11,0)`, `INSERT INTO release_aliases VALUES(11,'Fictional Album','User',1)`, `INSERT INTO artist_releases VALUES(10,11,1)`, `INSERT INTO tracks(id,release_id,duration) VALUES(12,11,60),(13,11,60)`, `INSERT INTO track_aliases VALUES(12,'Source','User',1),(13,'Destination','User',1)`, `INSERT INTO artist_tracks VALUES(10,12,1),(10,13,1)`, `INSERT INTO listens(profile_id,track_id,listened_at) VALUES(2,12,100),(3,12,100),(2,13,100)`} {
 		require.NoError(t, a.store.Exec(q))
 	}
-	h, err := adminui.New(a.store, adminui.Options{TempDir: t.TempDir()})
+	h, err := adminui.New(a.store, adminui.Options{ImageCache: TestImageCache(), Imports: TestImports(), TempDir: t.TempDir()})
 	require.NoError(t, err)
 	call := func(method, path string, values url.Values, auth bool) *httptest.ResponseRecorder {
 		body := ""
@@ -106,7 +106,7 @@ func TestCatalogReviewStaleAndOneUse(t *testing.T) {
 }
 func TestProfileReviewAndStaleCount(t *testing.T) {
 	a := newProfileTestApp(t)
-	h, err := adminui.New(a.store, adminui.Options{TempDir: t.TempDir()})
+	h, err := adminui.New(a.store, adminui.Options{ImageCache: TestImageCache(), Imports: TestImports(), TempDir: t.TempDir()})
 	require.NoError(t, err)
 	r := httptest.NewRequest("GET", "/admin/profile/2/delete-review", nil)
 	r.AddCookie(&http.Cookie{Name: "tunetrail_session", Value: a.cookie})
@@ -137,7 +137,7 @@ func TestProfileReviewAndStaleCount(t *testing.T) {
 
 func TestDeleteLastProfileKeepsAdministrator(t *testing.T) {
 	a := newProfileTestApp(t)
-	h, err := adminui.New(a.store, adminui.Options{TempDir: t.TempDir()})
+	h, err := adminui.New(a.store, adminui.Options{ImageCache: TestImageCache(), Imports: TestImports(), TempDir: t.TempDir()})
 	require.NoError(t, err)
 	for _, p := range []struct {
 		id         int

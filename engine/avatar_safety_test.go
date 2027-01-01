@@ -49,7 +49,7 @@ func TestAvatarPublicationAndCollectorSafety(t *testing.T) {
 	store := pausedAvatarStore{a.store, make(chan string, 1), make(chan struct{})}
 	done := make(chan error, 1)
 	go func() {
-		_, e := admin.SetAvatar(ctx, store, user, 2, "second", "", bytes.NewReader(data.Bytes()), nil)
+		_, e := admin.SetAvatar(ctx, store, TestImageCache(), user, 2, "second", "", bytes.NewReader(data.Bytes()), nil)
 		done <- e
 	}()
 	var img string
@@ -59,10 +59,10 @@ func TestAvatarPublicationAndCollectorSafety(t *testing.T) {
 		t.Fatal("avatar not staged")
 	}
 	id := uuid.MustParse(img)
-	path := imagecache.BuildImagePath(id, imagecache.ImageSizeSource)
+	path := TestImageCache().BuildImagePath(id, imagecache.ImageSizeSource)
 	require.FileExists(t, path)
 	pruned := make(chan error, 1)
-	go func() { pruned <- catalog.PruneOrphanedImages(ctx, a.store) }()
+	go func() { pruned <- catalog.PruneOrphanedImages(ctx, a.store, TestImageCache()) }()
 	select {
 	case <-pruned: //nolint:errcheck // any result this early is the failure
 		t.Fatal("collector ran while avatar was being published")
@@ -74,11 +74,11 @@ func TestAvatarPublicationAndCollectorSafety(t *testing.T) {
 	require.FileExists(t, path)
 	// A database error must leave potentially associated images untouched.
 	other := uuid.New()
-	otherPath := imagecache.BuildImagePath(other, imagecache.ImageSizeSource)
+	otherPath := TestImageCache().BuildImagePath(other, imagecache.ImageSizeSource)
 	require.NoError(t, os.MkdirAll(filepath.Dir(otherPath), 0755))
 	require.NoError(t, os.WriteFile(otherPath, []byte("fixture"), 0600))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(other) })
-	require.Error(t, catalog.PruneOrphanedImages(ctx, failingImageStore{a.store}))
+	t.Cleanup(func() { _ = TestImageCache().DeleteImage(other) })
+	require.Error(t, catalog.PruneOrphanedImages(ctx, failingImageStore{a.store}, TestImageCache()))
 	require.FileExists(t, otherPath)
 }
 
@@ -90,7 +90,7 @@ func TestUnsupportedAvatar033(t *testing.T) {
 	require.NoError(t, err)
 	before, err := a.store.GetListeningProfileByID(ctx, 2)
 	require.NoError(t, err)
-	_, err = admin.SetAvatar(ctx, a.store, user, 2, "second", "", bytes.NewReader([]byte("GIF89a\x01\x00\x01\x00\x00\x00\x00")), nil)
+	_, err = admin.SetAvatar(ctx, a.store, TestImageCache(), user, 2, "second", "", bytes.NewReader([]byte("GIF89a\x01\x00\x01\x00\x00\x00\x00")), nil)
 	require.ErrorIs(t, err, imagepipeline.ErrFormat)
 	after, err := a.store.GetListeningProfileByID(ctx, 2)
 	require.NoError(t, err)

@@ -33,7 +33,7 @@ func TestActiveIngestImports(t *testing.T) {
 		"artists":[{"aliases":[{"alias":"Native Artist","is_primary":true}]}]}]}`
 	f := filepath.Join(t.TempDir(), "input.json")
 	require.NoError(t, os.WriteFile(f, []byte(native), 0600))
-	result, err := importer.Upload(ctx, a.store, mb, 2, "koito", f)
+	result, err := TestImports().Upload(ctx, a.store, mb, 2, "koito", f)
 	require.NoError(t, err)
 	require.True(t, result.Active)
 	require.Equal(t, 1, result.Pending)
@@ -60,7 +60,7 @@ func TestActiveIngestImports(t *testing.T) {
 	require.NoError(t, zw.Close())
 	f = filepath.Join(t.TempDir(), "input.zip")
 	require.NoError(t, os.WriteFile(f, archive.Bytes(), 0600))
-	result, err = importer.Upload(ctx, a.store, mb, 2, "listenbrainz", f)
+	result, err = TestImports().Upload(ctx, a.store, mb, 2, "listenbrainz", f)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Pending)
 	checkpoints, err = a.store.ReadFileReceipts(ctx, 2, "listenbrainz", ingest.Digest(archive.Bytes()), -1)
@@ -78,7 +78,7 @@ func TestActiveIngestImports(t *testing.T) {
 	const emptyArtist = `{"scrobbles":[{"time":1700000000,"track":{"artists":[""],"title":"Track","album":{"albumtitle":"Album"}}}]}`
 	f = filepath.Join(t.TempDir(), "input.json")
 	require.NoError(t, os.WriteFile(f, []byte(emptyArtist), 0600))
-	_, err = importer.Upload(ctx, a.store, mb, 2, "maloja", f)
+	_, err = TestImports().Upload(ctx, a.store, mb, 2, "maloja", f)
 	require.ErrorIs(t, err, importer.ErrInvalidFile)
 	n, err = a.store.Count(`SELECT count(*) FROM ingest_events WHERE file_format='maloja'`)
 	require.NoError(t, err)
@@ -183,7 +183,7 @@ func TestActiveKoitoValidatesBeforeCatalog(t *testing.T) {
 	]}`
 	file := filepath.Join(t.TempDir(), "input.json")
 	require.NoError(t, os.WriteFile(file, []byte(input), 0600))
-	_, err := importer.Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, 2, "koito", file)
+	_, err := TestImports().Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, 2, "koito", file)
 	require.ErrorIs(t, err, importer.ErrInvalidFile)
 	for _, table := range []string{"artists", "releases", "tracks", "ingest_events", "listens"} {
 		n, err := a.store.Count("SELECT count(*) FROM " + table)

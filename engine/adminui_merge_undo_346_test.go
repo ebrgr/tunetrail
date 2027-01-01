@@ -40,7 +40,7 @@ func TestMergeUndoAdmin346(t *testing.T) {
 	require.NoError(t, err)
 	languages, err := i18n.Load("../langs")
 	require.NoError(t, err)
-	h, err := adminui.New(a.store, adminui.Options{TempDir: t.TempDir(), Languages: languages, DisableRateLimit: true, RequireSubmissionToken: true})
+	h, err := adminui.New(a.store, adminui.Options{ImageCache: TestImageCache(), Imports: TestImports(), TempDir: t.TempDir(), Languages: languages, DisableRateLimit: true, RequireSubmissionToken: true})
 	require.NoError(t, err)
 
 	call := func(method, path string, values url.Values, cookie string, headers ...string) *httptest.ResponseRecorder {

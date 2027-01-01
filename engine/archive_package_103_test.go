@@ -47,8 +47,8 @@ func picture103(t *testing.T, c color.Color) uuid.UUID {
 	var data bytes.Buffer
 	require.NoError(t, png.Encode(&data, img))
 	id := uuid.New()
-	require.NoError(t, imagecache.SaveImageContext(t.Context(), id, &data))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(id) })
+	require.NoError(t, TestImageCache().SaveImageContext(t.Context(), id, &data))
+	t.Cleanup(func() { _ = TestImageCache().DeleteImage(id) })
 	return id
 }
 
@@ -102,7 +102,7 @@ func folderFor103(t *testing.T, a *profileTestApp, profile int32, data []byte, s
 	if user.Role != models.UserRoleAdmin {
 		ctx = importer.WithUntrustedImport(ctx)
 	}
-	_, err = importProfileFile(ctx, a.store, &mbz.MbzErrorCaller{}, fmt.Sprintf("%d/%s", profile, name))
+	_, err = importProfileFile(ctx, a.store, &mbz.MbzErrorCaller{}, TestImports(), fmt.Sprintf("%d/%s", profile, name))
 	if status == 204 {
 		require.NoError(t, err)
 	} else {
@@ -151,7 +151,7 @@ func exists103(id string) bool {
 	if err != nil {
 		return false
 	}
-	_, err = os.Stat(imagecache.BuildImagePath(parsed, imagecache.ImageSizeSource))
+	_, err = os.Stat(TestImageCache().BuildImagePath(parsed, imagecache.ImageSizeSource))
 	return err == nil
 }
 
@@ -165,7 +165,7 @@ func TestPackageRoundTrip103(t *testing.T) {
 		require.Equal(t, entry.SHA256, hex.EncodeToString(sum[:]))
 	}
 	for _, id := range covers {
-		require.NoError(t, imagecache.DeleteImage(id))
+		require.NoError(t, TestImageCache().DeleteImage(id))
 	}
 
 	target := newProfileTestApp(t)
@@ -173,7 +173,7 @@ func TestPackageRoundTrip103(t *testing.T) {
 	ids := imageIDs103(t, target)
 	for _, id := range ids {
 		require.True(t, exists103(id), "cover missing")
-		t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })
+		t.Cleanup(func() { _ = TestImageCache().DeleteImage(uuid.MustParse(id)) })
 	}
 	listens := count103(t, target, `SELECT count(*) FROM listens`)
 	require.Positive(t, listens)
@@ -186,11 +186,11 @@ func TestPackageRoundTrip103(t *testing.T) {
 	// A cover chosen at the destination stays.
 	local := picture103(t, color.RGBA{0, 200, 0, 255})
 	require.NoError(t, target.store.Exec(`UPDATE artists SET image=?,image_source='User Upload'`, local.String()))
-	before, err := os.ReadFile(imagecache.BuildImagePath(local, imagecache.ImageSizeSource))
+	before, err := os.ReadFile(TestImageCache().BuildImagePath(local, imagecache.ImageSizeSource))
 	require.NoError(t, err)
 	folder103(t, target, data, 204)
 	require.Equal(t, local.String(), imageIDs103(t, target)[0])
-	after, err := os.ReadFile(imagecache.BuildImagePath(local, imagecache.ImageSizeSource))
+	after, err := os.ReadFile(TestImageCache().BuildImagePath(local, imagecache.ImageSizeSource))
 	require.NoError(t, err)
 	require.Equal(t, before, after)
 
@@ -199,14 +199,14 @@ func TestPackageRoundTrip103(t *testing.T) {
 	folder103(t, target, data, 204)
 	filled := imageIDs103(t, target)[1]
 	require.True(t, exists103(filled))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(filled)) })
+	t.Cleanup(func() { _ = TestImageCache().DeleteImage(uuid.MustParse(filled)) })
 }
 
 // TestPackageOwnerImport103 lets a profile owner fill only the items the upload itself creates.
 func TestPackageOwnerImport103(t *testing.T) {
 	data, covers := package103(t)
 	for _, id := range covers {
-		require.NoError(t, imagecache.DeleteImage(id))
+		require.NoError(t, TestImageCache().DeleteImage(id))
 	}
 	fresh := newProfileTestApp(t)
 	cookie, owner := owner160(t, fresh)
@@ -214,7 +214,7 @@ func TestPackageOwnerImport103(t *testing.T) {
 	folderFor103(t, actor, owner.ID, data, 204)
 	for _, id := range imageIDs103(t, fresh) {
 		require.True(t, exists103(id), "owner restore did not fill a new item's cover")
-		t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })
+		t.Cleanup(func() { _ = TestImageCache().DeleteImage(uuid.MustParse(id)) })
 	}
 
 	// Items the owner's earlier import created are shared catalog by now: a later restore leaves them.
@@ -243,7 +243,7 @@ func (failingCovers103) FillArchiveImage(context.Context, string, int32, uuid.UU
 func TestPackageResume103(t *testing.T) {
 	data, covers := package103(t)
 	for _, id := range covers {
-		require.NoError(t, imagecache.DeleteImage(id))
+		require.NoError(t, TestImageCache().DeleteImage(id))
 	}
 	target := newProfileTestApp(t)
 	folder := filepath.Join(cfg.ConfigDir(), "import", "1")
@@ -253,22 +253,22 @@ func TestPackageResume103(t *testing.T) {
 	require.NoError(t, os.WriteFile(queued, data, 0600))
 	nop := zerolog.Nop()
 
-	require.True(t, RunImporter(&nop, failingCovers103{target.store}, nil))
+	require.True(t, RunImporter(&nop, failingCovers103{target.store}, nil, TestImports()))
 	require.FileExists(t, queued)
 	require.NoFileExists(t, done)
 	require.Positive(t, count103(t, target, `SELECT count(*) FROM listens`))
 
-	require.False(t, RunImporter(&nop, target.store, nil))
+	require.False(t, RunImporter(&nop, target.store, nil, TestImports()))
 	require.NoFileExists(t, queued)
 	require.FileExists(t, done)
 	for _, id := range imageIDs103(t, target) {
 		require.True(t, exists103(id), "cover missing after resuming")
-		t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })
+		t.Cleanup(func() { _ = TestImageCache().DeleteImage(uuid.MustParse(id)) })
 	}
 
 	// A package refused for its content stays too, but must not hold the cover search forever.
 	require.NoError(t, os.WriteFile(queued, []byte("PK\x03\x04 truncated"), 0600))
-	require.False(t, RunImporter(&nop, target.store, nil))
+	require.False(t, RunImporter(&nop, target.store, nil, TestImports()))
 	require.NoError(t, os.Remove(queued))
 }
 
@@ -337,7 +337,7 @@ func TestPackageRejected103(t *testing.T) {
 	ids := imageIDs103(t, target)
 	require.False(t, exists103(ids[0]))
 	require.True(t, exists103(ids[1]))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(ids[1])) })
+	t.Cleanup(func() { _ = TestImageCache().DeleteImage(uuid.MustParse(ids[1])) })
 }
 
 // recompress103 deflates every member, which a package never does to its images.
@@ -386,7 +386,7 @@ func TestPackageUploadRefused103(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "images.zip")
 	require.NoError(t, os.WriteFile(path, data, 0600))
 	ctx := db.WithProfile(t.Context(), 1)
-	_, err := importer.Upload(ctx, target.store, nil, 1, "tunetrail", path)
+	_, err := TestImports().Upload(ctx, target.store, nil, 1, "tunetrail", path)
 	require.ErrorIs(t, err, importer.ErrPackageUpload)
 	require.Zero(t, count103(t, target, `SELECT count(*) FROM listens`))
 
@@ -397,24 +397,24 @@ func TestPackageUploadRefused103(t *testing.T) {
 	folder103(t, target, data, 204)
 	id := imageIDs103(t, target)[1]
 	require.True(t, exists103(id))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })
+	t.Cleanup(func() { _ = TestImageCache().DeleteImage(uuid.MustParse(id)) })
 }
 
 // TestPackageStartupImport103 restores the file the server finds when it starts.
 func TestPackageStartupImport103(t *testing.T) {
 	data, covers := package103(t)
 	for _, id := range covers {
-		require.NoError(t, imagecache.DeleteImage(id))
+		require.NoError(t, TestImageCache().DeleteImage(id))
 	}
 	target := newProfileTestApp(t)
 	folder := filepath.Join(cfg.ConfigDir(), "import", "1")
 	require.NoError(t, os.MkdirAll(folder, 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(folder, "tunetrail_images.zip"), data, 0600))
 	nop := zerolog.Nop()
-	RunImporter(&nop, target.store, nil)
+	RunImporter(&nop, target.store, nil, TestImports())
 	for _, id := range imageIDs103(t, target) {
 		require.True(t, exists103(id), "cover missing")
-		t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })
+		t.Cleanup(func() { _ = TestImageCache().DeleteImage(uuid.MustParse(id)) })
 	}
 
 	refused := target.request("GET", archivePath103+"export?images=1&version=2", "", "", true)

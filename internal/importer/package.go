@@ -252,7 +252,7 @@ var packageRestores atomic.Int32
 func PackageRestoreActive() bool { return packageRestores.Load() > 0 }
 
 // importPackage restores the history first, then the covers of the items it cites.
-func importPackage(ctx context.Context, store importStore, profileID int32, file *os.File) (int, int, error) {
+func (im *Importer) importPackage(ctx context.Context, store importStore, profileID int32, file *os.File) (int, int, error) {
 	packageRestores.Add(1)
 	defer packageRestores.Add(-1)
 	content, err := openPackage(file)
@@ -299,13 +299,13 @@ func importPackage(ctx context.Context, store importStore, profileID int32, file
 			}
 			loaded = image.File
 		}
-		done, err := restoreImage(ctx, images, profileID, namespace, image, data, created)
+		done, err := restoreImage(ctx, images, im.Images, profileID, namespace, image, data, created)
 		// The history is already saved: wait for the shared image pipeline instead of giving up.
 		for errors.Is(err, imagepipeline.ErrBusy) && ctx.Err() == nil {
 			select {
 			case <-ctx.Done():
 			case <-time.After(packageBusyWait):
-				done, err = restoreImage(ctx, images, profileID, namespace, image, data, created)
+				done, err = restoreImage(ctx, images, im.Images, profileID, namespace, image, data, created)
 			}
 		}
 		switch {
@@ -330,7 +330,8 @@ func importPackage(ctx context.Context, store importStore, profileID int32, file
 // restoreImage fills a cover the destination is missing; it never replaces a local file. Covers are
 // shared between profiles, so a profile owner reaches only items this import created. An
 // administrator also fills items without a cover, or still waiting for their first download.
-func restoreImage(ctx context.Context, store PackageImageStore, profileID int32, namespace string, image export.PackageImage, data []byte, created db.CreatedMedia) (bool, error) {
+// The file is written to cache, the one the server reads covers from (#158).
+func restoreImage(ctx context.Context, store PackageImageStore, cache *imagecache.Cache, profileID int32, namespace string, image export.PackageImage, data []byte, created db.CreatedMedia) (bool, error) {
 	trusted := db.ImportedCatalogProfile(ctx) == 0
 	target, found, err := store.ArchiveImageTarget(ctx, profileID, namespace, image.Kind, image.ID, trusted)
 	if err != nil || !found {
@@ -341,7 +342,7 @@ func restoreImage(ctx context.Context, store PackageImageStore, profileID int32,
 	}
 	// The gate keeps the orphan collector away until the file has its association, and makes the
 	// look at the local file and the write one step.
-	unlock, err := imagecache.LockPublicationContext(ctx)
+	unlock, err := cache.LockPublicationContext(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -349,12 +350,12 @@ func restoreImage(ctx context.Context, store PackageImageStore, profileID int32,
 	id := uuid.New()
 	if target.Image != nil {
 		pending := created[db.MediaRef{Kind: image.Kind, ID: target.ID}] || imagefetch.IsPublicSource(target.Source)
-		if _, err := os.Stat(imagecache.BuildImagePath(*target.Image, imagecache.ImageSizeSource)); !pending || !errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(cache.BuildImagePath(*target.Image, imagecache.ImageSizeSource)); !pending || !errors.Is(err, fs.ErrNotExist) {
 			return false, nil
 		}
 		id = *target.Image
 	}
-	if err := imagecache.SaveImageContext(ctx, id, bytes.NewReader(data)); err != nil {
+	if err := cache.SaveImageContext(ctx, id, bytes.NewReader(data)); err != nil {
 		return false, err
 	}
 	if target.Image != nil {
@@ -362,7 +363,7 @@ func restoreImage(ctx context.Context, store PackageImageStore, profileID int32,
 	}
 	filled, err := store.FillArchiveImage(ctx, image.Kind, target.ID, id, catalog.ImageSourceUserUpload)
 	if err != nil || !filled {
-		return false, errors.Join(err, imagecache.DeleteImage(id))
+		return false, errors.Join(err, cache.DeleteImage(id))
 	}
 	return true, nil
 }

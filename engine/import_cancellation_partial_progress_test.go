@@ -49,7 +49,7 @@ func TestImportCancellationAfterFirstSaveReportsPartial(t *testing.T) {
 	}
 	done := make(chan output, 1)
 	go func() {
-		result, err := importer.Upload(ctx, store, &mbz.MbzErrorCaller{}, 2, "spotify", file)
+		result, err := TestImports().Upload(ctx, store, &mbz.MbzErrorCaller{}, 2, "spotify", file)
 		done <- output{result, err}
 	}()
 	select {

@@ -60,7 +60,7 @@ func store102(t *testing.T) *sqlite.Sqlite {
 
 func resolver102(t *testing.T, store PlaybackStore, caller mbz.MusicBrainzCaller, sources *images.Registry) *PlaybackResolver {
 	t.Helper()
-	r := NewPlaybackResolver(store, caller, sources)
+	r := NewPlaybackResolver(store, caller, sources, TestCache)
 	r.Start(context.Background())
 	t.Cleanup(func() { <-r.Shutdown() })
 	return r
@@ -163,7 +163,7 @@ func TestLocalResolutionNeitherAsksNorWrites(t *testing.T) {
 	require.Zero(t, written)
 
 	// The background fills the artist ID and the duration, which then sets the deadline.
-	require.NoError(t, NewPlaybackResolver(store, caller, sources).resolve(ctx, job))
+	require.NoError(t, NewPlaybackResolver(store, caller, sources, TestCache).resolve(ctx, job))
 	confirmed, err := store.Count("SELECT count(*) FROM artists WHERE musicbrainz_id=?", declared.String())
 	require.NoError(t, err)
 	require.Equal(t, 1, confirmed)
@@ -220,7 +220,7 @@ func TestRepeatedNoticeBeforeAndAfterLinking(t *testing.T) {
 // TestRepeatLinksTrackThatReachedTheCatalog covers a failed lookup followed by the listen of the track.
 func TestRepeatLinksTrackThatReachedTheCatalog(t *testing.T) {
 	store := store102(t)
-	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil)
+	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil, TestCache)
 	opts := notice102(1, "New Track")
 	opts.Snapshot.ReleaseMBID = ""
 	require.NoError(t, r.Publish(t.Context(), opts))
@@ -237,7 +237,7 @@ func TestLateResultChangesNothing(t *testing.T) {
 	for name, end := range map[string]func(*testing.T, *sqlite.Sqlite, mbz.MusicBrainzCaller){
 		"another track": func(t *testing.T, store *sqlite.Sqlite, caller mbz.MusicBrainzCaller) {
 			// Published without the resolver, so its job does not cancel the late one.
-			other := NewPlaybackResolver(store, caller, nil)
+			other := NewPlaybackResolver(store, caller, nil, TestCache)
 			require.NoError(t, other.Publish(t.Context(), notice102(1, "Next Track")))
 		},
 		"stopped": func(t *testing.T, _ *sqlite.Sqlite, _ mbz.MusicBrainzCaller) {
@@ -275,7 +275,7 @@ func TestLateResultChangesNothing(t *testing.T) {
 // TestSkippedTracksKeepOneJob cancels the running lookup and keeps only the newest waiting one.
 func TestSkippedTracksKeepOneJob(t *testing.T) {
 	store := store102(t)
-	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil)
+	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil, TestCache)
 	r.started = true // Without workers, only the queue is observed.
 	canceled := false
 	r.running[1] = runningPlayback{0, func() { canceled = true }}
@@ -339,7 +339,7 @@ func TestTrackRemovedDuringResolutionKeepsLabels(t *testing.T) {
 	store := goneTrack{store102(t)}
 	job, _, err := publishNowPlaying(t.Context(), store, notice102(1, "New Track"))
 	require.NoError(t, err)
-	err = NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil).resolve(t.Context(), job)
+	err = NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil, TestCache).resolve(t.Context(), job)
 	require.ErrorIs(t, err, db.ErrNotFound)
 	require.Zero(t, playback189(t, 1).TrackID)
 }
@@ -493,7 +493,7 @@ func TestRepeatAfterDurationBecomesKnown(t *testing.T) {
 // TestOlderNoticeArrivingLateIsIgnored ends the local reads of two notices out of order.
 func TestOlderNoticeArrivingLateIsIgnored(t *testing.T) {
 	store := store102(t)
-	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil)
+	r := NewPlaybackResolver(store, &mbz.MbzErrorCaller{}, nil, TestCache)
 	r.started = true // Without workers, only the queue is observed.
 	newer := notice102(1, "Newer")
 	newer.ReceivedAt = time.Now()

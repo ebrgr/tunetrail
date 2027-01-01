@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/imageurl"
 	"github.com/ebrgr/tunetrail/internal/listening"
@@ -128,7 +127,7 @@ func (h *Pages) loadMedia(ctx context.Context, p *LivePage, kind string, id int3
 		}
 	}
 	// Read the server-computed cover color without sending image analysis to the browser.
-	m.Accent = imagecache.HeaderAccent(ctx, m.Image.Large)
+	m.Accent = h.options.ImageCache.HeaderAccent(ctx, m.Image.Large)
 	m.MinutesListened = m.TimeListened / 60
 	if first > 0 {
 		date := time.Unix(first, 0).In(p.Options.Timeframe.Timezone)

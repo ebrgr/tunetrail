@@ -12,20 +12,15 @@ import (
 	"testing"
 
 	"github.com/ebrgr/tunetrail/imagecache"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/google/uuid"
 )
 
 // TestCachedCover099 reads covers from the local cache only: no download, nil when absent.
 func TestCachedCover099(t *testing.T) {
-	dir := t.TempDir()
-	if err := cfg.Load(func(key string) string {
-		if key == "TUNETRAIL_CONFIG_DIR" {
-			return dir
-		}
-		return ""
-	}, "test"); err != nil {
-		t.Fatal(err)
+	cache := imagecache.New(t.TempDir())
+	// covers is the reader that the pages hand to Render (#158).
+	covers := func(ctx context.Context, id uuid.UUID, size int) (image.Image, error) {
+		return CachedCover(ctx, cache, id, size)
 	}
 	src := image.NewRGBA(image.Rect(0, 0, 800, 800))
 	draw.Draw(src, src.Bounds(), image.NewUniform(color.RGBA{200, 40, 40, 255}), image.Point{}, draw.Src)
@@ -34,16 +29,16 @@ func TestCachedCover099(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := uuid.New()
-	if err := imagecache.SaveImage(id, &data); err != nil {
+	if err := cache.SaveImage(id, &data); err != nil {
 		t.Fatal(err)
 	}
 	for size, want := range map[int]int{136: 300, 380: 640} {
-		img, err := CachedCover(context.Background(), id, size)
+		img, err := covers(context.Background(), id, size)
 		if err != nil || img == nil || img.Bounds().Dx() != want {
 			t.Fatalf("size %d: %v %v", size, img, err)
 		}
 	}
-	if img, err := CachedCover(context.Background(), uuid.New(), 136); img != nil || err != nil {
+	if img, err := covers(context.Background(), uuid.New(), 136); img != nil || err != nil {
 		t.Fatal("a missing cover must use the placeholder", err)
 	}
 
@@ -57,7 +52,7 @@ func TestCachedCover099(t *testing.T) {
 	gate := NewGate(MaxActive, MaxWaiting, Timeout, MaxOutput)
 	one := func() ([]byte, error) {
 		return gate.Do(context.Background(), func(ctx context.Context, w io.Writer) error {
-			return Render(ctx, w, spec, fonts, CachedCover)
+			return Render(ctx, w, spec, fonts, covers)
 		})
 	}
 	alone, err := one()
@@ -75,7 +70,7 @@ func TestCachedCover099(t *testing.T) {
 	// A pipeline held by other image work is waited for, not turned into a failure.
 	var other sync.WaitGroup
 	for range 4 {
-		other.Go(func() { _, _ = CachedCover(context.Background(), id, 380) })
+		other.Go(func() { _, _ = covers(context.Background(), id, 380) })
 	}
 	other.Wait()
 	wg.Wait()

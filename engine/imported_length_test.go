@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/ebrgr/tunetrail/internal/export"
-	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +38,7 @@ func TestImportedNegativeLengthIsUnknown(t *testing.T) {
 			mb := &mbz.MbzErrorCaller{}
 			file := filepath.Join(t.TempDir(), "history")
 			require.NoError(t, os.WriteFile(file, tc.content, 0600))
-			_, err := importer.Upload(t.Context(), a.store, mb, 2, tc.format, file)
+			_, err := TestImports().Upload(t.Context(), a.store, mb, 2, tc.format, file)
 			require.NoError(t, err)
 			resolveFixtureHistory(t, a)
 			var length int64
@@ -52,7 +51,7 @@ func TestImportedNegativeLengthIsUnknown(t *testing.T) {
 			require.NoError(t, export.ExportData(t.Context(), profile, a.store, &output))
 			copied := filepath.Join(t.TempDir(), "export")
 			require.NoError(t, os.WriteFile(copied, output.Bytes(), 0600))
-			_, err = importer.Upload(t.Context(), a.store, mb, 2, "tunetrail", copied)
+			_, err = TestImports().Upload(t.Context(), a.store, mb, 2, "tunetrail", copied)
 			require.NoError(t, err)
 		})
 	}

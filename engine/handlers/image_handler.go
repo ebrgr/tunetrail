@@ -27,7 +27,8 @@ func withImageVisibility(ctx context.Context, visibility string) context.Context
 	return context.WithValue(ctx, imageVisibilityKey{}, visibility)
 }
 
-func ImageHandler(store db.ImageStore) http.HandlerFunc {
+// ImageHandler serves the covers kept in cache, the one every writer uses (#158).
+func ImageHandler(store db.ImageStore, cache *imagecache.Cache) http.HandlerFunc {
 	downloadGroup := imagework.New(5, 30*time.Second)
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -55,10 +56,10 @@ func ImageHandler(store db.ImageStore) http.HandlerFunc {
 			return
 		}
 		filename = size.String() + ".webp"
-		image, err := imagecache.GetImageContext(ctx, imgid, filename)
+		image, err := cache.GetImageContext(ctx, imgid, filename)
 		if errors.Is(err, fs.ErrNotExist) {
 			l.Debug().Err(err).Msgf("ImageHandler: Could not find requested image %s. Attempting to download from source", imgid.String())
-			image, err = imageHandlerRedownload(w, r, l, store, downloadGroup, imgid, filename)
+			image, err = imageHandlerRedownload(w, r, l, store, cache, downloadGroup, imgid, filename)
 			if err != nil {
 				return
 			}
@@ -98,7 +99,7 @@ func ImageHandler(store db.ImageStore) http.HandlerFunc {
 }
 
 // imageHandlerRedownload shares downloads but renders a separate fallback for each requester.
-func imageHandlerRedownload(w http.ResponseWriter, r *http.Request, l *zerolog.Logger, store db.ImageStore, downloadGroup *imagework.Group, imgid uuid.UUID, filename string) (*imagecache.ImageInfo, error) {
+func imageHandlerRedownload(w http.ResponseWriter, r *http.Request, l *zerolog.Logger, store db.ImageStore, cache *imagecache.Cache, downloadGroup *imagework.Group, imgid uuid.UUID, filename string) (*imagecache.ImageInfo, error) {
 	ctx := r.Context()
 
 	src, err := store.GetImageSource(ctx, imgid)
@@ -112,7 +113,7 @@ func imageHandlerRedownload(w http.ResponseWriter, r *http.Request, l *zerolog.L
 		return nil, err
 	} else {
 		err = downloadGroup.Do(ctx, imgid.String(), func(workCtx context.Context) error {
-			return imagecache.DownloadRecordedImage(workCtx, imgid, src)
+			return cache.DownloadRecordedImage(workCtx, imgid, src)
 		})
 		if err != nil {
 			if errors.Is(err, imagepipeline.ErrBusy) {
@@ -130,7 +131,7 @@ func imageHandlerRedownload(w http.ResponseWriter, r *http.Request, l *zerolog.L
 		}
 	}
 
-	image, err := imagecache.GetImageContext(r.Context(), imgid, filename)
+	image, err := cache.GetImageContext(r.Context(), imgid, filename)
 	if err != nil {
 		if errors.Is(err, imagepipeline.ErrBusy) {
 			http.Error(w, "image processing is busy; try again", http.StatusServiceUnavailable)

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/ebrgr/tunetrail/engine/middleware"
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"github.com/ebrgr/tunetrail/internal/db"
@@ -24,10 +25,11 @@ func (w *exportResponse) Write(data []byte) (int, error) {
 }
 
 // ExportHandler requires a human capability even for public profiles.
+// The package with covers reads them from cache (#158).
 func ExportHandler(store interface {
 	db.ExportStore
 	db.ProfileStore
-}) http.HandlerFunc {
+}, cache *imagecache.Cache) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// images=1 asks for the package with covers; the default stays the JSON history (ISSUE-103).
 		images := r.URL.Query().Get("images") == "1"
@@ -64,7 +66,7 @@ func ExportHandler(store interface {
 		stream := &exportResponse{ResponseWriter: w}
 		var err error
 		if images {
-			err = admin.ExportPackage(ctx, store, middleware.GetUserFromContext(ctx), u.ID, stream)
+			err = admin.ExportPackage(ctx, store, cache, middleware.GetUserFromContext(ctx), u.ID, stream)
 		} else {
 			err = admin.ExportHistory(ctx, store, middleware.GetUserFromContext(ctx), u.ID, stream, version)
 		}

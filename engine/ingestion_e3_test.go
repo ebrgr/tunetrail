@@ -24,7 +24,7 @@ func occurrenceFileFixture(t *testing.T, format, origin string, data []byte, ver
 
 	path := filepath.Join(t.TempDir(), "staged")
 	require.NoError(t, os.WriteFile(path, data, 0600))
-	result, err := importer.Upload(ctx, app.store, nil, 2, format, path)
+	result, err := TestImports().Upload(ctx, app.store, nil, 2, format, path)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Pending)
 	require.Equal(t, 1, result.Processed)
@@ -49,7 +49,7 @@ func occurrenceFileFixture(t *testing.T, format, origin string, data []byte, ver
 	// Replaying the same bytes under a different filename reports a duplicate.
 	renamed := filepath.Join(t.TempDir(), "renamed")
 	require.NoError(t, os.WriteFile(renamed, data, 0600))
-	replay, err := importer.Upload(ctx, app.store, nil, 2, format, renamed)
+	replay, err := TestImports().Upload(ctx, app.store, nil, 2, format, renamed)
 	require.NoError(t, err)
 	require.Equal(t, 1, replay.Processed)
 	require.Equal(t, 1, replay.Duplicates)
@@ -180,7 +180,7 @@ func TestOccurrenceNativeAliases(t *testing.T) {
 		"artists":[{"aliases":[{"alias":"Artist","is_primary":true},{"alias":"Artist alt"},{"alias":"Other Artist"}]}]}]}`)
 	path := filepath.Join(t.TempDir(), "fixture")
 	require.NoError(t, os.WriteFile(path, body, 0600))
-	result, err := importer.Upload(ctx, app.store, nil, 2, "koito", path)
+	result, err := TestImports().Upload(ctx, app.store, nil, 2, "koito", path)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Pending)
 	progress, err := app.store.ResolveNextIngest(ctx, nil)
@@ -205,7 +205,7 @@ func TestOccurrenceNativeAliases(t *testing.T) {
 	require.Len(t, checkpoints, 1)
 	require.Equal(t, 3, checkpoints[0].IgnoredAliasConflicts)
 
-	replay, err := importer.Upload(ctx, app.store, nil, 2, "koito", path)
+	replay, err := TestImports().Upload(ctx, app.store, nil, 2, "koito", path)
 	require.NoError(t, err)
 	require.Equal(t, 1, replay.Duplicates)
 	require.Equal(t, 3, replay.IgnoredAliasConflicts)
@@ -255,7 +255,7 @@ func TestOccurrenceNativeAliasBudget(t *testing.T) {
 				"artists":[{"aliases":[{"alias":"Fixture Artist","is_primary":true}]}]}]}`, strings.Join(aliases, ",")))
 			path := filepath.Join(t.TempDir(), "history")
 			require.NoError(t, os.WriteFile(path, body, 0600))
-			result, err := importer.Upload(ctx, app.store, nil, 2, "koito", path)
+			result, err := TestImports().Upload(ctx, app.store, nil, 2, "koito", path)
 			require.NoError(t, err)
 			require.Equal(t, 1, result.Pending)
 			resolveFixtureHistory(t, app)
@@ -346,7 +346,7 @@ func TestOccurrenceFileRejectsOnlyOversizedItem(t *testing.T) {
 			}
 			path := filepath.Join(t.TempDir(), "history")
 			require.NoError(t, os.WriteFile(path, data, 0600))
-			result, err := importer.Upload(t.Context(), app.store, nil, 2, tc.format, path)
+			result, err := TestImports().Upload(t.Context(), app.store, nil, 2, tc.format, path)
 			require.NoError(t, err)
 			require.Equal(t, 3, result.Processed)
 			require.Equal(t, 1, result.RejectedOversizedItems)
@@ -374,7 +374,7 @@ func TestOfflineImportMBIDConflicts(t *testing.T) {
 			"artists":[{"mbid":%q,"aliases":[{"alias":"Artist","is_primary":true}]}]}]}`, at, release, artist))
 		path := filepath.Join(t.TempDir(), "history")
 		require.NoError(t, os.WriteFile(path, body, 0600))
-		result, err := importer.Upload(t.Context(), app.store, nil, 2, "koito", path)
+		result, err := TestImports().Upload(t.Context(), app.store, nil, 2, "koito", path)
 		require.NoError(t, err)
 		return result, body
 	}

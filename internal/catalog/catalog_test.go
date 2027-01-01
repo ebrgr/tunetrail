@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
+	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/mbz"
@@ -278,6 +280,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		log.Fatalf("Could not load cfg: %s", err)
 	}
+	catalog.TestCache = imagecache.New(cfg.ConfigDir())
 
 	// if err := pool.Retry(func() error {
 	// 	var err error

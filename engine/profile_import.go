@@ -17,13 +17,14 @@ import (
 )
 
 // importProfileFile imports one file and returns its per-reason counters (ISSUE-297).
-func importProfileFile(ctx context.Context, store db.DB, mbzc mbz.MusicBrainzCaller, filename string) (importer.Result, error) {
+// imports carries the import settings of the server (#158).
+func importProfileFile(ctx context.Context, store db.DB, mbzc mbz.MusicBrainzCaller, imports *importer.Importer, filename string) (importer.Result, error) {
 	ctx, result := importer.WithResult(ctx)
-	err := importProfileFormat(ctx, store, mbzc, filename)
+	err := importProfileFormat(ctx, store, mbzc, imports, filename)
 	return *result, err
 }
 
-func importProfileFormat(ctx context.Context, store db.DB, mbzc mbz.MusicBrainzCaller, filename string) error {
+func importProfileFormat(ctx context.Context, store db.DB, mbzc mbz.MusicBrainzCaller, imports *importer.Importer, filename string) error {
 	switch {
 	case strings.Contains(filename, "Streaming_History_Audio"):
 		return importer.ImportSpotifyFile(ctx, store, mbzc, filename)
@@ -35,7 +36,7 @@ func importProfileFormat(ctx context.Context, store db.DB, mbzc mbz.MusicBrainzC
 		return importer.ImportListenBrainzExport(ctx, store, mbzc, filename)
 	// TuneTrail exports keep the Koito JSON schema; both names are accepted (ISSUE-111).
 	case strings.Contains(filename, "tunetrail"), strings.Contains(filename, "koito"):
-		return importer.ImportKoitoFile(ctx, store, filename)
+		return imports.ImportKoitoFile(ctx, store, filename)
 	default:
 		return fmt.Errorf("%w: unrecognized import format", importer.ErrInvalidFile)
 	}

@@ -394,6 +394,6 @@ func (h *Handler) replaceMediaArtwork(r *http.Request, m mediaMutation) error {
 		defer file.Close()
 		reader = file
 	}
-	_, err = admin.ReplaceArtwork(r.Context(), h.store, m.identity.User, m.kind, m.id, m.form.SingleValue("image_url"), reader, admin.ArtworkClient{})
+	_, err = admin.ReplaceArtwork(r.Context(), h.store, h.imageCache, m.identity.User, m.kind, m.id, m.form.SingleValue("image_url"), reader, admin.ArtworkClient{})
 	return err
 }

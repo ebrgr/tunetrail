@@ -141,7 +141,7 @@ func (s countingStore) RestoreArchive(ctx context.Context, profile int32, items 
 var suffixes = map[string]string{"tunetrail": "tunetrail.json", "koito": "koito.json", "spotify": "Streaming_History_Audio.json", "maloja": "maloja.json", "lastfm": "recenttracks.json", "listenbrainz": "listenbrainz.zip"}
 
 // Upload executes synchronously against the selected profile; staged files are never boot inputs.
-func Upload(ctx context.Context, store UploadStore, mbzc mbz.MusicBrainzCaller, profileID int32, format, stagedPath string) (result Result, err error) {
+func (im *Importer) Upload(ctx context.Context, store UploadStore, mbzc mbz.MusicBrainzCaller, profileID int32, format, stagedPath string) (result Result, err error) {
 	suffix, ok := suffixes[format]
 	if !ok || profileID <= 0 || stagedPath == "" {
 		result.Errors++
@@ -194,7 +194,7 @@ func Upload(ctx context.Context, store UploadStore, mbzc mbz.MusicBrainzCaller, 
 	tracked := countingStore{store, &result}
 	switch format {
 	case "tunetrail", "koito": // same JSON schema (ISSUE-111)
-		err = ImportKoitoFile(ctx, tracked, filename)
+		err = im.ImportKoitoFile(ctx, tracked, filename)
 	case "spotify":
 		err = ImportSpotifyFile(ctx, tracked, mbzc, filename)
 	case "maloja":

@@ -27,7 +27,7 @@ func TestImportErrorContract(t *testing.T) {
 	t.Run("spotify wrong format fails with reasons", func(t *testing.T) {
 		// The non-extended export has endTime/artistName keys and no reason_end.
 		f := write("wrong", `[{"endTime":"2023-11-14 22:13","artistName":"Fictional Artist","trackName":"Fictional Track","msPlayed":1000},{"endTime":"2023-11-14 22:14","artistName":"Fictional Artist","trackName":"Fictional Track 2","msPlayed":1000}]`)
-		result, err := importer.Upload(ctx, a.store, mb, 2, "spotify", f)
+		result, err := TestImports().Upload(ctx, a.store, mb, 2, "spotify", f)
 		require.ErrorIs(t, err, importer.ErrNothingAdmitted)
 		require.ErrorIs(t, err, importer.ErrInvalidFile)
 		require.Equal(t, 2, result.Processed)
@@ -39,33 +39,33 @@ func TestImportErrorContract(t *testing.T) {
 
 	t.Run("empty files are not failures", func(t *testing.T) {
 		for format, content := range map[string]string{"spotify": `[]`, "lastfm": `[]`, "maloja": `{"scrobbles":[]}`} {
-			result, err := importer.Upload(ctx, a.store, mb, 2, format, write(format, content))
+			result, err := TestImports().Upload(ctx, a.store, mb, 2, format, write(format, content))
 			require.NoError(t, err, format)
 			require.Zero(t, result.Processed, format)
 		}
 	})
 
 	t.Run("zero-byte file is an invalid file, not a success", func(t *testing.T) {
-		result, err := importer.Upload(ctx, a.store, mb, 2, "spotify", write("zero", ""))
+		result, err := TestImports().Upload(ctx, a.store, mb, 2, "spotify", write("zero", ""))
 		require.ErrorIs(t, err, importer.ErrInvalidFile)
 		require.Equal(t, 1, result.InvalidJSON)
 	})
 
 	t.Run("fully duplicated replay is a success", func(t *testing.T) {
 		f := write("replay", `[{"ts":"2023-11-14T22:13:20Z","master_metadata_track_name":"Fictional Track R","master_metadata_album_artist_name":"Fictional Artist R","master_metadata_album_album_name":"Fictional Album R","reason_end":"trackdone","ms_played":100000}]`)
-		first, err := importer.Upload(ctx, a.store, mb, 2, "spotify", f)
+		first, err := TestImports().Upload(ctx, a.store, mb, 2, "spotify", f)
 		require.NoError(t, err)
 		require.Equal(t, 1, first.Pending, "%+v", first)
 		// A replay of a still-pending receipt is pending; resolve it first, as a worker would.
 		resolveFixtureHistory(t, a)
-		second, err := importer.Upload(ctx, a.store, mb, 2, "spotify", f)
+		second, err := TestImports().Upload(ctx, a.store, mb, 2, "spotify", f)
 		require.NoError(t, err)
 		require.Equal(t, 1, second.Duplicates)
 		require.Zero(t, second.Pending)
 	})
 
 	t.Run("reasons are counted per importer", func(t *testing.T) {
-		result, err := importer.Upload(ctx, a.store, mb, 2, "lastfm", write("lfm", `[{"track":[{"artist":{"#text":""},"name":"T","date":{"uts":"1700000000"}},{"artist":{"#text":"A"},"name":"","date":{"uts":"1700000000"}},{"artist":{"#text":"A"},"name":"T","date":{"uts":"x","#text":"nope"}},{"artist":{"#text":"A"},"name":"Fictional Track L","date":{"uts":"1700000000"}}]}]`))
+		result, err := TestImports().Upload(ctx, a.store, mb, 2, "lastfm", write("lfm", `[{"track":[{"artist":{"#text":""},"name":"T","date":{"uts":"1700000000"}},{"artist":{"#text":"A"},"name":"","date":{"uts":"1700000000"}},{"artist":{"#text":"A"},"name":"T","date":{"uts":"x","#text":"nope"}},{"artist":{"#text":"A"},"name":"Fictional Track L","date":{"uts":"1700000000"}}]}]`))
 		require.NoError(t, err)
 		require.Equal(t, 1, result.MissingArtist)
 		require.Equal(t, 1, result.MissingTitle)

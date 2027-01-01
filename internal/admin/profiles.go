@@ -249,8 +249,8 @@ type AvatarStore interface {
 
 // SetAvatar serializes profile avatar updates and never deletes a previously published image during a concurrent catalog write.
 // A nil color keeps the current background, an empty one returns to the theme colour and any other value must be
-// an exact palette entry (ISSUE-202).
-func SetAvatar(ctx context.Context, store AvatarStore, user *models.User, id int32, slug, icon string, image io.ReadSeeker, color *string) (*models.ListeningProfile, error) {
+// an exact palette entry (ISSUE-202). The image is saved in cache (#158).
+func SetAvatar(ctx context.Context, store AvatarStore, cache *imagecache.Cache, user *models.User, id int32, slug, icon string, image io.ReadSeeker, color *string) (*models.ListeningProfile, error) {
 	// Authorize before occupying a limited administrative image slot.
 	if _, err := AuthorizeProfile(ctx, store, user, id); err != nil {
 		return nil, err
@@ -286,7 +286,7 @@ func SetAvatar(ctx context.Context, store AvatarStore, user *models.User, id int
 	default:
 		return nil, db.ErrInvalidInput
 	}
-	unlockPublication, err := imagecache.LockPublicationContext(ctx)
+	unlockPublication, err := cache.LockPublicationContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +302,7 @@ func SetAvatar(ctx context.Context, store AvatarStore, user *models.User, id int
 			return nil, fmt.Errorf("seek avatar: %w", err)
 		}
 		uid := uuid.New()
-		if err := imagecache.SaveImageContext(ctx, uid, image); err != nil {
+		if err := cache.SaveImageContext(ctx, uid, image); err != nil {
 			return nil, fmt.Errorf("save avatar image: %w", err)
 		}
 		v := uid.String()
@@ -313,7 +313,7 @@ func SetAvatar(ctx context.Context, store AvatarStore, user *models.User, id int
 			uid := uuid.MustParse(*imageID)
 			used, checkErr := store.ImageHasAssociation(context.WithoutCancel(ctx), uid)
 			if checkErr == nil && !used {
-				_ = imagecache.DeleteImage(uid)
+				_ = cache.DeleteImage(uid)
 			}
 		}
 		return nil, fmt.Errorf("save avatar: %w", err)
@@ -331,10 +331,11 @@ func Keys(ctx context.Context, store db.ProfileStore, user *models.User, id int3
 }
 
 // DeleteProfile confirms name/count atomically and preserves the shared catalog.
+// An avatar that nothing else uses is removed from cache (#158).
 func DeleteProfile(ctx context.Context, store interface {
 	db.ProfileStore
 	db.ImageStore
-}, user *models.User, id int32, slug, name string, count int64) error {
+}, cache *imagecache.Cache, user *models.User, id int32, slug, name string, count int64) error {
 	// Account/profile deletion is always a root capability.
 	if err := AuthorizeService(ctx, store, user, ManageAccounts, nil); err != nil {
 		return err
@@ -369,10 +370,10 @@ func DeleteProfile(ctx context.Context, store interface {
 	if p.AvatarImageID != nil {
 		uid, e := uuid.Parse(*p.AvatarImageID)
 		if e == nil {
-			unlock := imagecache.LockPublication()
+			unlock := cache.LockPublication()
 			used, check := store.ImageHasAssociation(context.WithoutCancel(ctx), uid)
 			if check == nil && !used {
-				_ = imagecache.DeleteImage(uid)
+				_ = cache.DeleteImage(uid)
 			}
 			unlock()
 		}

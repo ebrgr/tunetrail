@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
+	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
@@ -45,6 +47,13 @@ func newProfileTestApp(t *testing.T) *profileTestApp {
 // newProfileTestAppWith lets a test choose what MusicBrainz answers (#152).
 func newProfileTestAppWith(t *testing.T, caller mbz.MusicBrainzCaller) *profileTestApp {
 	t.Helper()
+	return newProfileTestAppOver(t, caller, TestImageCache(), TestImports())
+}
+
+// newProfileTestAppOver wires an installation over its own image cache and import settings, so
+// that one process can hold two installations with different folders (#158).
+func newProfileTestAppOver(t *testing.T, caller mbz.MusicBrainzCaller, cache *imagecache.Cache, imports *importer.Importer) *profileTestApp {
+	t.Helper()
 	for _, id := range []int{1, 2, 3} {
 		memkv.Store.Delete(fmt.Sprintf("now-playing:%d", id))
 	}
@@ -70,13 +79,13 @@ func newProfileTestAppWith(t *testing.T, caller mbz.MusicBrainzCaller) *profileT
 	}
 	session, err := s.SaveSession(context.Background(), admin.ID, time.Now().Add(time.Hour), false)
 	require.NoError(t, err)
-	playback := catalog.NewPlaybackResolver(s, caller, nil)
+	playback := catalog.NewPlaybackResolver(s, caller, nil, cache)
 	playback.Start(context.Background())
 	t.Cleanup(func() { <-playback.Shutdown() })
 	router := chi.NewRouter()
 	var ready atomic.Bool
 	ready.Store(true)
-	bindRoutes(router, &ready, s, caller, nil, playback, nil, nil)
+	bindRoutes(router, &ready, s, caller, nil, playback, nil, cache, imports, nil)
 	return &profileTestApp{s, router, session.ID.String(), playback, caller}
 }
 

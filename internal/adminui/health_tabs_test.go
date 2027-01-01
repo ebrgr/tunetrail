@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
@@ -91,7 +92,7 @@ func TestHealthMetadataRows324(t *testing.T) {
 		'{"title":"Review row","artist":"Artist","client":"review"}','fixture','1','pending_duplicate','resolved',901,901)`, now, now))
 	catalog, err := i18n.Load("../../langs")
 	require.NoError(t, err)
-	h, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), Languages: catalog, DisableRateLimit: true})
 	require.NoError(t, err)
 	var cookie *http.Cookie
 	call := func(method, path, language string, values url.Values) *httptest.ResponseRecorder {

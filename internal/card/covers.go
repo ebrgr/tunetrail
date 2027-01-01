@@ -19,10 +19,10 @@ const busyRetry = 100 * time.Millisecond
 // the stored source when needed and never downloads. A missing or unreadable file
 // yields nil (the placeholder). A busy image pipeline (imports, downloads) is retried
 // until the card deadline and then fails the card, so that a temporary condition
-// never changes what the image shows.
-func CachedCover(ctx context.Context, id uuid.UUID, size int) (image.Image, error) {
+// never changes what the image shows. cache is the image cache of the server (#158).
+func CachedCover(ctx context.Context, cache *imagecache.Cache, id uuid.UUID, size int) (image.Image, error) {
 	for {
-		cover, err := readCover(ctx, id, size)
+		cover, err := readCover(ctx, cache, id, size)
 		if !errors.Is(err, imagepipeline.ErrBusy) {
 			return cover, err
 		}
@@ -34,13 +34,13 @@ func CachedCover(ctx context.Context, id uuid.UUID, size int) (image.Image, erro
 	}
 }
 
-func readCover(ctx context.Context, id uuid.UUID, size int) (image.Image, error) {
+func readCover(ctx context.Context, cache *imagecache.Cache, id uuid.UUID, size int) (image.Image, error) {
 	variant := imagecache.ImageSizeLarge
 	if size <= imagecache.ImageSizeMedium.Width() {
 		variant = imagecache.ImageSizeMedium
 	}
 	var cover image.Image
-	info, err := imagecache.GetImageContext(ctx, id, variant.String()+".webp")
+	info, err := cache.GetImageContext(ctx, id, variant.String()+".webp")
 	if err == nil {
 		var file *os.File
 		if file, err = os.Open(info.Path); err == nil {

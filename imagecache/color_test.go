@@ -17,7 +17,7 @@ import (
 
 // TestArtworkColor073 checks publication, legacy recovery, missing art and corrupt metadata.
 func TestArtworkColor073(t *testing.T) {
-	cache033(t)
+	c := cache033(t)
 	ctx := context.Background()
 	id := uuid.New()
 	img := image.NewNRGBA(image.Rect(0, 0, 4, 4))
@@ -28,34 +28,34 @@ func TestArtworkColor073(t *testing.T) {
 	}
 	var input bytes.Buffer
 	require.NoError(t, png.Encode(&input, img))
-	require.NoError(t, SaveImageContext(ctx, id, &input))
-	raw, err := os.ReadFile(colorPath(id))
+	require.NoError(t, c.SaveImageContext(ctx, id, &input))
+	raw, err := os.ReadFile(c.colorPath(id))
 	require.NoError(t, err)
 	require.Equal(t, "#ffb43c", string(raw))
 	url := "/image/" + id.String() + "/640x640.webp"
-	accent := HeaderAccent(ctx, url)
+	accent := c.HeaderAccent(ctx, url)
 	require.NotEqual(t, "#253044", accent)
 	// Reading valid metadata must not decode the source again.
-	source, err := os.ReadFile(BuildImagePath(id, ImageSizeSource))
+	source, err := os.ReadFile(c.BuildImagePath(id, ImageSizeSource))
 	require.NoError(t, err)
-	require.NoError(t, os.Remove(BuildImagePath(id, ImageSizeSource)))
-	require.Equal(t, accent, HeaderAccent(ctx, url))
-	require.NoError(t, os.WriteFile(BuildImagePath(id, ImageSizeSource), source, 0600))
-	require.NoError(t, os.Remove(colorPath(id)))
-	require.NotEqual(t, "#253044", HeaderAccent(ctx, url))
-	require.FileExists(t, colorPath(id))
-	require.NoError(t, os.WriteFile(colorPath(id), []byte("red; background:url(evil)"), 0600))
-	require.Equal(t, "#253044", HeaderAccent(ctx, url))
+	require.NoError(t, os.Remove(c.BuildImagePath(id, ImageSizeSource)))
+	require.Equal(t, accent, c.HeaderAccent(ctx, url))
+	require.NoError(t, os.WriteFile(c.BuildImagePath(id, ImageSizeSource), source, 0600))
+	require.NoError(t, os.Remove(c.colorPath(id)))
+	require.NotEqual(t, "#253044", c.HeaderAccent(ctx, url))
+	require.FileExists(t, c.colorPath(id))
+	require.NoError(t, os.WriteFile(c.colorPath(id), []byte("red; background:url(evil)"), 0600))
+	require.Equal(t, "#253044", c.HeaderAccent(ctx, url))
 	for _, url := range []string{"", "/web-assets/fallback.svg", "/image/nope/640x640.webp", "/image/" + uuid.NewString() + "/640x640.webp"} {
-		require.Equal(t, "#253044", HeaderAccent(ctx, url))
+		require.Equal(t, "#253044", c.HeaderAccent(ctx, url))
 	}
-	require.NoError(t, DeleteImage(id))
-	require.NoFileExists(t, colorPath(id))
+	require.NoError(t, c.DeleteImage(id))
+	require.NoFileExists(t, c.colorPath(id))
 }
 
 // TestHeaderAccentProfileURL checks the profile-scoped URL served today (ISSUE-179) against the legacy shape.
 func TestHeaderAccentProfileURL(t *testing.T) {
-	cache033(t)
+	c := cache033(t)
 	ctx := context.Background()
 	id := uuid.New()
 	img := image.NewNRGBA(image.Rect(0, 0, 4, 4))
@@ -66,19 +66,19 @@ func TestHeaderAccentProfileURL(t *testing.T) {
 	}
 	var input bytes.Buffer
 	require.NoError(t, png.Encode(&input, img))
-	require.NoError(t, SaveImageContext(ctx, id, &input))
-	legacy := HeaderAccent(ctx, "/image/"+id.String()+"/640x640.webp")
+	require.NoError(t, c.SaveImageContext(ctx, id, &input))
+	legacy := c.HeaderAccent(ctx, "/image/"+id.String()+"/640x640.webp")
 	require.NotEqual(t, "#253044", legacy)
-	require.Equal(t, legacy, HeaderAccent(ctx, "/image/profile/1/"+id.String()+"/640x640.webp"))
+	require.Equal(t, legacy, c.HeaderAccent(ctx, "/image/profile/1/"+id.String()+"/640x640.webp"))
 	for _, url := range []string{
 		"/image/profile/1/nope/640x640.webp",
 		"/image/profile/1/" + uuid.Nil.String() + "/640x640.webp",
 		"/image/other/1/" + id.String() + "/640x640.webp",
 		"/image/profile/1/" + id.String() + "/x/640x640.webp",
 	} {
-		require.Equal(t, "#253044", HeaderAccent(ctx, url), url)
+		require.Equal(t, "#253044", c.HeaderAccent(ctx, url), url)
 	}
-	require.NoError(t, DeleteImage(id))
+	require.NoError(t, c.DeleteImage(id))
 }
 
 // TestHeaderContrast073 independently verifies WCAG contrast over the full RGB cube sampled by 17.

@@ -305,13 +305,13 @@ func (h *Pages) serveCard(w http.ResponseWriter, r *http.Request, p LivePage) {
 			}
 			spec := h.cardSpec(p, c, nil)
 			spec.Extra = extra
-			return card.Render(ctx, out, spec, h.fonts, card.CachedCover)
+			return card.Render(ctx, out, spec, h.fonts, h.cachedCover)
 		}
 		spec, err := h.buildCard(ctx, p, c)
 		if err != nil {
 			return err
 		}
-		return card.Render(ctx, out, spec, h.fonts, card.CachedCover)
+		return card.Render(ctx, out, spec, h.fonts, h.cachedCover)
 	})
 	switch {
 	case err == nil:

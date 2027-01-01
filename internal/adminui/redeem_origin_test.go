@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/stretchr/testify/require"
@@ -22,7 +23,7 @@ func TestRedeemRefusedOriginShowsExpiredPage125(t *testing.T) {
 	s, err := sqlite.NewInMemory()
 	require.NoError(t, err)
 	defer s.Close(ctx)
-	h, err := adminui.New(s, adminui.Options{DisableRateLimit: true, RequireSubmissionToken: true})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), DisableRateLimit: true, RequireSubmissionToken: true})
 	require.NoError(t, err)
 
 	page := httptest.NewRecorder()

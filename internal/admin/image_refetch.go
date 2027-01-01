@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/images"
@@ -21,7 +22,8 @@ type ArtworkRefetchStore interface {
 
 // RefetchArtwork looks the image of one artist or album of the shared catalog up again
 // (ISSUE-308). It uses the startup providers and shares image admission with uploads.
-func RefetchArtwork(ctx context.Context, s ArtworkRefetchStore, sources *images.Registry, user *models.User, kind string, id int32, hold func() bool) (catalog.RefetchOutcome, error) {
+// The new file is saved in cache (#158).
+func RefetchArtwork(ctx context.Context, s ArtworkRefetchStore, sources *images.Registry, cache *imagecache.Cache, user *models.User, kind string, id int32, hold func() bool) (catalog.RefetchOutcome, error) {
 	if err := AuthorizeService(ctx, s, user, ManageCatalog, nil); err != nil {
 		return "", err
 	}
@@ -35,5 +37,5 @@ func RefetchArtwork(ctx context.Context, s ArtworkRefetchStore, sources *images.
 		return "", err
 	}
 	defer release()
-	return catalog.RefetchImage(db.WithoutProfile(ctx), s, sources, kind, id, hold)
+	return catalog.RefetchImage(db.WithoutProfile(ctx), s, sources, cache, kind, id, hold)
 }

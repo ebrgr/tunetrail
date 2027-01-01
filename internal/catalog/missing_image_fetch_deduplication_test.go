@@ -180,7 +180,7 @@ func TestImageMissDoesNotBlockManualSearch(t *testing.T) {
 		return len(fetcher.missed) == 1
 	}, time.Second, time.Millisecond)
 
-	_, err := RefetchImage(t.Context(), store, sources, "artist", artists[0], nil)
+	_, err := RefetchImage(t.Context(), store, sources, TestCache, "artist", artists[0], nil)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, calls.Load())
 	<-fetcher.Shutdown()

@@ -53,8 +53,8 @@ func ReplaceableCover(record db.ImageRecord) bool {
 // RefetchImage looks the image of one artist or album up again. The current cover stays until
 // the new file is downloaded, and it is swapped only if nothing else changed it meanwhile. No
 // file is deleted here; the startup collector removes what loses its association. hold, when
-// set, discards a result that must not be saved anymore.
-func RefetchImage(ctx context.Context, store RefetchStore, sources *images.Registry, kind string, id int32, hold func() bool) (RefetchOutcome, error) {
+// set, discards a result that must not be saved anymore. The new file goes to cache (#158).
+func RefetchImage(ctx context.Context, store RefetchStore, sources *images.Registry, cache *imagecache.Cache, kind string, id int32, hold func() bool) (RefetchOutcome, error) {
 	record, err := store.ImageRecord(ctx, kind, id)
 	if err != nil {
 		return "", fmt.Errorf("RefetchImage: %w", err)
@@ -64,9 +64,9 @@ func RefetchImage(ctx context.Context, store RefetchStore, sources *images.Regis
 	}
 	// A cover that lost its file first tries its own address, so the same image comes back even when
 	// no provider answers (#18). The stored address keeps its public-network restriction.
-	lost := coverFileMissing(record)
+	lost := coverFileMissing(cache, record)
 	if lost {
-		outcome, err := storeFetchedImage(ctx, store, kind, id, record, record.Source, hold)
+		outcome, err := storeFetchedImage(ctx, store, cache, kind, id, record, record.Source, hold)
 		if err != nil || outcome != RefetchDownloadFailed {
 			return outcome, err
 		}
@@ -86,40 +86,40 @@ func RefetchImage(ctx context.Context, store RefetchStore, sources *images.Regis
 		// This address has just failed.
 		return RefetchDownloadFailed, nil
 	}
-	if sameCover(record, source) {
+	if sameCover(cache, record, source) {
 		return RefetchUnchanged, nil
 	}
-	return storeFetchedImage(ctx, store, kind, id, record, source, hold)
+	return storeFetchedImage(ctx, store, cache, kind, id, record, source, hold)
 }
 
 // storeFetchedImage downloads source under a new ID and swaps it in while the item still holds the
 // cover in record. When the address of record itself is dead, that is remembered for the list.
-func storeFetchedImage(ctx context.Context, store RefetchStore, kind string, id int32, record db.ImageRecord, source string, hold func() bool) (RefetchOutcome, error) {
+func storeFetchedImage(ctx context.Context, store RefetchStore, cache *imagecache.Cache, kind string, id int32, record db.ImageRecord, source string, hold func() bool) (RefetchOutcome, error) {
 	image := uuid.New()
-	release, err := imagecache.ReservePublication(ctx, image)
+	release, err := cache.ReservePublication(ctx, image)
 	if err != nil {
 		return "", fmt.Errorf("RefetchImage: reserve: %w", err)
 	}
 	defer release()
-	if err := imagecache.DownloadImageContext(ctx, image, source); err != nil {
+	if err := cache.DownloadImageContext(ctx, image, source); err != nil {
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("RefetchImage: %w", ctx.Err())
 		}
 		if old, parseErr := uuid.Parse(record.Image); parseErr == nil && source == record.Source && errors.Is(err, imagefetch.ErrGone) {
-			imagecache.MarkAddressGone(ctx, old)
+			cache.MarkAddressGone(ctx, old)
 		}
 		logger.FromContext(ctx).Warn().Err(err).Msg("RefetchImage: Failed to download the image; the current cover is kept")
 		return RefetchDownloadFailed, nil
 	}
 
 	// Deferred after release, so the gate is free again when the reservation is dropped.
-	unlock, err := imagecache.LockPublicationContext(ctx)
+	unlock, err := cache.LockPublicationContext(ctx)
 	if err != nil {
 		return "", fmt.Errorf("RefetchImage: %w", err)
 	}
 	defer unlock()
 	// A cover another publication still holds is left alone.
-	if old, parseErr := uuid.Parse(record.Image); parseErr == nil && imagecache.PublicationReservedLocked(old) {
+	if old, parseErr := uuid.Parse(record.Image); parseErr == nil && cache.PublicationReservedLocked(old) {
 		return RefetchBusy, nil
 	}
 	if hold != nil && hold() {
@@ -164,16 +164,16 @@ func lookupItemImage(ctx context.Context, store RefetchStore, sources *images.Re
 
 // sameCover reports that the found address is the current cover's and its file is still cached.
 // A missing file is downloaded again under a new ID.
-func sameCover(record db.ImageRecord, source string) bool {
+func sameCover(cache *imagecache.Cache, record db.ImageRecord, source string) bool {
 	image, err := uuid.Parse(record.Image)
 	if err != nil || strings.TrimSuffix(record.Source, "#"+imagefetch.PublicSourceFragment) != source {
 		return false
 	}
-	return imagecache.RecordedFileState(image) == imagecache.FilePresent
+	return cache.RecordedFileState(image) == imagecache.FilePresent
 }
 
 // coverFileMissing reports that the item records a cover whose file is not on this server.
-func coverFileMissing(record db.ImageRecord) bool {
+func coverFileMissing(cache *imagecache.Cache, record db.ImageRecord) bool {
 	image, err := uuid.Parse(record.Image)
-	return err == nil && imagecache.RecordedFileState(image) != imagecache.FilePresent
+	return err == nil && cache.RecordedFileState(image) != imagecache.FilePresent
 }

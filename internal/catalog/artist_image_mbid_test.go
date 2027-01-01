@@ -102,7 +102,7 @@ func TestNamesakeArtistPhotos(t *testing.T) {
 						require.NoError(t, err)
 						// Only the photo search reaches the server; the new album has no cover source here.
 						photos := fixtureImages(imageFixture{artist: sources.GetArtistImage})
-						require.NoError(t, NewPlaybackResolver(store, caller, photos).resolve(ctx, job))
+						require.NoError(t, NewPlaybackResolver(store, caller, photos, TestCache).resolve(ctx, job))
 						artist, err := store.GetArtist(ctx, db.GetArtistOpts{Name: sharedName})
 						require.NoError(t, err)
 						if flow == "creation" {

@@ -15,38 +15,57 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/imagefetch"
 	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 	"github.com/ebrgr/tunetrail/internal/imagework"
 	"github.com/google/uuid"
 )
 
-// publicationGate coordinates cache publication with orphan collection.
-var publicationGate = make(chan struct{}, 1)
+// Cache is one image folder together with the state that guards it (#158). The engine creates a
+// single value and hands it to every package that saves or reads covers, so all of them use the
+// same folder and the same publication gate. The package keeps no folder of its own: a nil Cache
+// is a wiring mistake and panics on first use instead of writing somewhere else.
+type Cache struct {
+	dir string
+	// gate coordinates cache publication with orphan collection.
+	gate chan struct{}
+	// reservations is accessed only while gate is held.
+	reservations map[uuid.UUID]int
+	resize       *imagework.Group
+}
 
-// reservations is accessed only while publicationGate is held.
-var reservations = make(map[uuid.UUID]int)
-var resizeGroup = imagework.New(5, 30*time.Second)
+// New returns the cache stored in the image_cache folder of configDir. Nothing is created on
+// disk until the first image is saved.
+func New(configDir string) *Cache {
+	return &Cache{
+		dir:          filepath.Join(configDir, ImageCacheDir),
+		gate:         make(chan struct{}, 1),
+		reservations: make(map[uuid.UUID]int),
+		resize:       imagework.New(5, 30*time.Second),
+	}
+}
+
+// Dir returns the folder that holds the images.
+func (c *Cache) Dir() string { return c.dir }
 
 // LockPublication coordinates cache publication with orphan collection.
-func LockPublication() func() {
-	unlock, _ := LockPublicationContext(context.Background())
+func (c *Cache) LockPublication() func() {
+	unlock, _ := c.LockPublicationContext(context.Background())
 	return unlock
 }
 
 // LockPublicationContext allows a canceled publication or collection to leave the queue.
-func LockPublicationContext(ctx context.Context) (func(), error) {
+func (c *Cache) LockPublicationContext(ctx context.Context) (func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	select {
-	case publicationGate <- struct{}{}:
+	case c.gate <- struct{}{}:
 		if err := ctx.Err(); err != nil {
-			<-publicationGate
+			<-c.gate
 			return nil, err
 		}
-		return func() { <-publicationGate }, nil
+		return func() { <-c.gate }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -54,31 +73,31 @@ func LockPublicationContext(ctx context.Context) (func(), error) {
 
 // ReservePublication protects an in-flight automatic image without holding the
 // publication gate during download or database work. Release is idempotent.
-func ReservePublication(ctx context.Context, id uuid.UUID) (func(), error) {
+func (c *Cache) ReservePublication(ctx context.Context, id uuid.UUID) (func(), error) {
 	if id == uuid.Nil {
 		return nil, errors.New("cannot reserve a nil image ID")
 	}
-	unlock, err := LockPublicationContext(ctx)
+	unlock, err := c.LockPublicationContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-	reservations[id]++
+	c.reservations[id]++
 	unlock()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
-			unlock := LockPublication()
+			unlock := c.LockPublication()
 			defer unlock()
-			reservations[id]--
-			if reservations[id] == 0 {
-				delete(reservations, id)
+			c.reservations[id]--
+			if c.reservations[id] == 0 {
+				delete(c.reservations, id)
 			}
 		})
 	}, nil
 }
 
 // PublicationReservedLocked must be called while holding LockPublication.
-func PublicationReservedLocked(id uuid.UUID) bool { return reservations[id] > 0 }
+func (c *Cache) PublicationReservedLocked(id uuid.UUID) bool { return c.reservations[id] > 0 }
 
 type ImageSize string
 
@@ -117,31 +136,31 @@ func (s ImageSize) String() string {
 }
 
 // DownloadImage downloads an image from the given URL, then saves it to the cache at source quality.
-func DownloadImage(imgid uuid.UUID, url string) error {
-	return DownloadImageContext(context.Background(), imgid, url)
+func (c *Cache) DownloadImage(imgid uuid.UUID, url string) error {
+	return c.DownloadImageContext(context.Background(), imgid, url)
 }
 
 // DownloadImageContext bounds network I/O and observes request cancellation.
-func DownloadImageContext(ctx context.Context, imgid uuid.UUID, url string) error {
+func (c *Cache) DownloadImageContext(ctx context.Context, imgid uuid.UUID, url string) error {
 	data, err := imagefetch.Download(ctx, url)
 	if err != nil {
 		return fmt.Errorf("DownloadImage: %w", err)
 	}
 	// The pipeline validates format and dimensions before decoding.
-	if err := compressAndSaveImageContext(ctx, imgid, ImageSizeSource, bytes.NewReader(data)); err != nil {
+	if err := c.compressAndSaveImageContext(ctx, imgid, ImageSizeSource, bytes.NewReader(data)); err != nil {
 		return fmt.Errorf("DownloadImage: %w", err)
 	}
 	return nil
 }
 
 // SaveImage saves the image at source quality to the cache.
-func SaveImage(imgid uuid.UUID, image io.Reader) error {
-	return SaveImageContext(context.Background(), imgid, image)
+func (c *Cache) SaveImage(imgid uuid.UUID, image io.Reader) error {
+	return c.SaveImageContext(context.Background(), imgid, image)
 }
 
 // SaveImageContext observes cancellation while waiting for processing capacity.
-func SaveImageContext(ctx context.Context, imgid uuid.UUID, image io.Reader) error {
-	return compressAndSaveImageContext(ctx, imgid, ImageSizeSource, image)
+func (c *Cache) SaveImageContext(ctx context.Context, imgid uuid.UUID, image io.Reader) error {
+	return c.compressAndSaveImageContext(ctx, imgid, ImageSizeSource, image)
 }
 
 type ImageInfo struct {
@@ -152,32 +171,32 @@ type ImageInfo struct {
 // GetImage takes the UUID image id and image filename e.g. "128x128.webp" and returns the path and mime type of the
 // image in the cache. If the image does not exist in the cache in either the desired or source sizes,
 // returns a fs.ErrNotExist error.
-func GetImage(imgid uuid.UUID, image string) (*ImageInfo, error) {
-	return GetImageContext(context.Background(), imgid, image)
+func (c *Cache) GetImage(imgid uuid.UUID, image string) (*ImageInfo, error) {
+	return c.GetImageContext(context.Background(), imgid, image)
 }
 
 // GetImageContext shares regeneration and opens the source only inside singleflight.
-func GetImageContext(ctx context.Context, imgid uuid.UUID, image string) (*ImageInfo, error) {
+func (c *Cache) GetImageContext(ctx context.Context, imgid uuid.UUID, image string) (*ImageInfo, error) {
 	imageSize, err := ParseImageSize(strings.Split(image, ".")[0])
 	if err != nil {
 		return nil, errors.New("GetImage: failed to parse image size")
 	}
-	desired := BuildImagePath(imgid, imageSize)
+	desired := c.BuildImagePath(imgid, imageSize)
 	if _, err = os.Stat(desired); errors.Is(err, fs.ErrNotExist) {
 		key := imgid.String() + "/" + imageSize.String()
-		err = resizeGroup.Do(ctx, key, func(workCtx context.Context) error {
+		err = c.resize.Do(ctx, key, func(workCtx context.Context) error {
 			// Another request may have published the derivative while we waited.
 			if _, err := os.Stat(desired); err == nil {
 				return nil
 			} else if !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
-			source, err := os.Open(BuildImagePath(imgid, ImageSizeSource))
+			source, err := os.Open(c.BuildImagePath(imgid, ImageSizeSource))
 			if err != nil {
 				return fmt.Errorf("GetImage: failed to open source: %w", err)
 			}
 			defer source.Close()
-			return compressAndSaveImageContext(workCtx, imgid, imageSize, source)
+			return c.compressAndSaveImageContext(workCtx, imgid, imageSize, source)
 		})
 		if err != nil {
 			return nil, fmt.Errorf("GetImage: failed to cache image: %w", err)
@@ -200,7 +219,7 @@ func ParseImageSize(s string) (ImageSize, error) {
 }
 
 // compressAndSaveImageContext transforms before publishing any cache entry.
-func compressAndSaveImageContext(ctx context.Context, imgid uuid.UUID, size ImageSize, input io.Reader) error {
+func (c *Cache) compressAndSaveImageContext(ctx context.Context, imgid uuid.UUID, size ImageSize, input io.Reader) error {
 	px := size.Width()
 	if px == 0 {
 		return imagepipeline.ErrSize
@@ -215,14 +234,14 @@ func compressAndSaveImageContext(ctx context.Context, imgid uuid.UUID, size Imag
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := saveImageContext(ctx, imgid, size, bytes.NewReader(encoded)); err != nil {
+	if err := c.saveImageContext(ctx, imgid, size, bytes.NewReader(encoded)); err != nil {
 		return fmt.Errorf("save image: %w", err)
 	}
 	// Source color belongs to the same immutable image ID as its derivatives.
 	if size == ImageSizeSource {
 		// The image is back, so an earlier dead address no longer describes it (#18).
-		_ = os.Remove(gonePath(imgid))
-		if err := saveColor(ctx, imgid, average); err != nil {
+		_ = os.Remove(c.gonePath(imgid))
+		if err := c.saveColor(ctx, imgid, average); err != nil {
 			return err
 		}
 	}
@@ -230,16 +249,16 @@ func compressAndSaveImageContext(ctx context.Context, imgid uuid.UUID, size Imag
 }
 
 // saveImage atomically publishes a complete image without exposing partial writes.
-func saveImage(imgid uuid.UUID, size ImageSize, data io.Reader) error {
-	return saveImageContext(context.Background(), imgid, size, data)
+func (c *Cache) saveImage(imgid uuid.UUID, size ImageSize, data io.Reader) error {
+	return c.saveImageContext(context.Background(), imgid, size, data)
 }
 
 // saveImageContext checks cancellation again before the atomic rename.
-func saveImageContext(ctx context.Context, imgid uuid.UUID, size ImageSize, data io.Reader) error {
+func (c *Cache) saveImageContext(ctx context.Context, imgid uuid.UUID, size ImageSize, data io.Reader) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	imagePath := BuildImagePath(imgid, size)
+	imagePath := c.BuildImagePath(imgid, size)
 
 	// Ensure the cache directory exists; new folders are private and existing ones keep their mode (#91).
 	err := os.MkdirAll(path.Dir(imagePath), 0700)
@@ -274,9 +293,9 @@ func saveImageContext(ctx context.Context, imgid uuid.UUID, size ImageSize, data
 	return nil
 }
 
-func DeleteImage(filename uuid.UUID) error {
+func (c *Cache) DeleteImage(filename uuid.UUID) error {
 
-	err := os.RemoveAll(filepath.Dir(BuildImagePath(filename, ImageSizeSource)))
+	err := os.RemoveAll(filepath.Dir(c.BuildImagePath(filename, ImageSizeSource)))
 	if err != nil {
 		return fmt.Errorf("DeleteImage: %w", err)
 	}
@@ -284,12 +303,12 @@ func DeleteImage(filename uuid.UUID) error {
 	return nil
 }
 
-func BuildImagePath(imageid uuid.UUID, size ImageSize) string {
-	return filepath.Join(cfg.ConfigDir(), ImageCacheDir, imageid.String()[:2], imageid.String(), string(size)+".webp")
+func (c *Cache) BuildImagePath(imageid uuid.UUID, size ImageSize) string {
+	return filepath.Join(c.dir, imageid.String()[:2], imageid.String(), string(size)+".webp")
 }
 
-func ForEachCachedImageID(foreach func(imageID uuid.UUID)) error {
-	cacheDir := filepath.Join(cfg.ConfigDir(), ImageCacheDir)
+func (c *Cache) ForEachCachedImageID(foreach func(imageID uuid.UUID)) error {
+	cacheDir := c.dir
 	prefixDirs, err := os.ReadDir(cacheDir)
 	if err != nil {
 		if os.IsNotExist(err) {

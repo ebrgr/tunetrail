@@ -18,7 +18,7 @@ import (
 
 func TestAdminUIImportExport(t *testing.T) {
 	a := newProfileTestApp(t)
-	h, err := adminui.New(a.store, adminui.Options{MusicBrainz: &mbz.MbzErrorCaller{}, TempDir: t.TempDir()})
+	h, err := adminui.New(a.store, adminui.Options{ImageCache: TestImageCache(), Imports: TestImports(), MusicBrainz: &mbz.MbzErrorCaller{}, TempDir: t.TempDir()})
 	require.NoError(t, err)
 	req := httptest.NewRequest("GET", "/admin?profile=2", nil)
 	req.AddCookie(&http.Cookie{Name: "tunetrail_session", Value: a.cookie})

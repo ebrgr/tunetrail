@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -38,51 +37,39 @@ func (r *pausedReader) Read(p []byte) (int, error) {
 
 // TestImagePublicationDoesNotExposePartialWrites protects concurrent readers.
 func TestImagePublicationDoesNotExposePartialWrites(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, cfg.Load(func(k string) string {
-		if k == cfg.CONFIG_DIR_ENV {
-			return dir
-		}
-		return ""
-	}, "test"))
+	c := New(t.TempDir())
 	id := uuid.New()
-	require.NoError(t, saveImage(id, ImageSizeSource, strings.NewReader("old-image")))
+	require.NoError(t, c.saveImage(id, ImageSizeSource, strings.NewReader("old-image")))
 	r := &pausedReader{started: make(chan struct{}), resume: make(chan struct{})}
 	var release sync.Once
 	defer release.Do(func() { close(r.resume) })
 	done := make(chan error, 1)
-	go func() { done <- saveImage(id, ImageSizeSource, r) }()
+	go func() { done <- c.saveImage(id, ImageSizeSource, r) }()
 	select {
 	case <-r.started:
 	case <-time.After(5 * time.Second):
 		t.Fatal("image write did not start")
 	}
-	original, err := os.ReadFile(BuildImagePath(id, ImageSizeSource))
+	original, err := os.ReadFile(c.BuildImagePath(id, ImageSizeSource))
 	require.NoError(t, err)
 	require.Equal(t, "old-image", string(original))
 	release.Do(func() { close(r.resume) })
 	require.NoError(t, <-done)
-	result, err := os.ReadFile(BuildImagePath(id, ImageSizeSource))
+	result, err := os.ReadFile(c.BuildImagePath(id, ImageSizeSource))
 	require.NoError(t, err)
 	require.Equal(t, "new-image", string(result))
 }
 
 // TestCanceledImageDownloadLeavesNoPublishedFile checks the actual cache entry point.
 func TestCanceledImageDownloadLeavesNoPublishedFile(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, cfg.Load(func(k string) string {
-		if k == cfg.CONFIG_DIR_ENV {
-			return dir
-		}
-		return ""
-	}, "test"))
+	c := New(t.TempDir())
 	started := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { close(started); <-r.Context().Done() }))
 	defer server.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	id := uuid.New()
 	done := make(chan error, 1)
-	go func() { done <- DownloadImageContext(ctx, id, server.URL) }()
+	go func() { done <- c.DownloadImageContext(ctx, id, server.URL) }()
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
@@ -96,6 +83,6 @@ func TestCanceledImageDownloadLeavesNoPublishedFile(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("download did not stop")
 	}
-	_, err := os.Stat(BuildImagePath(id, ImageSizeSource))
+	_, err := os.Stat(c.BuildImagePath(id, ImageSizeSource))
 	require.True(t, os.IsNotExist(err))
 }

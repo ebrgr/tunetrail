@@ -29,7 +29,7 @@ func plainAccent(t *testing.T, c color.RGBA) coveraccent.Palette {
 // TestPlayingAccent366 sends nothing for a missing cover, and renders the attribute only
 // when there is a colour.
 func TestPlayingAccent366(t *testing.T) {
-	if value := playingAccent(context.Background(), ""); value != "" {
+	if value := (&Pages{}).playingAccent(context.Background(), ""); value != "" {
 		t.Fatal("no cover, no accent")
 	}
 	if got := strings.Count(accentColors(plainAccent(t, color.RGBA{40, 150, 170, 255})), ","); got != 2 {

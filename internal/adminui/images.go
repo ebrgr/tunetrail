@@ -55,7 +55,7 @@ type imageRow struct {
 
 // imageReason tells why an item has no image to show, or "" when it has one. It reads only the
 // record and local files: the page never contacts an image address (#18).
-func imageReason(item db.ImageItem) string {
+func (h *Handler) imageReason(item db.ImageItem) string {
 	if item.Image == "" {
 		return imageReasonNone
 	}
@@ -63,7 +63,7 @@ func imageReason(item db.ImageItem) string {
 	if err != nil {
 		return ""
 	}
-	switch imagecache.RecordedFileState(id) {
+	switch h.imageCache.RecordedFileState(id) {
 	case imagecache.FileMissing:
 		return imageReasonFile
 	case imagecache.AddressGone:
@@ -150,7 +150,7 @@ func (h *Handler) missingImages(ctx context.Context, kind string, after int32) (
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			reason := imageReason(item)
+			reason := h.imageReason(item)
 			if reason == "" {
 				continue
 			}
@@ -229,7 +229,7 @@ func (h *Handler) refetchImage(ctx context.Context, identity admin.Identity, pro
 	}
 	outcome := catalog.RefetchBusy
 	if !importer.PackageRestoreActive() {
-		outcome, err = admin.RefetchArtwork(ctx, h.store, h.imageSources, identity.User, kind, id, importer.PackageRestoreActive)
+		outcome, err = admin.RefetchArtwork(ctx, h.store, h.imageSources, h.imageCache, identity.User, kind, id, importer.PackageRestoreActive)
 		// The request itself may still be alive when only the lookup deadline expired.
 		if ctx.Err() == nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, imagepipeline.ErrBusy)) {
 			outcome, err = refetchTimedOut, nil

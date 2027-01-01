@@ -16,7 +16,6 @@ import (
 
 	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/i18n"
@@ -30,6 +29,7 @@ type brokenImages18 struct {
 	store  *sqlite.Sqlite
 	h      http.Handler
 	cookie *http.Cookie
+	cache  *imagecache.Cache
 	// hits counts the requests that reached the fictional image server.
 	hits   atomic.Int32
 	server string
@@ -39,13 +39,7 @@ var csrf18 = regexp.MustCompile(`name="csrf_token" value="([^"]+)"`)
 
 func newBrokenImages18(t *testing.T) *brokenImages18 {
 	t.Helper()
-	dir := t.TempDir()
-	require.NoError(t, cfg.Load(func(key string) string {
-		if key == cfg.CONFIG_DIR_ENV {
-			return dir
-		}
-		return ""
-	}, "test"))
+	cache := imagecache.New(t.TempDir())
 	store, err := sqlite.NewInMemory()
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close(context.Background()) })
@@ -53,9 +47,9 @@ func newBrokenImages18(t *testing.T) *brokenImages18 {
 	require.NoError(t, err)
 	languages, err := i18n.Load("../../langs")
 	require.NoError(t, err)
-	h, err := adminui.New(store, adminui.Options{Languages: languages, DisableRateLimit: true})
+	h, err := adminui.New(store, adminui.Options{Languages: languages, DisableRateLimit: true, ImageCache: cache})
 	require.NoError(t, err)
-	f := &brokenImages18{store: store, h: h}
+	f := &brokenImages18{store: store, h: h, cache: cache}
 	var picture bytes.Buffer
 	require.NoError(t, png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 8, 8))))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +101,7 @@ func (f *brokenImages18) setCover(t *testing.T, table string, id int32, source s
 	if stored {
 		var picture bytes.Buffer
 		require.NoError(t, png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 8, 8))))
-		require.NoError(t, imagecache.SaveImage(cover, &picture))
+		require.NoError(t, f.cache.SaveImage(cover, &picture))
 	}
 	return cover
 }
@@ -145,8 +139,8 @@ func TestHealthImagesListsBrokenCovers(t *testing.T) {
 		covers[table+"outage"] = f.setCover(t, table, ids["Outage"][k], f.server+"/busy", false)
 		covers[table+"upload"] = f.setCover(t, table, ids["Upload"][k], "User Upload", false)
 		// Showing the item is what tries the address, as the image route does.
-		require.Error(t, imagecache.DownloadRecordedImage(ctx, covers[table+"dead"], f.server+"/gone"))
-		require.Error(t, imagecache.DownloadRecordedImage(ctx, covers[table+"outage"], f.server+"/busy"))
+		require.Error(t, f.cache.DownloadRecordedImage(ctx, covers[table+"dead"], f.server+"/gone"))
+		require.Error(t, f.cache.DownloadRecordedImage(ctx, covers[table+"outage"], f.server+"/busy"))
 	}
 	for k, kind := range []string{"artist", "album"} {
 		list := "/admin/health?profile=1&tab=images&kind=" + kind

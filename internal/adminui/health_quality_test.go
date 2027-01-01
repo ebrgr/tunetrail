@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
@@ -72,7 +73,7 @@ func TestHealthQuality097(t *testing.T) {
 
 	catalog, err := i18n.Load("../../langs")
 	require.NoError(t, err)
-	h, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), Languages: catalog, DisableRateLimit: true})
 	require.NoError(t, err)
 	call := func(method, path string, v url.Values, cookie *http.Cookie, language string) *httptest.ResponseRecorder {
 		t.Helper()

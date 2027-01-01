@@ -9,7 +9,7 @@ import (
 
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/imagework"
 	"github.com/google/uuid"
@@ -34,17 +34,11 @@ func (w *countedHeader) WriteHeader(status int) { w.calls++; w.ResponseRecorder.
 
 // TestImageFallbackWritesOneResponse ensures a download error does not continue as success.
 func TestImageFallbackWritesOneResponse(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, cfg.Load(func(k string) string {
-		if k == cfg.CONFIG_DIR_ENV {
-			return dir
-		}
-		return ""
-	}, "test"))
+	cache := imagecache.New(t.TempDir())
 	logger := zerolog.New(io.Discard)
 	w := &countedHeader{ResponseRecorder: httptest.NewRecorder()}
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	image, err := imageHandlerRedownload(w, req, &logger, missingImageSource{}, imagework.New(5, 30*time.Second), uuid.New(), "64x64.webp")
+	image, err := imageHandlerRedownload(w, req, &logger, missingImageSource{}, cache, imagework.New(5, 30*time.Second), uuid.New(), "64x64.webp")
 	require.Error(t, err)
 	require.Nil(t, image)
 	require.Equal(t, 1, w.calls)

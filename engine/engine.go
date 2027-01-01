@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/engine/middleware"
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/cfg"
@@ -275,18 +276,22 @@ func Run(
 	// Shutdown does not cancel active requests, so live streams get their own signal (ISSUE-084).
 	streamCtx, stopStreams := context.WithCancel(ctx)
 	defer stopStreams()
+	// #158: the only image cache of the server. Every package that saves or reads covers receives
+	// this value, so they all use the same folder and the same publication gate.
+	imageCache := imagecache.New(cfg.ConfigDir())
+	imports := &importer.Importer{Images: imageCache}
 	// Pages without an image ask this fetcher; it stays idle until the startup import is settled.
 	imageFetcher := catalog.NewImageFetcher(store, imageSources, importer.PackageRestoreActive)
 	playbackStore, ok := store.(catalog.PlaybackStore)
 	if !ok {
 		return errors.New("store does not support playing now")
 	}
-	playback := catalog.NewPlaybackResolver(playbackStore, mbzC, imageSources)
+	playback := catalog.NewPlaybackResolver(playbackStore, mbzC, imageSources, imageCache)
 	// #156: build the login comparison hash now, so that the first login takes as long as any other.
 	utils.DummyPasswordHash()
 	// #156: the page that confirms an import and the worker that runs it share this signal.
 	reconciliationWake := make(chan struct{}, 1)
-	bindRoutes(mux, &ready, store, mbzC, imageFetcher, playback, imageSources, reconciliationWake, streamCtx)
+	bindRoutes(mux, &ready, store, mbzC, imageFetcher, playback, imageSources, imageCache, imports, reconciliationWake, streamCtx)
 
 	httpServer := newHTTPServer(cfg.ListenAddr(), mux)
 	httpServer.RegisterOnShutdown(stopStreams)
@@ -360,7 +365,7 @@ func Run(
 	// cover before the package puts back the original one (ISSUE-103).
 	go func() {
 		// An unfinished package would find guessed covers in place on the next start and keep them.
-		if !cfg.SkipImport() && RunImporter(l, store, mbzC) {
+		if !cfg.SkipImport() && RunImporter(l, store, mbzC, imports) {
 			l.Warn().Msg("Engine: Missing image search skipped until the image package finishes loading or is removed")
 			return
 		}
@@ -381,11 +386,11 @@ func Run(
 
 	l.Info().Msg("Engine: Pruning orphaned images")
 	go runStartupTask(tasksCtx, "orphaned images", func(ctx context.Context) error {
-		return catalog.PruneOrphanedImages(ctx, store)
+		return catalog.PruneOrphanedImages(ctx, store, imageCache)
 	})
 	l.Info().Msg("Engine: Checking image cache migration status")
 	go runStartupTask(tasksCtx, "image cache migration", func(ctx context.Context) error {
-		return catalog.MigrateImageCache(ctx, store)
+		return catalog.MigrateImageCache(ctx, store, imageCache)
 	})
 	if cfg.BackfillMediaOnStartup() {
 		l.Info().Msg("Engine: Running duration backfill task")
@@ -466,7 +471,9 @@ func checkSubsonicConnection(ctx context.Context) {
 	l.Info().Msg("Engine: Subsonic connection validated successfully")
 }
 
-func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) (packagePending bool) {
+// RunImporter imports the files waiting in the import folder of each profile. imports carries the
+// import settings and the image cache that receives the covers of a package (#158).
+func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller, imports *importer.Importer) (packagePending bool) {
 	profiles, err := store.ListListeningProfiles(logger.NewContext(l))
 	if err != nil {
 		l.Error().Err(err).Msg("Importer: cannot list profiles")
@@ -496,7 +503,7 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) (pa
 				continue
 			}
 			filename := path.Join(fmt.Sprint(profile.ID), file.Name())
-			if _, err := importProfileFile(ctx, store, mbzc, filename); err != nil {
+			if _, err := importProfileFile(ctx, store, mbzc, imports, filename); err != nil {
 				l.Error().Err(err).Msg("Importer: profile import failed")
 				// A file with no admissible row would fail on every boot: set it aside (ISSUE-297).
 				if errors.Is(err, importer.ErrNothingAdmitted) {

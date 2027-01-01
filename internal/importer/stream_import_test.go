@@ -63,7 +63,7 @@ func freshStore(t *testing.T) *recordingStore {
 // upload runs one file through the public upload path used by the admin UI.
 func upload(t *testing.T, store importer.UploadStore, format, path string) (importer.Result, error) {
 	t.Helper()
-	return importer.Upload(t.Context(), store, &mbz.MbzErrorCaller{}, 1, format, path)
+	return imports.Upload(t.Context(), store, &mbz.MbzErrorCaller{}, 1, format, path)
 }
 
 // normalized strips the values that vary between runs (admission clock, local zone).

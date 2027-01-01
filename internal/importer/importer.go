@@ -11,12 +11,20 @@ import (
 	"path"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/export"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/utils"
 )
+
+// Importer holds what file imports take from the server configuration (#158). The engine fills
+// it once and shares it between the startup import and the upload page.
+type Importer struct {
+	// Images receives the covers of an image package. It must be the cache the server reads from.
+	Images *imagecache.Cache
+}
 
 // ErrInvalidFile marks input rejected before or during parsing.
 var ErrInvalidFile = errors.New("invalid import file")

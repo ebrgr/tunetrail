@@ -8,7 +8,6 @@ import (
 
 	"testing"
 
-	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 
@@ -64,7 +63,7 @@ func TestShadowFileResume(t *testing.T) {
 	for i, name := range []string{"first.json", "renamed.json"} {
 		file := filepath.Join(t.TempDir(), name)
 		require.NoError(t, os.WriteFile(file, data, 0600))
-		result, err := importer.Upload(ctx, a.store, &mbz.MbzErrorCaller{}, 2, "spotify", file)
+		result, err := TestImports().Upload(ctx, a.store, &mbz.MbzErrorCaller{}, 2, "spotify", file)
 		require.NoError(t, err)
 		require.Zero(t, result.Imported)
 		require.Equal(t, 2*i, result.Duplicates)

@@ -49,7 +49,7 @@ func TestStandaloneMergeAdmin244(t *testing.T) {
 				require.NoError(t, err)
 				languages, err := i18n.Load("../langs")
 				require.NoError(t, err)
-				h, err := adminui.New(a.store, adminui.Options{TempDir: t.TempDir(), Languages: languages, DisableRateLimit: true})
+				h, err := adminui.New(a.store, adminui.Options{ImageCache: TestImageCache(), Imports: TestImports(), TempDir: t.TempDir(), Languages: languages, DisableRateLimit: true})
 				require.NoError(t, err)
 				call := func(method, path string, values url.Values, cookie string) *httptest.ResponseRecorder {
 					r := httptest.NewRequest(method, path, strings.NewReader(values.Encode()))

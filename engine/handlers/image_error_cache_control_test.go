@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/imagecache"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/imagepipeline"
 	"github.com/go-chi/chi/v5"
@@ -52,16 +51,10 @@ func (r blockedReader258) Read([]byte) (int, error) {
 // TestImageErrorsAreNotCached keeps the long public cache away from error responses.
 func TestImageErrorsAreNotCached(t *testing.T) {
 	const public, private = "public, max-age=2592000", "private, no-store"
-	dir := t.TempDir()
-	require.NoError(t, cfg.Load(func(k string) string {
-		if k == cfg.CONFIG_DIR_ENV {
-			return dir
-		}
-		return ""
-	}, "test"))
+	cache := imagecache.New(t.TempDir())
 	get := func(store cacheStore258, id uuid.UUID, headers ...string) *httptest.ResponseRecorder {
 		router := chi.NewRouter()
-		router.With(ImageAccess(store)).Get("/image/{image_id}/{filename}", ImageHandler(store))
+		router.With(ImageAccess(store)).Get("/image/{image_id}/{filename}", ImageHandler(store, cache))
 		r := httptest.NewRequest("GET", "/image/"+id.String()+"/128x128.webp", nil)
 		if len(headers) == 1 {
 			r.Header.Set("If-None-Match", headers[0])
@@ -83,8 +76,8 @@ func TestImageErrorsAreNotCached(t *testing.T) {
 	var data bytes.Buffer
 	require.NoError(t, png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 300, 300))))
 	id := uuid.New()
-	t.Cleanup(func() { _ = imagecache.DeleteImage(id) })
-	source := imagecache.BuildImagePath(id, imagecache.ImageSizeSource)
+	t.Cleanup(func() { _ = cache.DeleteImage(id) })
+	source := cache.BuildImagePath(id, imagecache.ImageSizeSource)
 	require.NoError(t, os.MkdirAll(filepath.Dir(source), 0o755))
 	require.NoError(t, os.WriteFile(source, data.Bytes(), 0o644))
 

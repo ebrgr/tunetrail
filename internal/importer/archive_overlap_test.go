@@ -164,7 +164,7 @@ func TestArchiveOverUpgradedKoito(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, archive, 0600))
 
 	upload := func(store *sqlite.Sqlite) importer.Result {
-		result, err := importer.Upload(t.Context(), store, &mbz.MbzErrorCaller{}, 1, "tunetrail", file)
+		result, err := imports.Upload(t.Context(), store, &mbz.MbzErrorCaller{}, 1, "tunetrail", file)
 		require.NoError(t, err)
 		return result
 	}
@@ -172,7 +172,7 @@ func TestArchiveOverUpgradedKoito(t *testing.T) {
 		target := filepath.Join(dir, "import", "1", "history-tunetrail.json")
 		require.NoError(t, os.MkdirAll(filepath.Dir(target), 0700))
 		require.NoError(t, os.WriteFile(target, archive, 0600))
-		engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
+		engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{}, imports)
 		// A finished file leaves the queue; a failed one would stay.
 		require.NoFileExists(t, target)
 	}
@@ -217,7 +217,7 @@ func TestArchiveOverUpgradedKoito(t *testing.T) {
 		staged := filepath.Join(t.TempDir(), "owner.json")
 		require.NoError(t, os.WriteFile(staged, archive, 0600))
 		ctx := importer.WithUploadSource(importer.WithUntrustedImport(db.WithProfile(t.Context(), 1)), staged)
-		require.NoError(t, importer.ImportKoitoFile(ctx, store, "1/owner-tunetrail.json"))
+		require.NoError(t, imports.ImportKoitoFile(ctx, store, "1/owner-tunetrail.json"))
 		got, _ := history(t, store)
 		require.Equal(t, want, got)
 		// An owner never reaches the tracks and the album that nobody has listened to.

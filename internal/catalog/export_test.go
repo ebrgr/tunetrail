@@ -3,9 +3,13 @@ package catalog
 import (
 	"context"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/google/uuid"
 )
+
+// TestCache is the image cache shared by the tests of this package. TestMain creates it (#158).
+var TestCache *imagecache.Cache
 
 // noticeOf turns the fixture options into the notice that the endpoint would build from them.
 func noticeOf(opts SubmitListenOpts) PlaybackNotice {
@@ -40,5 +44,5 @@ func PublishAndResolve(ctx context.Context, store PlaybackStore, opts SubmitList
 	if err != nil || !started {
 		return err
 	}
-	return NewPlaybackResolver(store, opts.MbzCaller, nil).resolve(ctx, job)
+	return NewPlaybackResolver(store, opts.MbzCaller, nil, TestCache).resolve(ctx, job)
 }

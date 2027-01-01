@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/db"
+	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/stretchr/testify/require"
 )
@@ -50,6 +52,7 @@ func TestManagementPolicy(t *testing.T) {
 
 // TestPersonalServices proves direct calls cannot widen the server-selected profile.
 func TestPersonalServices(t *testing.T) {
+	cache := imagecache.New(t.TempDir())
 	store, root := accountFixture(t)
 	ctx := context.Background()
 	owner, err := store.SaveUser(ctx, db.SaveUserOpts{Username: "owner", Password: "test-password"})
@@ -75,7 +78,7 @@ func TestPersonalServices(t *testing.T) {
 	require.NoError(t, admin.RevokeKey(ctx, store, owner, own.ID, own.Slug, key.ID))
 	_, err = admin.UpdateProfile(ctx, store, owner, own.ID, own.Slug, "Owner", &own.Slug, nil)
 	require.NoError(t, err)
-	_, err = admin.SetAvatar(ctx, store, owner, own.ID, own.Slug, "music", nil, nil)
+	_, err = admin.SetAvatar(ctx, store, cache, owner, own.ID, own.Slug, "music", nil, nil)
 	require.NoError(t, err)
 	require.NoError(t, admin.RemoveRelay(ctx, store, owner, own.ID, own.Slug))
 	for _, user := range []*models.User{nil, owner} {
@@ -85,11 +88,11 @@ func TestPersonalServices(t *testing.T) {
 		require.Error(t, err)
 		_, err = admin.UpdateProfile(ctx, store, user, other.ID, other.Slug, "stolen", &other.Slug, nil)
 		require.Error(t, err)
-		_, err = admin.SetAvatar(ctx, store, user, other.ID, other.Slug, "music", nil, nil)
+		_, err = admin.SetAvatar(ctx, store, cache, user, other.ID, other.Slug, "music", nil, nil)
 		require.Error(t, err)
 		require.Error(t, admin.RemoveRelay(ctx, store, user, other.ID, other.Slug))
 		require.Error(t, admin.ExportHistory(ctx, store, user, other.ID, io.Discard))
-		_, err = admin.ImportHistory(ctx, store, user, nil, other.ID, "koito", "missing")
+		_, err = admin.ImportHistory(ctx, store, &importer.Importer{Images: cache}, user, nil, other.ID, "koito", "missing")
 		require.Error(t, err)
 		_, err = admin.ManualListen(ctx, store, user, other.ID, 1, time.Now().Add(-time.Hour), "")
 		require.Error(t, err)
@@ -98,7 +101,7 @@ func TestPersonalServices(t *testing.T) {
 		require.Error(t, err)
 		_, err = admin.ApplyPersonalDelete(ctx, store, user, db.ProfileDeletePlan{ProfileID: other.ID})
 		require.Error(t, err)
-		require.Error(t, admin.DeleteProfile(ctx, store, user, own.ID, own.Slug, "Owner", 0))
+		require.Error(t, admin.DeleteProfile(ctx, store, cache, user, own.ID, own.Slug, "Owner", 0))
 		_, err = admin.CreateProfile(ctx, store, user, "bad", "bad", "")
 		require.Error(t, err)
 		require.Error(t, admin.MediaExists(ctx, store, user, "track", 1))

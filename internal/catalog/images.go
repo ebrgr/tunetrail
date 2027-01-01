@@ -20,10 +20,10 @@ import (
 
 // Finds any images in all image_cache folders and deletes them if they are not associated with
 // an album or artist. The first failed association check is returned with its image ID instead of
-// logged here, so the caller reports a failure once (#86).
-func PruneOrphanedImages(ctx context.Context, store db.ImageStore) error {
+// logged here, so the caller reports a failure once (#86). cache is the folder it collects (#158).
+func PruneOrphanedImages(ctx context.Context, store db.ImageStore, cache *imagecache.Cache) error {
 	// A canceled collection must not remain blocked behind publication.
-	unlockPublication, err := imagecache.LockPublicationContext(ctx)
+	unlockPublication, err := cache.LockPublicationContext(ctx)
 	if err != nil {
 		return fmt.Errorf("acquire image collection gate: %w", err)
 	}
@@ -33,9 +33,9 @@ func PruneOrphanedImages(ctx context.Context, store db.ImageStore) error {
 	count := 0
 	memo := make(map[uuid.UUID]bool)
 
-	iterationErr := imagecache.ForEachCachedImageID(func(imageID uuid.UUID) {
+	iterationErr := cache.ForEachCachedImageID(func(imageID uuid.UUID) {
 		// Reserved IDs can be published before their database association commits.
-		if imagecache.PublicationReservedLocked(imageID) {
+		if cache.PublicationReservedLocked(imageID) {
 			return
 		}
 		var err error
@@ -52,7 +52,7 @@ func PruneOrphanedImages(ctx context.Context, store db.ImageStore) error {
 		}
 
 		if !exists {
-			err := imagecache.DeleteImage(imageID)
+			err := cache.DeleteImage(imageID)
 			if err != nil {
 				l.Err(err).Msgf("PruneOrphanedImages: Failed to delete image with ID %s", imageID.String())
 			}
@@ -231,7 +231,8 @@ func fetchAlbumImage(ctx context.Context, store db.AlbumStore, sources *images.R
 	return true
 }
 
-func MigrateImageCache(ctx context.Context, store db.ImageStore) error {
+// MigrateImageCache moves the covers of the former folder layout into cache (#158).
+func MigrateImageCache(ctx context.Context, store db.ImageStore, cache *imagecache.Cache) error {
 	l := logger.FromContext(ctx)
 	cacheDir := path.Join(cfg.ConfigDir(), imagecache.ImageCacheDir)
 
@@ -289,7 +290,7 @@ func MigrateImageCache(ctx context.Context, store db.ImageStore) error {
 
 			alreadyMigrated, isUploaded := migrated[imageid]
 			if isUploaded && !alreadyMigrated {
-				destPath := imagecache.BuildImagePath(imageid, imagecache.ImageSizeSource)
+				destPath := cache.BuildImagePath(imageid, imagecache.ImageSizeSource)
 				// The new folder is private, like the ones of new covers (#91).
 				if err := os.MkdirAll(filepath.Dir(destPath), 0700); err != nil {
 					l.Err(err).Msgf("MigrateImageCache: failed to create destination dir for %s", destPath)

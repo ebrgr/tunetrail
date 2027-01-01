@@ -35,7 +35,7 @@ func TestImportMaloja(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(dest, input, os.ModePerm))
 
-	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
+	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{}, engine.TestImports())
 	resolveTestImport(t, store, &mbz.MbzErrorCaller{})
 
 	// maloja test import is 38 Magnify Tokyo streams
@@ -61,7 +61,7 @@ func TestImportSpotify(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(dest, input, os.ModePerm))
 
-	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
+	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{}, engine.TestImports())
 	resolveTestImport(t, store, &mbz.MbzErrorCaller{})
 
 	a, err := store.GetArtist(context.Background(), db.GetArtistOpts{Name: "The Story So Far"})
@@ -106,7 +106,7 @@ func TestImportLastFM(t *testing.T) {
 		},
 	}
 
-	engine.RunImporter(logger.Get(), store, mbzcMock)
+	engine.RunImporter(logger.Get(), store, mbzcMock, engine.TestImports())
 	resolveTestImport(t, store, mbzcMock)
 
 	album, err := store.GetAlbum(context.Background(), db.GetAlbumOpts{MusicBrainzID: uuid.MustParse("e9e78802-0bf8-4ca3-9655-1d943d2d2fa0")})
@@ -141,7 +141,7 @@ func TestImportLastFM_MbzDisabled(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(dest, input, os.ModePerm))
 
-	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
+	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{}, engine.TestImports())
 	resolveTestImport(t, store, &mbz.MbzErrorCaller{})
 
 	album, err := store.GetAlbum(context.Background(), db.GetAlbumOpts{MusicBrainzID: uuid.MustParse("e9e78802-0bf8-4ca3-9655-1d943d2d2fa0")})
@@ -199,7 +199,7 @@ func TestImportListenBrainz(t *testing.T) {
 		},
 	}
 
-	engine.RunImporter(logger.Get(), store, mbzcMock)
+	engine.RunImporter(logger.Get(), store, mbzcMock, engine.TestImports())
 	resolveTestImport(t, store, mbzcMock)
 
 	album, err := store.GetAlbum(context.Background(), db.GetAlbumOpts{MusicBrainzID: uuid.MustParse("ce330d67-9c46-4a3b-9d62-08406370f234")})
@@ -238,7 +238,7 @@ func TestImportListenBrainz_MbzDisabled(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(dest, input, os.ModePerm))
 
-	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
+	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{}, engine.TestImports())
 	resolveTestImport(t, store, &mbz.MbzErrorCaller{})
 
 	album, err := store.GetAlbum(context.Background(), db.GetAlbumOpts{MusicBrainzID: uuid.MustParse("ce330d67-9c46-4a3b-9d62-08406370f234")})
@@ -277,7 +277,7 @@ func TestImportListenBrainz_MBIDMapping(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(dest, input, os.ModePerm))
 
-	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
+	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{}, engine.TestImports())
 	resolveTestImport(t, store, &mbz.MbzErrorCaller{})
 
 	album, err := store.GetAlbum(context.Background(), db.GetAlbumOpts{MusicBrainzID: uuid.MustParse("177ebc28-0115-3897-8eb3-ebf74ce23790")})
@@ -314,7 +314,7 @@ func TestImportKoito(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(dest, input, os.ModePerm))
 
-	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
+	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{}, engine.TestImports())
 	resolveTestImport(t, store, &mbz.MbzErrorCaller{})
 
 	// ensure all artists are saved

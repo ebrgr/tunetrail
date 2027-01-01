@@ -92,21 +92,21 @@ func TestImportDiskFailureKeepsSavedListensAndResumes(t *testing.T) {
 	file := writeImport(t, spotifyExport(t, 213))
 	staged := stagingEntries(t)
 	saved := 0
-	result, err := importer.Upload(context.Background(), failingStore{Sqlite: a.store, limit: 200, saved: &saved}, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
+	result, err := TestImports().Upload(context.Background(), failingStore{Sqlite: a.store, limit: 200, saved: &saved}, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
 	require.ErrorIs(t, err, syscall.ENOSPC)
 	require.Equal(t, 200, result.Pending)
 	resolveFixtureHistory(t, a)
 	require.EqualValues(t, 200, profileListens(t, a), "listens committed before the failure are kept")
 	require.Equal(t, staged, stagingEntries(t), "the staged upload is removed after a failure")
 	// The disk recovers: importing the same file again completes without duplicates.
-	result, err = importer.Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
+	result, err = TestImports().Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
 	require.NoError(t, err)
 	require.Equal(t, 13, result.Pending)
 	require.Equal(t, 200, result.Duplicates)
 	resolveFixtureHistory(t, a)
 	require.EqualValues(t, 213, profileListens(t, a))
 	// A third run is a no-op.
-	result, err = importer.Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
+	result, err = TestImports().Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
 	require.NoError(t, err)
 	require.Zero(t, result.Pending)
 	require.Equal(t, 213, result.Duplicates)
@@ -122,11 +122,11 @@ func TestImportShutdownMidwayResumesWithoutDuplicates(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	saved := 0
-	_, err := importer.Upload(ctx, failingStore{Sqlite: a.store, limit: 200, saved: &saved, onLimit: cancel}, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
+	_, err := TestImports().Upload(ctx, failingStore{Sqlite: a.store, limit: 200, saved: &saved, onLimit: cancel}, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
 	require.ErrorIs(t, err, context.Canceled)
 	resolveFixtureHistory(t, a)
 	require.EqualValues(t, 200, profileListens(t, a))
-	result, err := importer.Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
+	result, err := TestImports().Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
 	require.NoError(t, err)
 	require.Equal(t, 18, result.Pending)
 	require.Equal(t, 200, result.Duplicates)
@@ -142,11 +142,11 @@ func TestImportTruncatedFileStoresNothing(t *testing.T) {
 	full := spotifyExport(t, 10)
 	for _, cut := range []int{1, len(full) / 3, len(full) / 2, len(full) - 1} {
 		file := writeImport(t, full[:cut])
-		_, err := importer.Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
+		_, err := TestImports().Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", file)
 		require.ErrorIs(t, err, importer.ErrInvalidFile, "cut at %d", cut)
 		require.Zero(t, profileListens(t, a), "cut at %d", cut)
 	}
-	result, err := importer.Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", writeImport(t, full))
+	result, err := TestImports().Upload(context.Background(), a.store, &mbz.MbzErrorCaller{}, recoveryProfile, "spotify", writeImport(t, full))
 	require.NoError(t, err)
 	require.Equal(t, 10, result.Pending)
 }

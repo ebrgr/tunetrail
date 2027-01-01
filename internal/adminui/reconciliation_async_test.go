@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
@@ -66,7 +67,7 @@ func TestReconciliationBackgroundHTTP087(t *testing.T) {
 	defer remote.Close()
 	// Two channels prove that the POST raises the signal, not that the worker happened to look.
 	pageWake, workerWake := make(chan struct{}, 1), make(chan struct{}, 1)
-	h, err := adminui.New(store, adminui.Options{ReconciliationWake: pageWake, DisableRateLimit: true, RequireSubmissionToken: true, ReconciliationRoot: root, ReconciliationClient: reconciliation.Client{Base: remote.URL}})
+	h, err := adminui.New(store, adminui.Options{ImageCache: imagecache.New(t.TempDir()), ReconciliationWake: pageWake, DisableRateLimit: true, RequireSubmissionToken: true, ReconciliationRoot: root, ReconciliationClient: reconciliation.Client{Base: remote.URL}})
 	require.NoError(t, err)
 	cookie := &http.Cookie{Name: adminweb.SessionCookie, Value: session.ID.String()}
 	get := func() *httptest.ResponseRecorder {

@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -116,8 +115,8 @@ func TestDisplayCover389(t *testing.T) {
 	id := uuid.New()
 	var source bytes.Buffer
 	require.NoError(t, png.Encode(&source, image.NewRGBA(image.Rect(0, 0, 128, 128))))
-	require.NoError(t, imagecache.SaveImage(id, &source))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(id) })
+	require.NoError(t, TestImageCache().SaveImage(id, &source))
+	t.Cleanup(func() { _ = TestImageCache().DeleteImage(id) })
 	require.NoError(t, a.store.UpdateAlbum(context.Background(), db.UpdateAlbumOpts{ID: album, Image: id, ImageSrc: "upload"}))
 
 	// A public profile reads state and cover without any key.

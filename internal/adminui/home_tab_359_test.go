@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/models"
@@ -26,7 +27,7 @@ func TestHomePageTab359(t *testing.T) {
 	defer s.Close(ctx)
 	testfixtures.Profile(t, s, 1, "root", "Root", 1)
 	testfixtures.Profile(t, s, 2, "ana", "Ana", 1)
-	h, err := adminui.New(s, adminui.Options{DisableRateLimit: true})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), DisableRateLimit: true})
 	require.NoError(t, err)
 	login := func(id int32, role models.UserRole) *http.Cookie {
 		t.Helper()

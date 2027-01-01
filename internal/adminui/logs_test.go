@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
@@ -45,7 +46,7 @@ func TestServerLogs294(t *testing.T) {
 	log.Warn().Str("type", "app").Str("component", evil).Str("profile", evil).Str("request_id", evil).Str("error", "Disk FULL").Msg(evil)
 	log.Error().Str("type", "error").Str("component", "internal/db").Str("request_id", "req2").Msg("broken")
 
-	h, err := adminui.New(s, adminui.Options{DisableRateLimit: true, Logs: ring})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), DisableRateLimit: true, Logs: ring})
 	require.NoError(t, err)
 	call := func(method, path string, v url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()

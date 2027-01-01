@@ -16,27 +16,27 @@ import (
 
 // HeaderAccent reads color metadata; older caches are backfilled through bounded decoding.
 // A missing cover is decorative and uses the same safe neutral fallback as invalid metadata.
-func HeaderAccent(ctx context.Context, imageURL string) string {
+func (c *Cache) HeaderAccent(ctx context.Context, imageURL string) string {
 	const fallback = "#253044"
 	id, ok := artworkID(imageURL)
 	if !ok {
 		return fallback
 	}
-	file := colorPath(id)
+	file := c.colorPath(id)
 	data, err := os.ReadFile(file)
 	if os.IsNotExist(err) {
 		// Share legacy extraction with derivative work; canceled visitors can stop waiting.
-		err = resizeGroup.Do(ctx, id.String()+"/color", func(workCtx context.Context) error {
+		err = c.resize.Do(ctx, id.String()+"/color", func(workCtx context.Context) error {
 			if _, e := os.Stat(file); e == nil {
 				return nil
 			}
-			source, e := os.Open(BuildImagePath(id, ImageSizeSource))
+			source, e := os.Open(c.BuildImagePath(id, ImageSizeSource))
 			if e != nil {
 				return e
 			}
 			defer source.Close()
 			return imagepipeline.WithDecoded(workCtx, source, func(img image.Image) error {
-				return saveColor(workCtx, id, imagepipeline.AverageColor(img))
+				return c.saveColor(workCtx, id, imagepipeline.AverageColor(img))
 			})
 		})
 		if err == nil {
@@ -93,16 +93,16 @@ func contrastColor(value, fallback string) string {
 }
 
 // colorPath keeps metadata inside the image directory so orphan collection removes both.
-func colorPath(id uuid.UUID) string {
-	return filepath.Join(filepath.Dir(BuildImagePath(id, ImageSizeSource)), "average-color")
+func (c *Cache) colorPath(id uuid.UUID) string {
+	return filepath.Join(filepath.Dir(c.BuildImagePath(id, ImageSizeSource)), "average-color")
 }
 
 // saveColor atomically publishes metadata without exposing partial color strings.
-func saveColor(ctx context.Context, id uuid.UUID, color string) error {
+func (c *Cache) saveColor(ctx context.Context, id uuid.UUID, color string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(colorPath(id)), ".color-*")
+	file, err := os.CreateTemp(filepath.Dir(c.colorPath(id)), ".color-*")
 	if err != nil {
 		return fmt.Errorf("create artwork color: %w", err)
 	}
@@ -117,7 +117,7 @@ func saveColor(ctx context.Context, id uuid.UUID, color string) error {
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	if err = os.Rename(file.Name(), colorPath(id)); err != nil {
+	if err = os.Rename(file.Name(), c.colorPath(id)); err != nil {
 		return fmt.Errorf("publish artwork color: %w", err)
 	}
 	return nil

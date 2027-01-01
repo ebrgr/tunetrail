@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/memkv"
 	"github.com/google/uuid"
@@ -30,11 +29,11 @@ func TestListeningVisibility(t *testing.T) {
 	var data bytes.Buffer
 	require.NoError(t, png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 16, 16))))
 	artwork := data.Bytes()
-	require.NoError(t, imagecache.SaveImage(id, bytes.NewReader(artwork)))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(id) })
+	require.NoError(t, TestImageCache().SaveImage(id, bytes.NewReader(artwork)))
+	t.Cleanup(func() { _ = TestImageCache().DeleteImage(id) })
 	avatarID := uuid.New()
-	require.NoError(t, imagecache.SaveImage(avatarID, bytes.NewReader(artwork)))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(avatarID) })
+	require.NoError(t, TestImageCache().SaveImage(avatarID, bytes.NewReader(artwork)))
+	t.Cleanup(func() { _ = TestImageCache().DeleteImage(avatarID) })
 	avatar := avatarID.String()
 	require.NoError(t, a.store.SetProfileAvatar(ctx, p.ID, &avatar, nil, nil))
 	require.NoError(t, a.store.Exec(fmt.Sprintf("UPDATE releases SET image='%s' WHERE id=11", id)))

@@ -154,7 +154,7 @@ func TestOwnerImportPreservesExistingEditorialMetadata(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "history.json")
 	data := `{"version":"1","user":"someone-else","listens":[{"listened_at":"2023-11-14T22:13:20Z","track":{"aliases":[{"alias":"Import Track","is_primary":true},{"alias":"Track Extra"}]},"album":{"aliases":[{"alias":"Import Album","is_primary":true},{"alias":"Album Extra"}],"image_url":"https://example.invalid/original.jpg"},"artists":[{"aliases":[{"alias":"Import Artist","is_primary":true},{"alias":"Artist Extra"}],"image_url":"https://example.invalid/artist.jpg"}]}]}`
 	require.NoError(t, os.WriteFile(file, []byte(data), 0600))
-	result, err := admin.ImportHistory(ctx, a.store, identity.User, nil, p.ID, "koito", file)
+	result, err := admin.ImportHistory(ctx, a.store, TestImports(), identity.User, nil, p.ID, "koito", file)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Pending)
 	resolveFixtureHistory(t, a)
@@ -171,14 +171,14 @@ func TestOwnerImportPreservesExistingEditorialMetadata(t *testing.T) {
 	changed := strings.ReplaceAll(data, "original.jpg", "changed.jpg")
 	changed = strings.ReplaceAll(changed, "Album Extra", "Injected Extra")
 	require.NoError(t, os.WriteFile(file, []byte(changed), 0600))
-	_, err = admin.ImportHistory(ctx, a.store, identity.User, nil, p.ID, "koito", file)
+	_, err = admin.ImportHistory(ctx, a.store, TestImports(), identity.User, nil, p.ID, "koito", file)
 	require.NoError(t, err)
 	resolveFixtureHistory(t, a)
 	require.NoError(t, a.store.QueryRow(`SELECT COUNT(*) FROM release_aliases WHERE alias='Injected Extra' AND source=?`, fmt.Sprintf("ProfileImport:%d", p.ID)).Scan(&n))
 	require.Equal(t, 1, n)
 	require.NoError(t, a.store.QueryRow(`SELECT COUNT(*) FROM releases WHERE image_source='https://example.invalid/changed.jpg#tunetrail-public-only'`).Scan(&n))
 	require.Zero(t, n)
-	_, err = admin.ImportHistory(ctx, a.store, identity.User, nil, 1, "koito", file)
+	_, err = admin.ImportHistory(ctx, a.store, TestImports(), identity.User, nil, 1, "koito", file)
 	require.ErrorIs(t, err, admin.ErrForbidden)
 }
 

@@ -34,7 +34,7 @@ func TestRecordingIdentityAdmin243(t *testing.T) {
 	}
 	member, err := a.store.SaveSession(ctx, 2, time.Now().Add(time.Hour), false)
 	require.NoError(t, err)
-	h, err := adminui.New(a.store, adminui.Options{TempDir: t.TempDir()})
+	h, err := adminui.New(a.store, adminui.Options{ImageCache: TestImageCache(), Imports: TestImports(), TempDir: t.TempDir()})
 	require.NoError(t, err)
 	call := func(method, path string, values url.Values, cookie string) *httptest.ResponseRecorder {
 		body := ""

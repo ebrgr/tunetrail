@@ -106,7 +106,7 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 			return
 		} else if image != nil {
 			defer image.Close()
-			if _, e = admin.SetAvatar(r.Context(), h.store, identity.User, p.ID, p.Slug, f.SingleValue("icon"), image, nil); e != nil {
+			if _, e = admin.SetAvatar(r.Context(), h.store, h.imageCache, identity.User, p.ID, p.Slug, f.SingleValue("icon"), image, nil); e != nil {
 				h.render(w, 200, view{Error: "Profile created, but the photo could not be saved. Retry in Avatar.", Profile: p})
 				return
 			}
@@ -193,7 +193,7 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 			err = db.ErrInvalidInput
 			break
 		}
-		result, e := admin.ImportHistory(r.Context(), h.store, identity.User, h.musicBrainz, id, f.SingleValue("format"), upload.Path)
+		result, e := admin.ImportHistory(r.Context(), h.store, h.imports, identity.User, h.musicBrainz, id, f.SingleValue("format"), upload.Path)
 		summaryKey, importSummary := "admin.import.summary", "Processed: {{.Processed}}. Imported: {{.Imported}}. Duplicates: {{.Duplicates}}. Ignored: {{.Ignored}}. Errors: {{.Errors}}."
 		values := map[string]any{"Processed": result.Processed, "Imported": result.Imported, "Duplicates": result.Duplicates, "Ignored": result.Ignored, "Errors": result.Errors}
 		// Active imports acknowledge durable receipts before the worker writes history.
@@ -252,7 +252,7 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 			err = db.ErrInvalidInput
 			break
 		}
-		err = admin.DeleteProfile(r.Context(), h.store, identity.User, id, slug, f.SingleValue("display_name"), count)
+		err = admin.DeleteProfile(r.Context(), h.store, h.imageCache, identity.User, id, slug, f.SingleValue("display_name"), count)
 		if err == nil {
 			// A confirmed self-deletion revokes the account's sessions in the store.
 			if profile.UserID == identity.User.ID {
@@ -298,7 +298,7 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 		if values, sent := f.Values["color"]; sent && len(values) == 1 {
 			color = &values[0]
 		}
-		_, err = admin.SetAvatar(r.Context(), h.store, identity.User, id, slug, icon, image, color)
+		_, err = admin.SetAvatar(r.Context(), h.store, h.imageCache, identity.User, id, slug, icon, image, color)
 	case "keys/create":
 		if !fields(f, "profile_slug", "label") {
 			err = db.ErrInvalidInput

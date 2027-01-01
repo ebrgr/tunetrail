@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"github.com/ebrgr/tunetrail/internal/db"
@@ -84,7 +85,7 @@ func TestMetadataReview336(t *testing.T) {
  UPDATE descriptive_metadata SET source_id=904 WHERE occurrence_id=901 AND kind IN ('recording_year','first_recording_date');`))
 	catalog, err := i18n.Load("../../langs")
 	require.NoError(t, err)
-	h, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true, RequireSubmissionToken: true})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), Languages: catalog, DisableRateLimit: true, RequireSubmissionToken: true})
 	require.NoError(t, err)
 	call := func(method, path, lang string, values url.Values) *httptest.ResponseRecorder {
 		t.Helper()

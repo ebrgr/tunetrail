@@ -51,19 +51,19 @@ func png037(t *testing.T) []byte {
 func TestHistoricalRaceWithoutReservation037(t *testing.T) {
 	ctx := context.Background()
 	id := uuid.New()
-	t.Cleanup(func() { _ = imagecache.DeleteImage(id) })
+	t.Cleanup(func() { _ = TestCache.DeleteImage(id) })
 	store := &associationStore037{managed: map[uuid.UUID]bool{id: false}, checked: make(map[uuid.UUID]int)}
 	data := png037(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }))
 	defer server.Close()
-	if err := imagecache.DownloadImageContext(ctx, id, server.URL); err != nil {
+	if err := TestCache.DownloadImageContext(ctx, id, server.URL); err != nil {
 		t.Fatal(err)
 	}
-	path := imagecache.BuildImagePath(id, imagecache.ImageSizeSource)
+	path := TestCache.BuildImagePath(id, imagecache.ImageSizeSource)
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := PruneOrphanedImages(ctx, store); err != nil {
+	if err := PruneOrphanedImages(ctx, store, TestCache); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -73,12 +73,12 @@ func TestHistoricalRaceWithoutReservation037(t *testing.T) {
 
 // TestCanceledCollectorWait037 exits without waiting for a held publication gate.
 func TestCanceledCollectorWait037(t *testing.T) {
-	unlock := imagecache.LockPublication()
+	unlock := TestCache.LockPublication()
 	defer unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- PruneOrphanedImages(ctx, &associationStore037{managed: map[uuid.UUID]bool{}, checked: map[uuid.UUID]int{}})
+		done <- PruneOrphanedImages(ctx, &associationStore037{managed: map[uuid.UUID]bool{}, checked: map[uuid.UUID]int{}}, TestCache)
 	}()
 	cancel()
 	select {

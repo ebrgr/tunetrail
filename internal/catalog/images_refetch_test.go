@@ -56,8 +56,8 @@ func setCover(t *testing.T, store *sqlite.Sqlite, kind string, id int32, source 
 	cover := uuid.New()
 	var picture bytes.Buffer
 	require.NoError(t, png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 8, 8))))
-	require.NoError(t, imagecache.SaveImage(cover, &picture))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(cover) })
+	require.NoError(t, TestCache.SaveImage(cover, &picture))
+	t.Cleanup(func() { _ = TestCache.DeleteImage(cover) })
 	query := `UPDATE artists SET image=?, image_source=nullif(?, '') WHERE id=?`
 	if kind == "album" {
 		query = `UPDATE releases SET image=?, image_source=nullif(?, '') WHERE id=?`
@@ -67,7 +67,7 @@ func setCover(t *testing.T, store *sqlite.Sqlite, kind string, id int32, source 
 }
 
 func cached(id uuid.UUID) bool {
-	_, err := os.Stat(imagecache.BuildImagePath(id, imagecache.ImageSizeSource))
+	_, err := os.Stat(TestCache.BuildImagePath(id, imagecache.ImageSizeSource))
 	return err == nil
 }
 
@@ -81,10 +81,10 @@ func record(t *testing.T, store *sqlite.Sqlite, kind string, id int32) db.ImageR
 // refetch runs one lookup and removes whatever it stored once the test ends.
 func refetch(t *testing.T, store *sqlite.Sqlite, sources *images.Registry, kind string, id int32, hold func() bool) RefetchOutcome {
 	t.Helper()
-	outcome, err := RefetchImage(context.Background(), store, sources, kind, id, hold)
+	outcome, err := RefetchImage(context.Background(), store, sources, TestCache, kind, id, hold)
 	require.NoError(t, err)
 	if stored, parseErr := uuid.Parse(record(t, store, kind, id).Image); parseErr == nil {
-		t.Cleanup(func() { _ = imagecache.DeleteImage(stored) })
+		t.Cleanup(func() { _ = TestCache.DeleteImage(stored) })
 	}
 	return outcome
 }
@@ -104,7 +104,7 @@ func TestRefetchImageSavesAndReplaces(t *testing.T) {
 		require.Equal(t, first, record(t, store, kind, id))
 
 		// A lost file is fetched again under a new ID.
-		require.NoError(t, imagecache.DeleteImage(uuid.MustParse(first.Image)))
+		require.NoError(t, TestCache.DeleteImage(uuid.MustParse(first.Image)))
 		require.Equal(t, RefetchSaved, refetch(t, store, sources, kind, id, nil))
 		require.NotEqual(t, first.Image, record(t, store, kind, id).Image)
 
@@ -146,7 +146,7 @@ func TestRefetchImageKeepsCurrentOnFailure(t *testing.T) {
 	sources = answerWith(server+"/new", nil)
 	require.Equal(t, RefetchBusy, refetch(t, store, sources, "artist", artist, func() bool { return true }))
 
-	release, err := imagecache.ReservePublication(context.Background(), cover)
+	release, err := TestCache.ReservePublication(context.Background(), cover)
 	require.NoError(t, err)
 	require.Equal(t, RefetchBusy, refetch(t, store, sources, "artist", artist, nil))
 	release()
@@ -179,15 +179,15 @@ func TestRefetchImageSparesAvatarsAndUploads(t *testing.T) {
 	avatar := uuid.New()
 	var picture bytes.Buffer
 	require.NoError(t, png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 8, 8))))
-	require.NoError(t, imagecache.SaveImage(avatar, &picture))
-	t.Cleanup(func() { _ = imagecache.DeleteImage(avatar) })
+	require.NoError(t, TestCache.SaveImage(avatar, &picture))
+	t.Cleanup(func() { _ = TestCache.DeleteImage(avatar) })
 	_, err := store.SaveUser(context.Background(), db.SaveUserOpts{Username: "fictional", Password: "original-password"})
 	require.NoError(t, err)
 	require.NoError(t, store.Exec(`UPDATE listening_profiles SET avatar_image_id=?`, avatar.String()))
 
 	sources := answerWith(server+"/new", nil)
 	require.Equal(t, RefetchSaved, refetch(t, store, sources, "album", album, nil))
-	require.NoError(t, PruneOrphanedImages(context.Background(), store))
+	require.NoError(t, PruneOrphanedImages(context.Background(), store, TestCache))
 
 	require.True(t, cached(avatar))
 	require.True(t, cached(upload))
@@ -205,7 +205,7 @@ func TestRefetchImageRestoresLostFile(t *testing.T) {
 	for kind, id := range map[string]int32{"artist": artist, "album": album} {
 		sources := answerWith("", nil)
 		lost := setCover(t, store, kind, id, server+"/old")
-		require.NoError(t, imagecache.DeleteImage(lost))
+		require.NoError(t, TestCache.DeleteImage(lost))
 		require.Equal(t, RefetchSaved, refetch(t, store, sources, kind, id, nil), kind)
 		restored := record(t, store, kind, id)
 		require.Equal(t, server+"/old", restored.Source)
@@ -213,9 +213,9 @@ func TestRefetchImageRestoresLostFile(t *testing.T) {
 
 		dead := setCover(t, store, kind, id, server+"/missing")
 		before := record(t, store, kind, id)
-		require.NoError(t, imagecache.DeleteImage(dead))
+		require.NoError(t, TestCache.DeleteImage(dead))
 		require.Equal(t, RefetchNotFound, refetch(t, store, sources, kind, id, nil))
-		require.Equal(t, imagecache.AddressGone, imagecache.RecordedFileState(dead))
+		require.Equal(t, imagecache.AddressGone, TestCache.RecordedFileState(dead))
 		require.Equal(t, before, record(t, store, kind, id))
 		// The provider may still give the same dead address, or a new one that works.
 		sources = answerWith(server+"/missing", nil)
@@ -226,13 +226,13 @@ func TestRefetchImageRestoresLostFile(t *testing.T) {
 		// An imported address stays limited to public networks, so this local server is refused.
 		sources = answerWith("", nil)
 		imported := setCover(t, store, kind, id, imagefetch.PublicSource(server+"/old"))
-		require.NoError(t, imagecache.DeleteImage(imported))
+		require.NoError(t, TestCache.DeleteImage(imported))
 		require.Equal(t, RefetchNotFound, refetch(t, store, sources, kind, id, nil))
-		require.Equal(t, imagecache.FileMissing, imagecache.RecordedFileState(imported))
+		require.Equal(t, imagecache.FileMissing, TestCache.RecordedFileState(imported))
 
 		// An upload that lost its file is still never replaced.
 		upload := setCover(t, store, kind, id, ImageSourceUserUpload)
-		require.NoError(t, imagecache.DeleteImage(upload))
+		require.NoError(t, TestCache.DeleteImage(upload))
 		sources = answerWith(server+"/new", func() { t.Error("an upload was looked up") })
 		require.Equal(t, RefetchProtected, refetch(t, store, sources, kind, id, nil))
 	}

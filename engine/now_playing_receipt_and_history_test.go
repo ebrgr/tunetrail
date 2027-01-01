@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/listening"
 	"github.com/ebrgr/tunetrail/internal/mbz"
@@ -144,8 +143,8 @@ func TestNowPlayingArtworkBeforeHistory(t *testing.T) {
 	require.NoError(t, a.store.Exec("UPDATE releases SET image=? WHERE id=?", imageID.String(), int64(track["album_id"].(float64))))
 	var data bytes.Buffer
 	require.NoError(t, png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 16, 16))))
-	require.NoError(t, imagecache.SaveImage(imageID, bytes.NewReader(data.Bytes())))
-	t.Cleanup(func() { require.NoError(t, imagecache.DeleteImage(imageID)) })
+	require.NoError(t, TestImageCache().SaveImage(imageID, bytes.NewReader(data.Bytes())))
+	t.Cleanup(func() { require.NoError(t, TestImageCache().DeleteImage(imageID)) })
 	response = a.request("GET", fmt.Sprintf("/image/profile/1/%s/128x128.webp", imageID), "", "", false)
 	require.Equal(t, 200, response.Code)
 	require.Equal(t, "image/webp", response.Header().Get("Content-Type"))

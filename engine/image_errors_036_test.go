@@ -23,6 +23,6 @@ func TestArtworkRemoteLimit036(t *testing.T) {
 	transport := artworkTransport(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(io.LimitReader(strings.NewReader(strings.Repeat("x", imagepipeline.MaxBytes+1)), imagepipeline.MaxBytes+1))}, nil
 	})
-	_, err = admin.ReplaceArtwork(ctx, a.store, user, "artist", 10, "http://localhost/test", nil, admin.ArtworkClient{Transport: transport})
+	_, err = admin.ReplaceArtwork(ctx, a.store, TestImageCache(), user, "artist", 10, "http://localhost/test", nil, admin.ArtworkClient{Transport: transport})
 	require.ErrorIs(t, err, imagepipeline.ErrTooLarge)
 }

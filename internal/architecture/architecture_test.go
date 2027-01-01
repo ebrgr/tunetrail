@@ -40,6 +40,7 @@ const (
 	pkgAdmin     = "internal/admin"
 	pkgImages    = "internal/images"
 	pkgCfg       = "internal/cfg"
+	pkgImgCache  = "imagecache"
 )
 
 const (
@@ -98,9 +99,10 @@ var leafImports = map[string][]string{
 	pkgImageURL:                 {"imagecache", pkgDB, pkgModels},
 }
 
-// withoutCfg lists the packages that receive their settings in the constructor (#112).
+// withoutCfg lists the packages that receive their settings from engine, in a constructor or in a
+// value it fills (#112, #158).
 // The rule covers direct imports, in tests too: internal/logger, which they use, still reads cfg.
-var withoutCfg = []string{pkgImages, pkgMBZ}
+var withoutCfg = []string{pkgImages, pkgMBZ, pkgImgCache}
 
 type exception struct {
 	rule   string
@@ -455,6 +457,7 @@ func TestRulesRejectForbiddenImports(t *testing.T) {
 		{"admin imports cfg", []sourceFile{imports(pkgAdminUI, "internal/cfg")}, []string{ruleAdminSettings + " " + pkgAdminUI}},
 		{"image sources import cfg", []sourceFile{imports(pkgImages, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgImages}},
 		{"MusicBrainz client imports cfg", []sourceFile{imports(pkgMBZ, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgMBZ}},
+		{"image cache imports cfg", []sourceFile{imports(pkgImgCache, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgImgCache}},
 		{"web imports sqlite", []sourceFile{imports(pkgHandlers, pkgSQLite)},
 			[]string{ruleSQLiteOwner + " engine/handlers", ruleWeb + " engine/handlers"}},
 		{"web reaches sqlite indirectly", []sourceFile{

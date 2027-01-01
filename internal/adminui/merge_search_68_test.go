@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
 	"github.com/ebrgr/tunetrail/internal/cfg"
@@ -39,7 +40,7 @@ func TestMergeSearch68(t *testing.T) {
 	}
 	languages, err := i18n.Load("../../langs")
 	require.NoError(t, err)
-	h, err := adminui.New(s, adminui.Options{Languages: languages, DisableRateLimit: true})
+	h, err := adminui.New(s, adminui.Options{ImageCache: imagecache.New(t.TempDir()), Languages: languages, DisableRateLimit: true})
 	require.NoError(t, err)
 	for _, kind := range []string{"artist", "album"} {
 		t.Run(kind, func(t *testing.T) {

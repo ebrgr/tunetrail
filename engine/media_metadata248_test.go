@@ -34,7 +34,7 @@ func TestMediaMetadata248(t *testing.T) {
 	session, err := a.store.SaveSession(t.Context(), 2, time.Now().Add(time.Hour), false)
 	require.NoError(t, err)
 	owner := session.ID.String()
-	h, err := adminui.New(a.store, adminui.Options{RequireSubmissionToken: true, DisableRateLimit: true})
+	h, err := adminui.New(a.store, adminui.Options{ImageCache: TestImageCache(), Imports: TestImports(), RequireSubmissionToken: true, DisableRateLimit: true})
 	require.NoError(t, err)
 	call := func(method, path, cookie string, values url.Values) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(values.Encode()))
