@@ -124,7 +124,7 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 					return err
 				}
 				if previous == nil {
-					decision, err := reconciliationDecision(ctx, tx, batch.ProfileID, item.Item, batch.FileDigest, used)
+					decision, err := reconciliationDecision(ctx, tx, batch.ProfileID, item.Item, batch.FileDigest, used, nil)
 					if err != nil {
 						return err
 					}

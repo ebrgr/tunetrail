@@ -41,13 +41,13 @@ func generatedSnapshot161(r *rand.Rand) ingest.Snapshot {
 
 // generatedHistory161 stores a random history and returns the entries to reconcile with it. Stored listens
 // keep or lose their receipt, or belong to another profile; some receipts are never resolved.
-func generatedHistory161(t *testing.T, s *Sqlite, r *rand.Rand) []ingest.Item {
+func generatedHistory161(t *testing.T, s *Sqlite, r *rand.Rand, snapshot func(*rand.Rand) ingest.Snapshot) []ingest.Item {
 	t.Helper()
 	ctx := t.Context()
 	const stored = 60
 	var items []ingest.Item
 	for n := range stored {
-		item := ingest.Item{ListenedAt: time.Unix(10000+int64(n)*6+r.Int64N(3), 0), Snapshot: generatedSnapshot161(r)}
+		item := ingest.Item{ListenedAt: time.Unix(10000+int64(n)*6+r.Int64N(3), 0), Snapshot: snapshot(r)}
 		profile := int32(1)
 		if r.IntN(8) == 0 {
 			profile = 2
@@ -83,7 +83,7 @@ func generatedHistory161(t *testing.T, s *Sqlite, r *rand.Rand) []ingest.Item {
 			case 4, 5:
 				entry.ListenedAt = entry.ListenedAt.Add(time.Duration(r.IntN(7)-3) * time.Second)
 			case 6:
-				entry.Snapshot = generatedSnapshot161(r)
+				entry.Snapshot = snapshot(r)
 			default:
 				entry.Snapshot.Title = fmt.Sprintf("Unheard song %d", r.IntN(20))
 				entry.ListenedAt = entry.ListenedAt.Add(time.Hour)
@@ -120,7 +120,7 @@ func TestReconciliationStatementsKeepDecisions161(t *testing.T) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			s := convertedOccurrenceFixture(t)
 			ctx := t.Context()
-			items := generatedHistory161(t, s, rand.New(rand.NewPCG(161, seed)))
+			items := generatedHistory161(t, s, rand.New(rand.NewPCG(161, seed)), generatedSnapshot161)
 			for _, state := range []string{"accepted", "duplicate", "pending_duplicate", "retryable", "invalid"} {
 				states[state] += scalar(t, s, `SELECT count(*) FROM ingest_events WHERE state=?`, state)
 			}
@@ -129,7 +129,7 @@ func TestReconciliationStatementsKeepDecisions161(t *testing.T) {
 			used := map[string]bool{}
 			want := make([]string, len(items))
 			for n, item := range items {
-				want[n], err = reconciliationDecision(ctx, conn, 1, item, "", used)
+				want[n], err = reconciliationDecision(ctx, conn, 1, item, "", used, nil)
 				require.NoError(t, err)
 				total[want[n]]++
 			}
@@ -222,7 +222,7 @@ func (s probedStmt161) QueryContext(ctx context.Context, args []driver.NamedValu
 // listens, that none stays open after success, failure or cancellation, and that writers are not blocked.
 func TestReconciliationPreviewStatements161(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
-	items := generatedHistory161(t, s, rand.New(rand.NewPCG(161, 99)))
+	items := generatedHistory161(t, s, rand.New(rand.NewPCG(161, 99)), generatedSnapshot161)
 	pool := s.db
 	probe := &statementProbe161{driver: pool.Driver(), dsn: sqliteURI(databaseFile(t, s)) + "?mode=rw&_pragma=busy_timeout(0)"}
 	counted := sql.OpenDB(probe)

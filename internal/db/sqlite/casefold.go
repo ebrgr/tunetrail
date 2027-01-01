@@ -22,6 +22,8 @@ import (
 const (
 	caseFoldRuleVersion = "casefold-v1"
 	caseFoldReason      = "case_fold_match"
+	// foldedSpellingsLimit bounds the spellings that one received name is compared with.
+	foldedSpellingsLimit = 33
 )
 
 // caseFoldKey is the casefold-v1 key: NFC composition, then language-independent Unicode case
@@ -69,7 +71,7 @@ func init() {
 func foldedSpellings(ctx context.Context, tx catalogConn, query, received string, args ...any) ([]string, error) {
 	//nolint:gosec // query is constant text of the two callers
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT spelling FROM (`+query+`)
-		WHERE spelling<>?1 AND tt_fold(spelling)=tt_fold(?1) ORDER BY spelling LIMIT 33`, append([]any{received}, args...)...)
+		WHERE spelling<>?1 AND tt_fold(spelling)=tt_fold(?1) ORDER BY spelling LIMIT `+strconv.Itoa(foldedSpellingsLimit), append([]any{received}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -185,11 +187,24 @@ func foldTitle(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, pr
 		}
 		scope, args = `o.release_id=?2`, []any{release}
 	}
-	spellings, err := foldedSpellings(ctx, tx, `SELECT t.alias AS spelling FROM occurrences o JOIN track_aliases t ON t.track_id=o.id
+	var spellings []string
+	ready := false
+	if snapshot.Release == "" {
+		// Only the reconciliation preview has this lookup (#165); it holds the same spellings as the query below.
+		titles, found, err := proof.titles.find(ctx, tx, snapshot.Title)
+		if err != nil {
+			return snapshot, occurrenceIdentity{}, nil, err
+		}
+		spellings, ready = otherSpellings(titles, snapshot.Title), found
+	}
+	if !ready {
+		var err error
+		spellings, err = foldedSpellings(ctx, tx, `SELECT t.alias AS spelling FROM occurrences o JOIN track_aliases t ON t.track_id=o.id
 		WHERE `+scope+` AND (t.is_primary=1 OR t.source NOT LIKE 'ProfileImport:%')
 		UNION SELECT o.presented_title FROM occurrences o WHERE `+scope+` AND o.presented_title IS NOT NULL`, snapshot.Title, args...)
-	if err != nil {
-		return snapshot, occurrenceIdentity{}, nil, err
+		if err != nil {
+			return snapshot, occurrenceIdentity{}, nil, err
+		}
 	}
 	var found occurrenceIdentity
 	var chosen ingest.Snapshot

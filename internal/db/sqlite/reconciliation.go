@@ -32,10 +32,11 @@ func (s *Sqlite) PreviewReconciliation(ctx context.Context, profile int32, items
 	// The deferred Close runs before the rollback and before the connection returns to the pool.
 	prepared := &statementConn{Conn: conn, statements: map[string]*sql.Stmt{}}
 	defer prepared.Close()
+	titles := &standaloneTitles{items: items, maxEntries: standaloneTitleMaxEntries, maxBytes: standaloneTitleMaxBytes}
 	used := map[string]bool{}
 	decisions := make([]string, len(items))
 	for n, item := range items {
-		decisions[n], err = reconciliationDecision(ctx, prepared, profile, item, "", used)
+		decisions[n], err = reconciliationDecision(ctx, prepared, profile, item, "", used, titles)
 		if err != nil {
 			return nil, err
 		}
@@ -45,7 +46,8 @@ func (s *Sqlite) PreviewReconciliation(ctx context.Context, profile int32, items
 
 // reconciliationDecision compares immutable source text as well as current catalog identity.
 // Consumed candidates preserve multiplicity; the admission guard ignores siblings of its own file.
-func reconciliationDecision(ctx context.Context, conn catalogConn, profile int32, item ingest.Item, file string, used map[string]bool) (string, error) {
+// Only the preview passes titles; the confirmation writes between decisions and passes nil (#165).
+func reconciliationDecision(ctx context.Context, conn catalogConn, profile int32, item ingest.Item, file string, used map[string]bool, titles *standaloneTitles) (string, error) {
 	s := item.Snapshot
 	if strings.TrimSpace(s.Artist) == "" || strings.TrimSpace(s.Title) == "" || item.ListenedAt.Unix() <= 0 || item.ListenedAt.After(time.Now().Add(24*time.Hour)) {
 		return "invalid", nil
@@ -117,7 +119,7 @@ func reconciliationDecision(ctx context.Context, conn catalogConn, profile int32
 	if decision == "ambiguous" {
 		return decision, nil
 	}
-	proof := occurrenceProof{strictReconciliation: true, profile: profile, fileDeclared: true, release: s.ReleaseMBID}
+	proof := occurrenceProof{strictReconciliation: true, profile: profile, fileDeclared: true, release: s.ReleaseMBID, titles: titles}
 	if proof.release == "" {
 		proof.release = s.MappedReleaseMBID
 	}

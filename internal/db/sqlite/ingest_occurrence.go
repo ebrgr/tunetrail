@@ -62,6 +62,8 @@ type occurrenceProof struct {
 	variousArtists bool
 	evidence       *occurrenceMBEvidence
 	foldStore      *Sqlite
+	// titles is set only by the reconciliation preview, whose snapshot cannot change (#165).
+	titles *standaloneTitles
 }
 
 type occurrenceMBEvidence struct {

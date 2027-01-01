@@ -111,7 +111,7 @@ func occurrenceCreditJSON(snapshot ingest.Snapshot, identified map[string]int64)
 func resolveOccurrence(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceMatch, []string, error) {
 	// Release-less presentations are matched without track position or release proof.
 	if snapshot.Release == "" {
-		return resolveStandaloneOccurrence(ctx, tx, snapshot, proof.artists, proof.profile)
+		return resolveStandaloneOccurrence(ctx, tx, snapshot, proof.artists, proof.profile, proof.titles)
 	}
 	var match occurrenceMatch
 	if proof.evidence != nil && proof.evidence.ReleaseTitleDiffers {
@@ -265,7 +265,7 @@ func resolveOccurrence(ctx context.Context, tx catalogConn, snapshot ingest.Snap
 // Common names share occurrences across profiles; imported identities remain scoped.
 // Matching occurrences already heard by this profile take precedence.
 // A recording MBID supplies no album.
-func resolveStandaloneOccurrence(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, identified map[string]int64, profile int32) (occurrenceMatch, []string, error) {
+func resolveStandaloneOccurrence(ctx context.Context, tx catalogConn, snapshot ingest.Snapshot, identified map[string]int64, profile int32, titles *standaloneTitles) (occurrenceMatch, []string, error) {
 	var match occurrenceMatch
 	credits, err := occurrenceCreditJSON(snapshot, identified)
 	if err != nil {
@@ -278,7 +278,7 @@ func resolveStandaloneOccurrence(ctx context.Context, tx catalogConn, snapshot i
 			return match, nil, err
 		}
 	}
-	candidate, candidates, err := standaloneCandidates(ctx, tx, string(credits), profile, mbid, match.recording, snapshot.Title, "")
+	candidate, candidates, err := standaloneCandidates(ctx, tx, string(credits), profile, mbid, match.recording, snapshot.Title, "", titles)
 	if err != nil {
 		return match, nil, err
 	}
@@ -293,7 +293,7 @@ func resolveStandaloneOccurrence(ctx context.Context, tx catalogConn, snapshot i
 		if match.recording == 0 {
 			declaredBy = mbid
 		}
-		candidate, candidates, err = standaloneCandidates(ctx, tx, string(credits), profile, "", 0, snapshot.Title, declaredBy)
+		candidate, candidates, err = standaloneCandidates(ctx, tx, string(credits), profile, "", 0, snapshot.Title, declaredBy, titles)
 		if err != nil {
 			return match, nil, err
 		}
@@ -306,9 +306,24 @@ func resolveStandaloneOccurrence(ctx context.Context, tx catalogConn, snapshot i
 
 // standaloneCandidates lists release-less occurrences presenting the title with the exact ordered
 // credits, limited to one recording when mbid is set and, when declaredBy is set, to occurrences
-// whose own receipts declared that recording MBID (ISSUE-243).
-func standaloneCandidates(ctx context.Context, tx catalogConn, credits string, profile int32, mbid string, recording int64, title, declaredBy string) (occurrenceMatch, []string, error) {
+// whose own receipts declared that recording MBID (ISSUE-243). With titles, which only the reconciliation
+// preview has, the query checks the songs with that title instead of every song without album (#165).
+func standaloneCandidates(ctx context.Context, tx catalogConn, credits string, profile int32, mbid string, recording int64, title, declaredBy string, titles *standaloneTitles) (occurrenceMatch, []string, error) {
 	var match occurrenceMatch
+	args := []any{credits, profile, title, title, mbid, recording, declaredBy, declaredBy, title, title, profile, profile, profile, profile}
+	onlyTitled := ""
+	found, ready, err := titles.find(ctx, tx, title)
+	if err != nil {
+		return match, nil, err
+	}
+	if ready {
+		ids, err := exactTitleIDs(found, title)
+		if err != nil || ids == "" {
+			return match, nil, err
+		}
+		onlyTitled = ` AND o.id IN (SELECT value FROM json_each(?))`
+		args = append(args, ids)
+	}
 	//nolint:gosec // the condition is built from constants
 	rows, err := tx.QueryContext(ctx, `
 		WITH credits AS (SELECT key AS position,value->>'name' AS name,value->>'id' AS artist_id FROM json_each(?))
@@ -334,8 +349,8 @@ func standaloneCandidates(ctx context.Context, tx catalogConn, credits string, p
                     AND `+standaloneArtistVisible("oc.artist_id", "?")+`
                     AND EXISTS (SELECT 1 FROM artist_aliases a WHERE a.artist_id=oc.artist_id AND a.alias=c.name COLLATE BINARY
                         AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%')
-                        AND (a.source NOT LIKE 'ProfileImport:%' OR a.source='ProfileImport:'||?))))))
-		ORDER BY heard DESC,primary_match DESC,o.id LIMIT 33`, credits, profile, title, title, mbid, recording, declaredBy, declaredBy, title, title, profile, profile, profile, profile)
+                        AND (a.source NOT LIKE 'ProfileImport:%' OR a.source='ProfileImport:'||?))))))`+onlyTitled+`
+		ORDER BY heard DESC,primary_match DESC,o.id LIMIT 33`, args...)
 	if err != nil {
 		return match, nil, err
 	}
