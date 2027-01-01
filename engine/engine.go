@@ -41,6 +41,9 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 		return nil, nil, fmt.Errorf("failed to load configuration: %w", err)
 	}
 
+	// Set the level before the first Get, which builds the logger with it, so that the next lines
+	// follow the configuration too (#163).
+	logger.SetBaseLevel(zerolog.Level(cfg.LogLevel())) //nolint:gosec // the configuration accepts only levels from -1 to 4
 	l := logger.Get()
 
 	output := w
@@ -59,7 +62,6 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 	// ISSUE-294: the logger accepts every level and the zerolog global level filters,
 	// so the administration can change it at runtime without reassigning the logger.
 	// Capture also keeps each line as JSON in memory for /admin/logs.
-	logger.SetBaseLevel(zerolog.Level(cfg.LogLevel())) //nolint:gosec // the configuration accepts only levels from -1 to 4
 	*l = l.Level(zerolog.TraceLevel).Output(logger.Capture(logger.Recent(), output))
 	// Route standard-library log output (goose migrations, net/http server
 	// errors) through the same configured logger (ISSUE-112).

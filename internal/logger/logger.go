@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/rs/zerolog"
 )
 
@@ -244,13 +243,13 @@ func componentFrom(fn string) string {
 	return rest
 }
 
+// Get returns the global logger. Its first use builds it at the level of SetBaseLevel, which is info
+// until the engine has loaded the configuration and sets another one (#163).
 func Get() *zerolog.Logger {
 	once.Do(func() {
 		zerolog.TimeFieldFormat = zerolog.TimeFormatUnixMs
 
-		logLevel := cfg.LogLevel()
-
-		logger = *New(os.Stdout, zerolog.Level(logLevel)) //nolint:gosec // the configuration accepts only levels from -1 to 4
+		logger = *New(os.Stdout, CurrentLevel().Base)
 	})
 	return &logger
 }

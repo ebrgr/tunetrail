@@ -29,8 +29,9 @@ type Level struct {
 	Until         time.Time // zero without an override
 }
 
-// SetBaseLevel applies the configured level and cancels any override. Call it
-// while configuring the logger, whose own level must be the lowest one.
+// SetBaseLevel applies the configured level and cancels any override. Call it before the first Get, so
+// that the logger starts at that level, and then lower the logger itself to trace, so that only this
+// level filters (#163).
 func SetBaseLevel(level zerolog.Level) {
 	levels.Lock()
 	defer levels.Unlock()

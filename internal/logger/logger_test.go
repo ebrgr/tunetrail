@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
 	"testing"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/rs/zerolog"
 )
 
@@ -78,23 +80,64 @@ func TestNewRespectsLevel(t *testing.T) {
 	}
 }
 
-// TestFromContextFallsBackToConfiguredGlobalLogger proves a context without a
-// logger gets the configured global logger, honoring level and format.
-func TestFromContextFallsBackToConfiguredGlobalLogger(t *testing.T) {
-	if err := cfg.Load(func(key string) string {
-		if key == cfg.LOG_LEVEL_ENV {
-			return "info"
+// freshGlobalLogger makes the next Get build the global logger again, away from the test output.
+func freshGlobalLogger(t *testing.T) {
+	t.Helper()
+	out, err := os.Create(filepath.Join(t.TempDir(), "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, stdout := CurrentLevel().Base, os.Stdout
+	os.Stdout, once = out, sync.Once{}
+	t.Cleanup(func() {
+		os.Stdout, once = stdout, sync.Once{}
+		SetBaseLevel(base)
+		_ = out.Close()
+	})
+}
+
+// TestFromContextFallsBackToGlobalLogger proves a context without a logger gets the global logger, at the
+// level that was set before its first use. Two levels share one process (#163).
+func TestFromContextFallsBackToGlobalLogger(t *testing.T) {
+	for _, level := range []zerolog.Level{zerolog.WarnLevel, zerolog.DebugLevel} {
+		t.Run(level.String(), func(t *testing.T) {
+			freshGlobalLogger(t)
+			SetBaseLevel(level)
+			global := Get()
+			if global.GetLevel() != level {
+				t.Fatalf("level = %v, want %v", global.GetLevel(), level)
+			}
+			if FromContext(context.Background()) != global {
+				t.Fatal("FromContext without a logger must return the global logger")
+			}
+		})
+	}
+}
+
+// TestGlobalLoggerBeforeConfiguration keeps the info default for messages logged before the configuration,
+// and follows the configured level after the engine sets it (#163).
+func TestGlobalLoggerBeforeConfiguration(t *testing.T) {
+	// The subprocess has the state of a program that never set a level.
+	if os.Getenv("TUNETRAIL_TEST_LOGGER_163") == "1" {
+		Get().Debug().Msg("early debug")
+		Get().Info().Msg("early info")
+		SetBaseLevel(zerolog.DebugLevel)
+		l := Get()
+		*l = l.Level(zerolog.TraceLevel) // As engine.initLogger does.
+		l.Trace().Msg("late trace")
+		l.Debug().Msg("late debug")
+		return
+	}
+	child := exec.Command(os.Args[0], "-test.run=^TestGlobalLoggerBeforeConfiguration$")
+	child.Env = append(os.Environ(), "TUNETRAIL_TEST_LOGGER_163=1")
+	out, err := child.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for message, want := range map[string]bool{"early debug": false, "early info": true, "late trace": false, "late debug": true} {
+		if bytes.Contains(out, []byte(message)) != want {
+			t.Errorf("%q logged = %t, want %t: %s", message, !want, want, out)
 		}
-		return ""
-	}, "test"); err != nil {
-		t.Fatalf("cfg.Load: %v", err)
-	}
-	global := Get()
-	if global.GetLevel() != zerolog.InfoLevel {
-		t.Fatalf("configured level = %v, want info", global.GetLevel())
-	}
-	if got := FromContext(context.Background()); got != global {
-		t.Fatal("FromContext without a logger must return the configured global logger")
 	}
 }
 
