@@ -367,11 +367,14 @@ func TestNewSourceAfterSubsonicAbsence(t *testing.T) {
 // TestMusicBrainzTemporaryFailureDoesNotMark ensures the next listen can retry.
 func TestMusicBrainzTemporaryFailureDoesNotMark(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
+	withFakeClock(t, func(t *testing.T) { musicBrainzTemporaryFailure(t, s) })
+}
+
+func musicBrainzTemporaryFailure(t *testing.T, s *Sqlite) {
 	calls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { calls++; w.WriteHeader(http.StatusServiceUnavailable) }))
-	defer server.Close()
+	client := handlerClient(func(w http.ResponseWriter, _ *http.Request) { calls++; w.WriteHeader(http.StatusServiceUnavailable) })
 	r := enrichment.NewRegistry()
-	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, "http://musicbrainz.test", "test", chainMusicBrainzBudget{client: client})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 	id := chainReceipt(t, s, "Failure", 1700007300)
 	execSQL(t, s, `UPDATE recordings SET musicbrainz_id=? WHERE id=(SELECT recording_id FROM ingest_events WHERE receipt_id=?)`, fixtureRecording, id)
@@ -382,7 +385,7 @@ func TestMusicBrainzTemporaryFailureDoesNotMark(t *testing.T) {
 	firstCalls := calls
 	require.Greater(t, firstCalls, 0)
 	r = enrichment.NewRegistry()
-	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, "http://musicbrainz.test", "test", chainMusicBrainzBudget{client: client})))
 	admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Failure", Artist: "Failure artist", Release: "Failure album"}, 1700007301, "failure-again")
 	resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 	_, err = s.ResolveNextEnrichmentChain(t.Context(), r)

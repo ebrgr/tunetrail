@@ -48,7 +48,7 @@ func TestOccurrenceHistoryDeleteWithUnresolvedLease(t *testing.T) {
 // TestOccurrenceAdmissionSQLiteFull simulates a full SQLite file with the active writer.
 func TestOccurrenceAdmissionSQLiteFull(t *testing.T) {
 	ctx := context.Background()
-	store := convertedOccurrenceFixture(t)
+	store := migratedOccurrenceFixture(t)
 	limit := scalar(t, store, `PRAGMA page_count`)
 	execSQL(t, store, fmt.Sprintf("PRAGMA max_page_count=%d", limit))
 	batch := ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceListenBrainz,

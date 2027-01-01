@@ -80,7 +80,7 @@ func TestIngestReviewDecisions(t *testing.T) {
 
 // TestIngestReviewRace runs opposing decisions through independent SQLite connections.
 func TestIngestReviewRace(t *testing.T) {
-	s, path := relayStoreFixture(t)
+	s, path := migratedRelayStoreFixture(t)
 	execSQL(t, s, `PRAGMA busy_timeout=5000`)
 	require.NoError(t, s.SetIngestReview(t.Context(), 1, true))
 	relayReceipt(t, s, 1, "race", time.Unix(42, 0))

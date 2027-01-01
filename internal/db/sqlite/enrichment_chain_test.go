@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/enrichment"
@@ -444,6 +445,31 @@ type chainMusicBrainzBudget struct{ client *http.Client }
 // Do invokes the job with the fixture client.
 func (b chainMusicBrainzBudget) Do(ctx context.Context, job func(context.Context, *http.Client) ([]byte, error)) ([]byte, error) {
 	return job(ctx, b.client)
+}
+
+// handlerTransport answers from a handler without a socket, which would hold back the fake clock.
+type handlerTransport struct{ handler http.Handler }
+
+func (h handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	h.handler.ServeHTTP(w, r)
+	return w.Result(), nil
+}
+
+func handlerClient(handler http.HandlerFunc) *http.Client {
+	return &http.Client{Transport: handlerTransport{handler}}
+}
+
+// withFakeClock runs the body with simulated time, so the pauses between refused requests are still
+// requested but take no real time. The clock starts at the present, as the database rows do.
+func withFakeClock(t *testing.T, body func(*testing.T)) {
+	t.Helper()
+	now := time.Now().Round(0) // Only the wall clock means anything inside the bubble.
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(now))
+		require.False(t, time.Now().Before(now), "the simulated clock starts at the present")
+		body(t)
+	})
 }
 
 // newMusicBrainzProvider builds the provider for a test endpoint, which is always a valid URL.

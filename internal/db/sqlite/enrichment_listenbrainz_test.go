@@ -29,7 +29,7 @@ func listenBrainz175Fixture(t *testing.T, handler http.HandlerFunc) *enrichment.
 	t.Cleanup(server.Close)
 	target, err := url.Parse(server.URL)
 	require.NoError(t, err)
-	return enrichment.NewListenBrainz("TuneTrail/test", lookup175Transport(func(r *http.Request) (*http.Response, error) {
+	client := enrichment.NewListenBrainz("TuneTrail/test", lookup175Transport(func(r *http.Request) (*http.Response, error) {
 		if r.Method != http.MethodGet || r.URL.Scheme != "https" || r.URL.Host != "api.listenbrainz.org" || r.URL.Path != "/1/metadata/lookup/" {
 			return nil, fmt.Errorf("unexpected lookup destination")
 		}
@@ -37,6 +37,9 @@ func listenBrainz175Fixture(t *testing.T, handler http.HandlerFunc) *enrichment.
 		copy.URL.Scheme, copy.URL.Host = target.Scheme, target.Host
 		return server.Client().Transport.RoundTrip(copy)
 	}))
+	// Keep the default timeout, without the one second pause between lookups: no test here checks it.
+	client.SetLimits(5*time.Second, time.Nanosecond)
+	return client
 }
 
 // approveListenBrainz175 seeds an approved credential without DNS or an external account.

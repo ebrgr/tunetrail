@@ -34,9 +34,22 @@ func (m occurrenceReleaseFixture) GetTrack(_ context.Context, id uuid.UUID) (*mb
 
 // convertedOccurrenceFixture is a current database with history from before any receipt and review off for
 // the first profile.
+// It uses a copied database; a test about locks, a full disk or write times takes migratedOccurrenceFixture.
 func convertedOccurrenceFixture(t *testing.T) *Sqlite {
 	t.Helper()
+	s, _ := copiedDB(t)
+	return seedOccurrences(t, s)
+}
+
+// migratedOccurrenceFixture is the same store on a database built by the real migrations.
+func migratedOccurrenceFixture(t *testing.T) *Sqlite {
+	t.Helper()
 	s, _, _ := migrationDB(t, currentSchemaVersion)
+	return seedOccurrences(t, s)
+}
+
+func seedOccurrences(t *testing.T, s *Sqlite) *Sqlite {
+	t.Helper()
 	seedIdentityHistory(t, s)
 	require.NoError(t, s.SetIngestReview(t.Context(), 1, false))
 	return s
@@ -81,7 +94,7 @@ func TestOccurrenceResolverAB(t *testing.T) {
 	for _, reverse := range []bool{false, true} {
 		t.Run(map[bool]string{false: "A-first", true: "B-first"}[reverse], func(t *testing.T) {
 			ctx := context.Background()
-			s := convertedOccurrenceFixture(t)
+			s := migratedOccurrenceFixture(t)
 			s.db.SetMaxOpenConns(2)
 			client := &occurrenceReleaseFixture{releases: map[uuid.UUID]*mbz.MusicBrainzRelease{}}
 			var snapshots []ingest.Snapshot

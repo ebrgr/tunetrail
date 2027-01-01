@@ -91,7 +91,7 @@ func TestIngestDiscardProtectsListens(t *testing.T) {
 func TestIngestDiscardWriterRace(t *testing.T) {
 	for _, kind := range []string{"claim", "review", "reprocess"} {
 		t.Run(kind, func(t *testing.T) {
-			s, path := relayStoreFixture(t)
+			s, path := migratedRelayStoreFixture(t)
 			ctx := t.Context()
 			execSQL(t, s, `PRAGMA busy_timeout=5000`)
 			require.NoError(t, s.SetIngestReview(t.Context(), 1, true))
@@ -248,7 +248,7 @@ func TestIngestDiscardScale(t *testing.T) {
 	if testing.Short() {
 		t.Skip("scale fixture")
 	}
-	s, _ := relayStoreFixture(t)
+	s, _ := migratedRelayStoreFixture(t)
 	ctx := t.Context()
 	const size = 10_000
 	seedDiscardQueue(t, s, size)

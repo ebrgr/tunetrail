@@ -134,6 +134,16 @@ func koitoState(t *testing.T, path string) map[string][]string {
 	return state
 }
 
+// upgradedState is jumpState plus the exact schema, the mark and the version history.
+func upgradedState(t *testing.T, conn *sql.DB) map[string][]string {
+	t.Helper()
+	state := jumpState(t, conn)
+	state["schema"] = joinedRows(t, conn, `SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name`)
+	state["mark"] = joinedRows(t, conn, `PRAGMA application_id`)
+	state["versions"] = joinedRows(t, conn, `SELECT id,version_id,is_applied FROM goose_db_version ORDER BY id`)
+	return state
+}
+
 // TestConsolidatedMigrationRollsBackAtEveryStatement fails the upgrade after each statement of the file,
 // with foreign keys enforced: the version 2 database stays exactly as it was, and the next start
 // completes the same upgrade as an undisturbed one.
@@ -143,17 +153,20 @@ func TestConsolidatedMigrationRollsBackAtEveryStatement(t *testing.T) {
 	ends := statementEnds(t, string(data))
 	require.Greater(t, len(ends), 150)
 	source := koitoFixtures[2].build(t)
-	clean := func(t *testing.T) map[string][]string {
+	// Each file name has its own result: the legacy path also leaves its marker table.
+	undisturbed := func(name string) map[string][]string {
 		dir := t.TempDir()
-		copyFile(t, source, filepath.Join(dir, "tunetrail.db"))
+		copyFile(t, source, filepath.Join(dir, name))
 		path, err := bootstrap(dir, false)
 		require.NoError(t, err)
 		conn := openFile(t, path)
 		defer conn.Close()
-		return jumpState(t, conn)
-	}(t)
+		require.NoError(t, checkDatabase(conn))
+		return upgradedState(t, conn)
+	}
 	t.Cleanup(func() { migrationFiles = migrations.Files })
 	for _, name := range []string{"tunetrail.db", "koito.db"} {
+		clean := undisturbed(name)
 		for i, end := range append([]int{strings.Index(string(data), "\n") + 1}, ends...) {
 			// The legacy path migrates a temporary copy, so a sample of positions is enough there.
 			if name == "koito.db" && i%20 != 0 && i != len(ends) {
@@ -174,8 +187,10 @@ func TestConsolidatedMigrationRollsBackAtEveryStatement(t *testing.T) {
 			published, err := bootstrap(dir, false)
 			require.NoError(t, err, "retry after position %d of %s", i, name)
 			conn := openFile(t, published)
-			require.NoError(t, checkDatabase(conn))
-			require.Equal(t, clean, jumpState(t, conn), "position %d of %s", i, name)
+			// checkDatabase would build the reference schema again for every position. The schema must be
+			// exactly the one it accepted above, so only the pages and references are left to check.
+			require.NoError(t, checkIntegrity(conn))
+			require.Equal(t, clean, upgradedState(t, conn), "position %d of %s", i, name)
 			require.NoError(t, conn.Close())
 		}
 	}

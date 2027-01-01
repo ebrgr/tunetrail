@@ -21,7 +21,7 @@ import (
 
 // TestRelayOutboxClaims exercises accepted/duplicate decisions, fencing, ordering and both formats.
 func TestRelayOutboxClaims(t *testing.T) {
-	s, path := relayStoreFixture(t)
+	s, path := migratedRelayStoreFixture(t)
 	ctx := t.Context()
 	instant := time.Now().UTC().Truncate(time.Second)
 	for i, id := range []string{"one", "duplicate", "two"} {
@@ -404,7 +404,7 @@ func TestRelayCounterCrash(t *testing.T) {
 		require.NoError(t, err)
 		os.Exit(81)
 	}
-	s, path := relayStoreFixture(t)
+	s, path := migratedRelayStoreFixture(t)
 	relayReceipt(t, s, 1, "receipt", time.Now())
 	resolveOccurrenceFixture(t, s, nil)
 	err := s.withIngestWriter(t.Context(), func(tx *sql.Conn) error {
@@ -449,7 +449,7 @@ func TestRelayMutationMeasurements(t *testing.T) {
 	}
 	for _, operation := range []string{"url", "remove", "profile", "expire"} {
 		t.Run(operation, func(t *testing.T) {
-			s, _ := relayStoreFixture(t)
+			s, _ := migratedRelayStoreFixture(t)
 			fillRelayCapacity(t, s, time.Now().UTC())
 			start := time.Now()
 			var err error
@@ -504,7 +504,7 @@ func TestRelayCapacity(t *testing.T) {
 
 // TestRelayFullCompletionKeepsClaim proves an accepted HTTP response cannot hide a failed CAS.
 func TestRelayFullCompletionKeepsClaim(t *testing.T) {
-	s, _ := relayStoreFixture(t)
+	s, _ := migratedRelayStoreFixture(t)
 	now := time.Now().Add(time.Minute).UTC()
 	relayReceipt(t, s, 1, "full", now)
 	resolveOccurrenceFixture(t, s, nil)

@@ -37,7 +37,7 @@ func TestReconciliationPreview087(t *testing.T) {
 
 // TestReconciliationAdmissionRace087 closes the gap between preview and confirmation and never queues relay.
 func TestReconciliationAdmissionRace087(t *testing.T) {
-	s := convertedOccurrenceFixture(t)
+	s := migratedOccurrenceFixture(t)
 	ctx := t.Context()
 	item := ingest.Item{ListenedAt: time.Unix(6000, 0), Snapshot: ingest.Snapshot{Artist: "Synthetic artist", Title: "Race song", Release: "Synthetic release"}}
 	plan, err := s.PreviewReconciliation(ctx, 1, []ingest.Item{item})

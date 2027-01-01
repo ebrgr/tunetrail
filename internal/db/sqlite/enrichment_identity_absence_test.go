@@ -185,7 +185,7 @@ func TestIdentityServicesPersistMisses(t *testing.T) {
 					require.NoError(t, err)
 					require.NoError(t, registry.Register(enrichment.SubsonicDescriptor, p))
 				case "musicbrainz":
-					require.NoError(t, registry.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+					require.NoError(t, registry.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: handlerClient(handler)})))
 				default:
 					require.NoError(t, registry.Register(enrichment.ListenBrainzDescriptor, enrichment.NewListenBrainzProvider(listenBrainz175Fixture(t, handler))))
 				}
@@ -209,8 +209,15 @@ func TestIdentityServicesPersistMisses(t *testing.T) {
 			occurrence := scalar(t, s, `SELECT occurrence_id FROM ingest_events WHERE receipt_id=?`, receipt)
 			require.NoError(t, s.ReconsultEnrichmentAbsences(t.Context(), 1, []db.EnrichmentAbsenceRef{{Kind: db.EnrichmentAbsenceTrack, ID: int64(occurrence)}}))
 			fail = true
-			_, err = s.ResolveNextEnrichmentChain(t.Context(), registry)
-			require.NoError(t, err)
+			failing := func(t *testing.T) {
+				_, err := s.ResolveNextEnrichmentChain(t.Context(), registry)
+				require.NoError(t, err)
+			}
+			if name == "musicbrainz" {
+				withFakeClock(t, failing) // It waits between the refused requests.
+			} else {
+				failing(t)
+			}
 			require.Greater(t, calls, 1)
 			afterFailure := calls
 			require.Zero(t, scalar(t, s, `SELECT count(*) FROM identity_absences`))

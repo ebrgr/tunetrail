@@ -70,7 +70,7 @@ func TestIngestReviewBatch(t *testing.T) {
 
 // TestIngestReviewBatchRace starts opposing actions against the same receipt on independent pools.
 func TestIngestReviewBatchRace(t *testing.T) {
-	s, path := relayStoreFixture(t)
+	s, path := migratedRelayStoreFixture(t)
 	execSQL(t, s, `PRAGMA busy_timeout=5000`)
 	require.NoError(t, s.SetIngestReview(t.Context(), 1, true))
 	relayReceipt(t, s, 1, "race", time.Unix(42, 0))

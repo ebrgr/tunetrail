@@ -14,7 +14,7 @@ import (
 
 // TestHistoryLiveBurst services each wake separately so coalescing cannot hide redundant steps.
 func TestHistoryLiveBurst(t *testing.T) {
-	_, path := relayStoreFixture(t)
+	_, path := migratedRelayStoreFixture(t)
 	s, _ := trackedFileStore(t, path)
 	ctx := t.Context()
 	r := boundaryHistory(t, s)
@@ -62,7 +62,7 @@ func TestHistoryLiveBurst(t *testing.T) {
 // Start with a genuinely empty scan, including its one-minute cooldown.
 func sleepingHistory(t *testing.T) (*Sqlite, *enrichment.Registry, string) {
 	t.Helper()
-	initial, path := relayStoreFixture(t)
+	initial, path := migratedRelayStoreFixture(t)
 	execSQL(t, initial, "DELETE FROM listens")
 	s, _ := trackedFileStore(t, path)
 	r := historyRegistry(t, s, func(context.Context, enrichment.Request) enrichment.Result {

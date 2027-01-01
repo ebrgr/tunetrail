@@ -15,7 +15,7 @@ func TestRelayE4Store(t *testing.T) {
 		t.Skip("opt-in rehearsal")
 	}
 	t.Logf("platform=%s/%s", build.Default.GOOS, build.Default.GOARCH)
-	s, _ := relayStoreFixture(t)
+	s, _ := migratedRelayStoreFixture(t)
 	now := time.Now()
 	fillRelayCapacity(t, s, now)
 	execSQL(t, s, `WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<200000)

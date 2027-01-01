@@ -26,7 +26,7 @@ func woken(wake <-chan struct{}) bool {
 // TestRelayWorkSignals follows one listen through the real store: configuration, admission, a pause,
 // a manual retry and removal all wake the workers and move the next due time (ISSUE-400).
 func TestRelayWorkSignals(t *testing.T) {
-	_, path := relayStoreFixture(t)
+	_, path := migratedRelayStoreFixture(t)
 	s, _ := trackedFileStore(t, path)
 	configureRelayRuntime(t, s)
 	ctx := t.Context()
@@ -82,7 +82,7 @@ func TestRelayWorkSignals(t *testing.T) {
 
 // TestWorkSignalIgnoresRollback raises nothing for writes that never happened or do not matter.
 func TestWorkSignalIgnoresRollback(t *testing.T) {
-	_, path := relayStoreFixture(t)
+	_, path := migratedRelayStoreFixture(t)
 	s, _ := trackedFileStore(t, path)
 	tx, err := s.db.Begin()
 	require.NoError(t, err)
@@ -97,7 +97,7 @@ func TestWorkSignalIgnoresRollback(t *testing.T) {
 
 // TestIngestWorkSignals compares the scheduler's deadlines with real receipt claims.
 func TestIngestWorkSignals(t *testing.T) {
-	_, path := relayStoreFixture(t)
+	_, path := migratedRelayStoreFixture(t)
 	s, _ := trackedFileStore(t, path)
 	ctx := t.Context()
 	now := time.Unix(1700000000, 0)
@@ -170,7 +170,7 @@ func TestIngestWorkSignals(t *testing.T) {
 
 // TestIngestWakeSettlesCommit holds a write open after simulating the early hook.
 func TestIngestWakeSettlesCommit(t *testing.T) {
-	_, path := relayStoreFixture(t)
+	_, path := migratedRelayStoreFixture(t)
 	s, _ := trackedFileStore(t, path)
 	ctx := t.Context()
 	id := admitOccurrenceFixture(t, s, ingest.Snapshot{Artist: "Commit", Title: "Lease"}, 1700000000, "early-hook")
@@ -204,7 +204,7 @@ func TestIngestWakeSettlesCommit(t *testing.T) {
 
 // TestIngestDeadlineQueryPlan checks the existing partial index with a large queue.
 func TestIngestDeadlineQueryPlan(t *testing.T) {
-	_, path := relayStoreFixture(t)
+	_, path := migratedRelayStoreFixture(t)
 	s, _ := trackedFileStore(t, path)
 	now := time.Unix(1700000000, 0)
 	relayReceipt(t, s, 1, "example", now)
@@ -232,7 +232,7 @@ func TestIngestDeadlineQueryPlan(t *testing.T) {
 // TestEnrichmentWorkSignals covers the job that a trigger creates for an accepted listen, both
 // workers' channels, and the due times of leases and retries (ISSUE-400).
 func TestEnrichmentWorkSignals(t *testing.T) {
-	_, path := relayStoreFixture(t)
+	_, path := migratedRelayStoreFixture(t)
 	s, _ := trackedFileStore(t, path)
 	ctx := t.Context()
 	require.NoError(t, s.ConfigureEnrichment(ctx, true))

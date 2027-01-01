@@ -148,7 +148,7 @@ func TestCaseFoldSecondPassBudget(t *testing.T) {
 	if raceEnabled || os.Getenv("TUNETRAIL_CASEFOLD_BUDGET") != "1" {
 		t.Skip("timing test: set TUNETRAIL_CASEFOLD_BUDGET=1 without -race")
 	}
-	s := convertedOccurrenceFixture(t)
+	s := migratedOccurrenceFixture(t)
 	execSQL(t, s, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100000)
 		INSERT INTO artists(id) SELECT 100000+i FROM n;
 		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100000)

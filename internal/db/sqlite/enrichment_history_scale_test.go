@@ -20,7 +20,7 @@ func TestHistoricalIngestion300k(t *testing.T) {
 	if os.Getenv("TUNETRAIL_TEST_HISTORY_SCALE") != "1" {
 		t.Skip("set TUNETRAIL_TEST_HISTORY_SCALE=1 for the 300k ingestion measurement")
 	}
-	s := convertedOccurrenceFixture(t)
+	s := migratedOccurrenceFixture(t)
 	execSQL(t, s, `DELETE FROM listens;
  WITH RECURSIVE catalog(n) AS (VALUES(101) UNION ALL SELECT n+1 FROM catalog WHERE n<10100)
  INSERT INTO tracks(id,release_id,duration) SELECT n,1,180 FROM catalog;

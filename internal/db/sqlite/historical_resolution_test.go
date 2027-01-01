@@ -19,9 +19,23 @@ func relayReceipt(t *testing.T, s *Sqlite, profile int32, id string, instant tim
 }
 
 // relayStoreFixture supplies catalog rows and two profiles with configured, approved relays.
+// It uses a copied database; a test that needs the path, a second connection or real disk writes takes
+// migratedRelayStoreFixture.
 func relayStoreFixture(t *testing.T) (*Sqlite, string) {
 	t.Helper()
+	s, path := copiedDB(t)
+	return seedRelayStore(t, s), path
+}
+
+// migratedRelayStoreFixture is the same store on a database built by the real migrations.
+func migratedRelayStoreFixture(t *testing.T) (*Sqlite, string) {
+	t.Helper()
 	s, _, path := migrationDB(t, currentSchemaVersion)
+	return seedRelayStore(t, s), path
+}
+
+func seedRelayStore(t *testing.T, s *Sqlite) *Sqlite {
+	t.Helper()
 	configureRelayRuntime(t, s)
 	seedIdentityHistory(t, s)
 	execSQL(t, s, `UPDATE artist_aliases SET alias='Artist & Co' WHERE artist_id=1;
@@ -32,7 +46,7 @@ func relayStoreFixture(t *testing.T) (*Sqlite, string) {
 			(1,'https://relay.test/prefix','relay-fixture'),(2,'https://else.test','relay-fixture-two')`)
 	require.NoError(t, s.SetIngestReview(t.Context(), 1, false))
 	require.NoError(t, s.SetIngestReview(t.Context(), 2, false))
-	return s, path
+	return s
 }
 
 // TestResolveIngestLegacyCollision checks current decisions against a pre-upgrade listen.
