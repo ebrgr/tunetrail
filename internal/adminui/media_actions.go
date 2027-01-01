@@ -384,7 +384,7 @@ func (h *Handler) refetchMediaArtwork(r *http.Request, m mediaMutation) error {
 }
 
 // replaceMediaArtwork passes the staged upload or URL to the artwork service.
-// replaceMediaArtwork uses the same public identification as automatic image downloads.
+// A URL is requested with the same public identification as automatic image downloads (#145).
 func (h *Handler) replaceMediaArtwork(r *http.Request, m mediaMutation) error {
 	var reader io.Reader
 	file, err := openImage(m.form)
