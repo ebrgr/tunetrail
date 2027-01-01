@@ -240,11 +240,11 @@ func bindRoutes(
 			panic(fmt.Errorf("initialize settings: %w", err))
 		}
 		// Bind configuration operations and private file paths at the composition boundary.
-		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, Imports: imports, ForcedTimezone: forcedTimezone, ReconciliationRoot: imports.ConfigDir, ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, RelayClient: relay.Client{UserAgent: cfg.UserAgent()}, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
+		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, Imports: imports, ForcedTimezone: forcedTimezone, ReconciliationRoot: imports.ConfigDir, ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, RelayClient: relay.Client{UserAgent: cfg.UserAgent()}, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), AutomaticNews: cfg.ShowNews(), DefaultTheme: cfg.DefaultTheme()})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}
-		pages, err = webui.NewHandler(db, webui.Options{EnrichmentEnabled: settingsStore.ActiveEnrichmentEnabled, Languages: catalog, DefaultTheme: cfg.DefaultTheme(), ForcedTimezone: forcedTimezone, Sessions: db, StreamsDone: streamsDone(streams), RequestImage: imageFetcher.Request, ImageCache: imageCache})
+		pages, err = webui.NewHandler(db, webui.Options{EnrichmentEnabled: settingsStore.ActiveEnrichmentEnabled, Languages: catalog, DefaultTheme: cfg.DefaultTheme(), ForcedTimezone: forcedTimezone, AutomaticNews: cfg.ShowNews(), Sessions: db, StreamsDone: streamsDone(streams), RequestImage: imageFetcher.Request, ImageCache: imageCache})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go pages: %w", err))
 		}

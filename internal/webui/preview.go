@@ -76,6 +76,7 @@ type ThemeOption struct {
 type Page struct {
 	Locale                        *i18n.View
 	ForcedTimezone                bool
+	AutomaticNews                 bool // Carried to the navigation (#163).
 	Live                          bool
 	SwitchLinks                   map[string]string
 	Profile                       *Profile
@@ -89,7 +90,7 @@ type Page struct {
 
 // Nav adapts public and preview pages to the shared sidebar (ISSUE-122).
 func (p Page) Nav() webassets.Nav {
-	nav := webassets.Nav{Kind: "preview", Version: p.Version, Period: p.Period}
+	nav := webassets.Nav{Kind: "preview", Version: p.Version, Period: p.Period, AutomaticNews: p.AutomaticNews}
 	if p.Live {
 		nav.Kind = "live"
 	}
@@ -149,9 +150,10 @@ func fixtureMedia(kind string) []Media {
 	return out
 }
 
+// makePage builds a fictional page; the preview has no settings and keeps the enabled news default.
 func makePage(r *http.Request) Page {
 	q := r.URL.Query()
-	p := Page{Profiles: profiles, Artists: fixtureMedia("artist"), Albums: fixtureMedia("album"), Tracks: fixtureMedia("track"), Period: q.Get("period"), State: q.Get("state"), Theme: q.Get("theme"), Version: version.Current, Selection: r.URL.Path == "/"}
+	p := Page{Profiles: profiles, Artists: fixtureMedia("artist"), Albums: fixtureMedia("album"), Tracks: fixtureMedia("track"), Period: q.Get("period"), State: q.Get("state"), Theme: q.Get("theme"), Version: version.Current, Selection: r.URL.Path == "/", AutomaticNews: true}
 	if _, ok := palettes[p.Theme]; !ok {
 		p.Theme = "yuu"
 	}

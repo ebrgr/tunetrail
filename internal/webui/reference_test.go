@@ -173,7 +173,7 @@ INSERT INTO listens(profile_id,track_id,listened_at,event_id,client) VALUES(1,3,
 INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,3,101,'artist_origin_country','PT','2024'),(1,4,101,'artist_origin_country','JP','2024');`); err != nil {
 		t.Fatal(err)
 	}
-	live, err := NewHandler(referenceStore{s}, Options{Now: func() time.Time { return now }})
+	live, err := NewHandler(referenceStore{s}, Options{AutomaticNews: true, Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		}
 	})
 	reconciliationRoot := t.TempDir()
-	admin, err := adminui.New(s, adminui.Options{ReconciliationRoot: reconciliationRoot, DisableRateLimit: true, Settings: referenceSettings{}, Now: func() time.Time { return now }})
+	admin, err := adminui.New(s, adminui.Options{AutomaticNews: true, ReconciliationRoot: reconciliationRoot, DisableRateLimit: true, Settings: referenceSettings{}, Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	if localeErr != nil {
 		t.Fatal(localeErr)
 	}
-	localized, localeErr := NewHandler(referenceStore{s}, Options{Languages: catalog, Now: func() time.Time { return now }})
+	localized, localeErr := NewHandler(referenceStore{s}, Options{AutomaticNews: true, Languages: catalog, Now: func() time.Time { return now }})
 	if localeErr != nil {
 		t.Fatal(localeErr)
 	}
@@ -252,7 +252,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		SecondsListened: 4236 * 60, DaysActive: 46, LongestStreak: 9,
 		FirstUnix: 1704067200, HasFirst: true,
 	}}
-	milestonePages, err := NewHandler(milestoneFacts, Options{Languages: catalog, Now: func() time.Time { return now }})
+	milestonePages, err := NewHandler(milestoneFacts, Options{AutomaticNews: true, Languages: catalog, Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	}
 	// ISSUE-354: dedicated software fixtures pin singular/plural across all text surfaces.
 	for _, names := range []int{6, 7} {
-		software, err := NewHandler(softwareReferenceStore354{referenceStore{s}, names}, Options{Languages: catalog, Now: func() time.Time { return now }})
+		software, err := NewHandler(softwareReferenceStore354{referenceStore{s}, names}, Options{AutomaticNews: true, Languages: catalog, Now: func() time.Time { return now }})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -283,7 +283,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	save("public/rewind-pt-BR", "/alpha/rewind?year=2024&month=5&tz=UTC", localized, languageCookie)
 	save("public/rewind-year-pt-BR", "/alpha/rewind?year=2024&tz=UTC", localized, languageCookie)
 	// Pin December separately so the partial annual choice is covered without moving other fixtures.
-	december, err := NewHandler(referenceStore{s}, Options{Languages: catalog, Now: func() time.Time {
+	december, err := NewHandler(referenceStore{s}, Options{AutomaticNews: true, Languages: catalog, Now: func() time.Time {
 		return time.Date(2024, 12, 1, 0, 0, 0, 0, time.UTC)
 	}})
 	if err != nil {
@@ -318,7 +318,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		t.Fatal(err)
 	}
 	// Export actual empty, disabled and page-two handlers for no-JavaScript visual checks.
-	disabled, err := NewHandler(referenceStore{s}, Options{Languages: catalog, Now: func() time.Time { return now }, EnrichmentEnabled: func(context.Context) (bool, error) { return false, nil }})
+	disabled, err := NewHandler(referenceStore{s}, Options{AutomaticNews: true, Languages: catalog, Now: func() time.Time { return now }, EnrichmentEnabled: func(context.Context) (bool, error) { return false, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +430,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	}
 	save("admin/ingest-health", "/admin/health?profile=1", admin, session)
 	save("admin/settings-enrichment", "/admin/settings/enrichment", admin, session)
-	localizedAdmin, err := adminui.New(s, adminui.Options{ReconciliationRoot: reconciliationRoot, Languages: catalog, DisableRateLimit: true, Settings: referenceSettings{}, Now: func() time.Time { return now }})
+	localizedAdmin, err := adminui.New(s, adminui.Options{AutomaticNews: true, ReconciliationRoot: reconciliationRoot, Languages: catalog, DisableRateLimit: true, Settings: referenceSettings{}, Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +464,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	for _, kind := range []string{"track", "album", "artist"} {
 		save("admin/metadata-"+kind+"-pt-BR", "/alpha/manage/"+kind+"/1/descriptive", portuguese, session)
 	}
-	signedMedia, err := NewHandler(referenceStore{s}, Options{Languages: catalog, Sessions: s, Now: func() time.Time { return now }})
+	signedMedia, err := NewHandler(referenceStore{s}, Options{AutomaticNews: true, Languages: catalog, Sessions: s, Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}

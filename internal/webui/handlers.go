@@ -43,8 +43,10 @@ type Options struct {
 	Languages *i18n.Catalog
 	// ForcedTimezone replaces the time zone of every browser; nil keeps the browser zone (#162).
 	ForcedTimezone *time.Location
-	DefaultTheme   string
-	Now            func() time.Time
+	// AutomaticNews opens the news after an update, in every page (#163).
+	AutomaticNews bool
+	DefaultTheme  string
+	Now           func() time.Time
 	// StreamsDone ends live streams when the server shuts down (ISSUE-084).
 	StreamsDone <-chan struct{}
 	// RequestImage asks for a background lookup of a missing artist or album image (ISSUE-307).
@@ -402,7 +404,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // basePage creates a neutral shell whose data never depends on a denied profile.
 func (h *Pages) basePage(w http.ResponseWriter, r *http.Request) LivePage {
-	p := LivePage{Page: Page{Locale: i18n.ViewOf(w), Theme: h.options.DefaultTheme, Version: version.Current, Live: true, ForcedTimezone: h.options.ForcedTimezone != nil, SwitchLinks: map[string]string{}}, CurrentURL: "/", Title: "Listening profiles", Section: "profiles", Status: 200, Errors: map[string]bool{}}
+	p := LivePage{Page: Page{Locale: i18n.ViewOf(w), Theme: h.options.DefaultTheme, Version: version.Current, Live: true, ForcedTimezone: h.options.ForcedTimezone != nil, AutomaticNews: h.options.AutomaticNews, SwitchLinks: map[string]string{}}, CurrentURL: "/", Title: "Listening profiles", Section: "profiles", Status: 200, Errors: map[string]bool{}}
 	if h.options.Sessions != nil {
 		identity, err := adminweb.SessionIdentity(r, h.options.Sessions)
 		if err == nil {

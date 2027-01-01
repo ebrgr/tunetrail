@@ -105,6 +105,7 @@ type Options struct {
 	TempDir                string
 	DisableRateLimit       bool
 	RelayClient            relay.Client
+	AutomaticNews          bool // Opens the news after an update, in every page (#163).
 	MusicBrainz            mbz.MusicBrainzCaller
 	LoginMiddleware        func(http.Handler) http.Handler
 	// Logs is the buffer behind /admin/logs; empty selects the process buffer (ISSUE-294).
@@ -154,6 +155,7 @@ type Handler struct {
 	csrf                 *adminweb.CSRF
 	tempDir              string
 	relayClient          relay.Client
+	automaticNews        bool
 	musicBrainz          mbz.MusicBrainzCaller
 	tmpl                 *template.Template
 	entry                http.Handler
@@ -271,7 +273,7 @@ func New(store Store, opts Options) (*Handler, error) {
 	if opts.Logs == nil {
 		opts.Logs = logger.Recent()
 	}
-	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, reconciliationWake: opts.ReconciliationWake, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, imageSources: opts.ImageSources, imageCache: opts.ImageCache, imports: opts.Imports, forcedTimezone: opts.ForcedTimezone, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
+	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, reconciliationWake: opts.ReconciliationWake, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, imageSources: opts.ImageSources, imageCache: opts.ImageCache, imports: opts.Imports, forcedTimezone: opts.ForcedTimezone, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, automaticNews: opts.AutomaticNews, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
 	h.login = http.HandlerFunc(h.postLogin)
 	if opts.LoginMiddleware != nil {
 		h.login = opts.LoginMiddleware(h.login)
@@ -535,7 +537,7 @@ func (h *Handler) render(w http.ResponseWriter, status int, data view) {
 		if data.Login {
 			section = "login"
 		}
-		data.Nav = webassets.Nav{Kind: "admin", Version: version.Current, NavAccess: adminweb.AccessNavigation(nil, nil, nil, section)}
+		data.Nav = webassets.Nav{Kind: "admin", Version: version.Current, AutomaticNews: h.automaticNews, NavAccess: adminweb.AccessNavigation(nil, nil, nil, section)}
 		// ISSUE-128: an error document offers the entries of the session that asked, so a signed-in
 		// user is not told to sign in. The links never depend on why the request was refused.
 		if req := requestOf(w); req != nil && data.Error != "" && !data.Login {

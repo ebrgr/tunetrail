@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/models"
 	"github.com/ebrgr/tunetrail/internal/updatecheck"
 )
@@ -27,6 +26,9 @@ type Nav struct {
 	Kind             string // live, preview or admin: selects dialogs or links for the same controls
 	Profile          *NavProfile
 	Version          string
+	// AutomaticNews is the server startup switch, the same for every visitor and for administration.
+	// Every place that builds a Nav must fill it: without it the news stay closed (#163).
+	AutomaticNews bool
 }
 
 // Icon inlines a bundled, reviewed Lucide SVG; never catalog or user HTML.
@@ -108,9 +110,6 @@ func (n Nav) DefaultPeriods() []NavPeriod {
 	}
 	return links
 }
-
-// AutomaticNews shares the server startup switch with every visitor, including administration.
-func (n Nav) AutomaticNews() bool { return cfg.ShowNews() }
 
 // Update returns the newer release for any signed-in account; visitors never see it (#141).
 func (n Nav) Update() *updatecheck.Release {

@@ -12,7 +12,7 @@ import (
 
 // navigation resolves the own profile independently of the selected profile.
 func (h *Handler) navigation(r *http.Request, identity admin.Identity, profile *models.ListeningProfile, section string) webassets.Nav {
-	nav := webassets.Nav{Kind: "admin", Version: version.Current}
+	nav := webassets.Nav{Kind: "admin", Version: version.Current, AutomaticNews: h.automaticNews}
 	if profile != nil {
 		nav.Profile = &webassets.NavProfile{ID: int64(profile.ID), Name: profile.DisplayName, Slug: profile.Slug}
 		if profile.AvatarImageID != nil {
