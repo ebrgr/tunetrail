@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	"github.com/ebrgr/tunetrail/imagecache"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/images"
 	"github.com/ebrgr/tunetrail/internal/logger"
@@ -234,7 +233,7 @@ func fetchAlbumImage(ctx context.Context, store db.AlbumStore, sources *images.R
 // MigrateImageCache moves the covers of the former folder layout into cache (#158).
 func MigrateImageCache(ctx context.Context, store db.ImageStore, cache *imagecache.Cache) error {
 	l := logger.FromContext(ctx)
-	cacheDir := path.Join(cfg.ConfigDir(), imagecache.ImageCacheDir)
+	cacheDir := cache.Dir()
 
 	legacyLargeDir := path.Join(cacheDir, "large")
 	if _, err := os.Stat(legacyLargeDir); os.IsNotExist(err) {

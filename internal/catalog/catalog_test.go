@@ -8,10 +8,8 @@ import (
 
 	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/catalog"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/mbz"
-	"github.com/ebrgr/tunetrail/internal/utils"
 	_ "github.com/ebrgr/tunetrail/testing_init"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -137,29 +135,6 @@ var (
 	}
 )
 
-func getTestGetenv() func(string) string {
-	dir, err := utils.GenerateRandomString(8)
-	if err != nil {
-		panic(err)
-	}
-	return func(env string) string {
-		switch env {
-		case cfg.ENABLE_STRUCTURED_LOGGING_ENV:
-			return "true"
-		case cfg.LOG_LEVEL_ENV:
-			return "debug"
-		case cfg.SQLITE_ENABLED:
-			return "true"
-		case cfg.CONFIG_DIR_ENV:
-			return dir
-		case cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.DISABLE_MUSICBRAINZ_ENV:
-			return "true"
-		default:
-			return ""
-		}
-	}
-}
-
 // func truncateTestData(t *testing.T) {
 // 	err := store.Exec(
 // 		`TRUNCATE
@@ -276,11 +251,12 @@ func TestMain(m *testing.M) {
 	// 	log.Fatalf("Could not start resource: %s", err)
 	// }
 
-	err := cfg.Load(getTestGetenv(), "test")
+	// The package reads no configuration: the tests share one temporary image folder (#158).
+	dir, err := os.MkdirTemp("", "catalog-test-*")
 	if err != nil {
-		log.Fatalf("Could not load cfg: %s", err)
+		log.Fatalf("Could not prepare the image folder: %s", err)
 	}
-	catalog.TestCache = imagecache.New(cfg.ConfigDir())
+	catalog.TestCache = imagecache.New(dir)
 
 	// if err := pool.Retry(func() error {
 	// 	var err error
@@ -307,7 +283,7 @@ func TestMain(m *testing.M) {
 	// 	log.Fatalf("Could not purge resource: %s", err)
 	// }
 
-	err = os.RemoveAll(cfg.ConfigDir())
+	err = os.RemoveAll(dir)
 	if err != nil {
 		log.Fatalf("Could not remove temporary config dir: %v", err)
 	}

@@ -160,7 +160,7 @@ The rule `web-without-inverted-dependencies` keeps `i18n` and `webassets` from i
 
 The rule `adminui-without-cfg` keeps `adminui` from importing `internal/cfg`. Configuration reaches it through the `adminui.Settings` interface, implemented in `engine`, and the shared contracts live in `internal/settings` (ISSUE-328).
 
-The rule `injected-without-cfg` does the same for the packages in the `withoutCfg` list, currently `internal/images`, `internal/mbz` and `imagecache`. `engine` reads the configuration and passes the values to their constructors, so one process can use different values (#112). The image cache is one `imagecache.Cache` value that `engine` creates and hands to every package that saves or reads covers; the package has no functions that choose a folder by themselves (#158). It covers direct imports and, unlike the other rules, also their `_test.go` files.
+The rule `injected-without-cfg` does the same for the packages in the `withoutCfg` list, currently `internal/images`, `internal/mbz`, `imagecache` and `internal/catalog`. `engine` reads the configuration and passes the values to their constructors, so one process can use different values (#112). The image cache is one `imagecache.Cache` value that `engine` creates and hands to every package that saves or reads covers; the package has no functions that choose a folder by themselves (#158). It covers direct imports and, unlike the other rules, also their `_test.go` files.
 
 #### Exceptions
 

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/ebrgr/tunetrail/imagecache"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -25,12 +24,16 @@ func (s uploadedImages) GetUserUploadedImageIDs(context.Context) ([]uuid.UUID, e
 // A cover moved from the old cache layout gets a private folder, like a new cover (#91).
 func TestMigratedCoverFolderIsPrivate(t *testing.T) {
 	id := uuid.New()
-	old := filepath.Join(cfg.ConfigDir(), imagecache.ImageCacheDir, "large")
+	// The old layout is built in a folder of this test, next to no other cover (#158).
+	root := t.TempDir()
+	cache := imagecache.New(root)
+	old := filepath.Join(root, imagecache.ImageCacheDir, "large")
 	require.NoError(t, os.MkdirAll(old, 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(old, id.String()), []byte("cover"), 0600))
-	t.Cleanup(func() { _ = TestCache.DeleteImage(id) })
-	require.NoError(t, MigrateImageCache(t.Context(), uploadedImages{ids: []uuid.UUID{id}}, TestCache))
-	file := TestCache.BuildImagePath(id, imagecache.ImageSizeSource)
+	require.NoError(t, MigrateImageCache(t.Context(), uploadedImages{ids: []uuid.UUID{id}}, cache))
+	file := cache.BuildImagePath(id, imagecache.ImageSizeSource)
+	require.NoFileExists(t, TestCache.BuildImagePath(id, imagecache.ImageSizeSource))
+	require.NoDirExists(t, old)
 	require.FileExists(t, file)
 	info, err := os.Stat(filepath.Dir(file))
 	require.NoError(t, err)
