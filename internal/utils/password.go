@@ -5,6 +5,7 @@ package utils
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
@@ -14,7 +15,9 @@ import (
 var passwordCost = bcrypt.DefaultCost
 
 // dummyPasswordHash is compared when a login has no active account, so that it costs as much as a real one.
-var dummyPasswordHash = mustDummyPasswordHash()
+// It is built on first use, not when the program loads: the container healthcheck starts this binary
+// every 30 seconds and never signs in (#156).
+var dummyPasswordHash = sync.OnceValue(mustDummyPasswordHash)
 
 // HashPassword derives the stored form of an account password at the current cost.
 func HashPassword(password []byte) ([]byte, error) {
@@ -22,8 +25,9 @@ func HashPassword(password []byte) ([]byte, error) {
 }
 
 // DummyPasswordHash returns a hash at the same cost as stored credentials that matches no account.
+// The server calls it once before it accepts requests, so that no login pays for building it.
 func DummyPasswordHash() []byte {
-	return dummyPasswordHash
+	return dummyPasswordHash()
 }
 
 // UseMinimumPasswordCostForTests makes hashing cheap in test binaries, where bcrypt under the race
@@ -34,7 +38,7 @@ func UseMinimumPasswordCostForTests() {
 		panic("utils: the minimum password cost is reserved for tests")
 	}
 	passwordCost = bcrypt.MinCost
-	dummyPasswordHash = mustDummyPasswordHash()
+	dummyPasswordHash = sync.OnceValue(mustDummyPasswordHash)
 }
 
 // mustDummyPasswordHash builds the comparison hash; bcrypt only fails here on an invalid cost.

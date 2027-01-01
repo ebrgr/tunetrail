@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -26,7 +27,7 @@ func TestCostDefaultsAndTestOverride(t *testing.T) {
 		}
 	}
 	check(bcrypt.DefaultCost)
-	t.Cleanup(func() { passwordCost = bcrypt.DefaultCost; dummyPasswordHash = mustDummyPasswordHash() })
+	t.Cleanup(func() { passwordCost = bcrypt.DefaultCost; dummyPasswordHash = sync.OnceValue(mustDummyPasswordHash) })
 	UseMinimumPasswordCostForTests()
 	check(bcrypt.MinCost)
 }

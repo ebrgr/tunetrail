@@ -5,6 +5,7 @@
 ### Changed
 
 - An idle server wakes up about half as often, because the task that runs ListenBrainz reconciliation imports now sleeps until you confirm one (#156).
+- The Docker health check, which runs every 30 seconds, uses much less CPU, because it no longer prepares a password hash that only sign-in needs (#156).
 
 ## [0.3.0] - 2026-12-31
 

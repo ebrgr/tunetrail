@@ -276,6 +276,8 @@ func Run(
 		return errors.New("store does not support playing now")
 	}
 	playback := catalog.NewPlaybackResolver(playbackStore, mbzC, imageSources)
+	// #156: build the login comparison hash now, so that the first login takes as long as any other.
+	utils.DummyPasswordHash()
 	// #156: the page that confirms an import and the worker that runs it share this signal.
 	reconciliationWake := make(chan struct{}, 1)
 	bindRoutes(mux, &ready, store, mbzC, imageFetcher, playback, imageSources, reconciliationWake, streamCtx)
