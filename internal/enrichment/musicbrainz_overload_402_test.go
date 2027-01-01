@@ -7,10 +7,79 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/ebrgr/tunetrail/queue"
 	"github.com/stretchr/testify/require"
 )
+
+type mbWaitTransport struct{}
+
+// RoundTrip stalls without a socket so the simulated clock can drive cancellation.
+func (mbWaitTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	<-r.Context().Done()
+	return nil, r.Context().Err()
+}
+
+type mbQueuedBudget struct{ q *queue.RequestQueue }
+
+// Do uses the real queue's rate and cancellation with a socket-free HTTP transport.
+func (b mbQueuedBudget) Do(ctx context.Context, job func(context.Context, *http.Client) ([]byte, error)) ([]byte, error) {
+	result := <-b.q.EnqueueContext(ctx, func(ctx context.Context, client *http.Client) queue.RequestResult {
+		fixture := *client
+		fixture.Transport = mbWaitTransport{}
+		body, err := job(ctx, &fixture)
+		return queue.RequestResult{Body: body, Err: err}
+	})
+	return result.Body, result.Err
+}
+
+// TestMusicBrainzEnrichmentTimeoutSources checks which deadline triggers the overload pause.
+func TestMusicBrainzEnrichmentTimeoutSources(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		want    string
+		elapsed time.Duration
+		pause   time.Duration
+	}{
+		{"service timeout", "timeout", 15 * time.Second, 5 * time.Second},
+		{"caller deadline", "timeout", time.Second, 0},
+		{"queue shutdown", "canceled", time.Second, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				q := queue.NewRequestQueue(1, 1)
+				defer q.Shutdown()
+				p := newMusicBrainz(t, "http://127.0.0.1", "test", mbQueuedBudget{q})
+				ctx := t.Context()
+				switch tc.name {
+				case "caller deadline":
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, time.Second)
+					defer cancel()
+				case "queue shutdown":
+					go func() {
+						time.Sleep(time.Second)
+						q.Shutdown()
+					}()
+				}
+				start := time.Now()
+				result := p.Lookup(ctx, artist402(mbArtistID, recordingA))
+				require.Equal(t, Failed, result.Status)
+				require.Equal(t, tc.want, result.Failure)
+				require.Equal(t, tc.elapsed, time.Since(start))
+				if tc.pause == 0 {
+					require.Zero(t, result.BusyUntil)
+					require.Zero(t, p.busyStreak)
+				} else {
+					require.Equal(t, tc.pause, time.Until(result.BusyUntil))
+					require.Equal(t, 1, p.busyStreak)
+				}
+			})
+		})
+	}
+}
 
 // overload402 serves the queued statuses in order and then valid answers.
 func overload402(t *testing.T, statuses *[]int) (*MusicBrainz, *mbCountingBudget, *[]time.Duration) {

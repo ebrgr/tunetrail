@@ -2,12 +2,66 @@ package sqlite
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/enrichment"
 	"github.com/stretchr/testify/require"
 )
+
+// TestMusicBrainzTimeoutKeepsAttempts uses a real HTTP client deadline over a socket-free fixture.
+func TestMusicBrainzTimeoutKeepsAttempts(t *testing.T) {
+	withFakeClock(t, func(t *testing.T) {
+		s := convertedOccurrenceFixture(t)
+		calls := 0
+		slow := true
+		transport := lookup175Transport(func(req *http.Request) (*http.Response, error) {
+			calls++
+			if slow {
+				<-req.Context().Done()
+				return nil, req.Context().Err()
+			}
+			time.Sleep(12 * time.Second)
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"recordings":[]}`))}, nil
+		})
+		client := &http.Client{Transport: transport, Timeout: 10 * time.Second}
+		provider := newMusicBrainzProvider(t, "http://127.0.0.1", "test", chainMusicBrainzBudget{client})
+		registry := enrichment.NewRegistry()
+		descriptor := enrichment.MusicBrainzDescriptor
+		descriptor.Chains = []enrichment.Chain{enrichment.ChainIdentity}
+		require.NoError(t, registry.Register(descriptor, provider))
+		require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
+		id := chainReceipt(t, s, "MusicBrainz timeout", 1700000001)
+
+		step := func() bool {
+			found, err := s.ResolveNextEnrichmentChain(t.Context(), registry)
+			require.NoError(t, err)
+			return found
+		}
+		for i := range enrichmentMaxAttempts + 1 {
+			start := time.Now()
+			require.True(t, step())
+			require.Equal(t, 15*time.Second, time.Since(start))
+			require.Equal(t, i+1, calls)
+			require.Equal(t, "failed", jobState(t, s, id))
+			require.Zero(t, scalar(t, s, `SELECT max(attempts) FROM enrichment_jobs`))
+
+			elapseBackoff(t, s)
+			require.False(t, step(), "timeouts defer retries through the overload pause")
+			next, err := s.NextEnrichmentWork(t.Context(), time.Now())
+			require.NoError(t, err)
+			require.Equal(t, s.retryPause(), next)
+			require.Positive(t, time.Until(next))
+			time.Sleep(time.Until(next))
+		}
+		slow = false
+		require.True(t, step())
+		require.Equal(t, "absent", jobState(t, s, id), "a 12-second answer completes enrichment")
+	})
+}
 
 // TestOverloadedSourceKeepsAttempts402 pauses retries without spending attempts, still works on new
 // listens, and resumes when the pause ends.

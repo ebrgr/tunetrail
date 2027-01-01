@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -53,9 +52,8 @@ type MusicBrainz struct {
 	// releases holds albums fetched with their track lists and albums the IDs found by search (#85).
 	releases map[releaseKey]cachedRelease
 	albums   map[albumKey]cachedAlbum
-	// busyStreak counts consecutive refused calls and busyUntil ends the pause they ask for (ISSUE-402).
+	// busyStreak counts consecutive refusals and service timeouts.
 	busyStreak int
-	busyUntil  time.Time
 	wait       func(context.Context, time.Duration) error // Injectable for tests.
 }
 
@@ -231,6 +229,8 @@ func (r mbRecording) supportsKnownArtists(s ingest.Snapshot, prior []Declaration
 // which includes an album whose search or request failed. An overloaded server and a cancelled
 // caller still fail the track, so the pause the server asked for is kept.
 func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
+	// Only enrichment lookups get the longer HTTP limit and defer on a service timeout.
+	ctx = context.WithValue(ctx, mbEnrichmentKey{}, true)
 	if req.Chain == ChainMetadata {
 		return m.lookupMetadata(ctx, req)
 	}
@@ -239,13 +239,13 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 	}
 	album, found, err := m.albumOf(ctx, req)
 	if err != nil {
-		return Result{Status: Failed, Failure: failureCode(err), BusyUntil: m.overloadedUntil(err)}
+		return Result{Status: Failed, Failure: failureCode(err), BusyUntil: overloadedUntil(err)}
 	}
 	var result Result
 	matched := false
 	if missingRecording, names := openIdentity(req); album != "" && (missingRecording || len(names) > 0) {
 		if result, matched, err = m.lookupAlbumTrack(ctx, req, album); err != nil {
-			return Result{Status: Failed, Failure: failureCode(err), BusyUntil: m.overloadedUntil(err)}
+			return Result{Status: Failed, Failure: failureCode(err), BusyUntil: overloadedUntil(err)}
 		}
 	}
 	if !matched {
@@ -322,6 +322,7 @@ func (m *MusicBrainz) lookupTrack(ctx context.Context, req Request) Result {
 	// time for name fallback and other providers within the job's finite lease.
 	isrcFailed := false
 	isrcFailure := ""
+	var isrcBusyUntil time.Time
 	if missingRecording {
 		unique := map[string]bool{}
 		for _, p := range req.Prior {
@@ -339,9 +340,20 @@ func (m *MusicBrainz) lookupTrack(ctx context.Context, req Request) Result {
 		} else {
 			recordings := map[string]mbRecording{}
 			for _, code := range codes {
-				list, status, failure := m.lookupISRCRecordings(ctx, code)
+				list, status, err := m.lookupISRCRecordings(ctx, code)
 				if status == Failed {
-					isrcFailed, isrcFailure = true, failure
+					until := overloadedUntil(err)
+					// Leave the remaining searches for the retry after a timed-out ISRC request.
+					if !until.IsZero() && errors.Is(err, context.DeadlineExceeded) {
+						if isrcFailed && isrcBusyUntil.IsZero() {
+							until = time.Time{}
+						}
+						return Result{Status: Failed, Failure: failureCode(err), BusyUntil: until}
+					}
+					if !isrcFailed || !isrcBusyUntil.IsZero() {
+						isrcBusyUntil = until
+					}
+					isrcFailed, isrcFailure = true, failureCode(err)
 					continue
 				}
 				if status == Ambiguous {
@@ -430,7 +442,11 @@ func (m *MusicBrainz) lookupTrack(ctx context.Context, req Request) Result {
 	query := `recording:"` + luceneEscape(s.Title) + `" AND artist:"` + luceneEscape(s.Artist) + `" AND release:"` + luceneEscape(s.Release) + `"`
 	response, err := m.call(ctx, "/ws/2/recording", url.Values{"query": {query}, "fmt": {"json"}, "limit": {"100"}})
 	if err != nil {
-		return Result{Status: Failed, Failure: failureCode(err), BusyUntil: m.overloadedUntil(err)}
+		until := overloadedUntil(err)
+		if isrcFailed && isrcBusyUntil.IsZero() {
+			until = time.Time{}
+		}
+		return Result{Status: Failed, Failure: failureCode(err), BusyUntil: until}
 	}
 	matches := map[string]mbRecording{}
 	for _, r := range response.Recordings {
@@ -474,11 +490,7 @@ func (m *MusicBrainz) lookupTrack(ctx context.Context, req Request) Result {
 		}
 	}
 	if isrcFailed && result.Status == Absent {
-		result := Result{Status: Failed, Failure: cmp.Or(isrcFailure, "too_many_isrcs")}
-		if isrcFailure == failureCode(statusError(http.StatusServiceUnavailable)) || isrcFailure == failureCode(statusError(http.StatusTooManyRequests)) {
-			result.BusyUntil = m.pauseEnd()
-		}
-		return result
+		return Result{Status: Failed, Failure: cmp.Or(isrcFailure, "too_many_isrcs"), BusyUntil: isrcBusyUntil}
 	}
 	// Only a completed and unambiguous lookup can establish an identity miss.
 	result.IdentityAbsent = result.Status == Absent && ctx.Err() == nil
@@ -499,17 +511,17 @@ func (m *MusicBrainz) cacheResult(key string, result Result) {
 }
 
 // lookupISRCRecordings requests credits and preserves the distinction between 404 and failure. The
-// third result is a bounded failure code, set only with the Failed status (ISSUE-397).
-func (m *MusicBrainz) lookupISRCRecordings(ctx context.Context, isrc string) ([]mbRecording, Status, string) {
+// error keeps timeout and overload information for the caller.
+func (m *MusicBrainz) lookupISRCRecordings(ctx context.Context, isrc string) ([]mbRecording, Status, error) {
 	if strings.TrimSpace(isrc) == "" || strings.ContainsAny(isrc, "/\\") {
-		return nil, Absent, ""
+		return nil, Absent, nil
 	}
 	response, err := m.call(ctx, "/ws/2/isrc/"+url.PathEscape(isrc), url.Values{"fmt": {"json"}, "inc": {"artist-credits"}})
 	if errors.Is(err, errISRCNotFound) {
-		return nil, Absent, ""
+		return nil, Absent, nil
 	}
 	if err != nil {
-		return nil, Failed, failureCode(err)
+		return nil, Failed, err
 	}
 	ids := map[string]mbRecording{}
 	for _, rec := range response.Recordings {
@@ -518,16 +530,16 @@ func (m *MusicBrainz) lookupISRCRecordings(ctx context.Context, isrc string) ([]
 		}
 	}
 	if len(ids) > 1 || response.Count > len(response.Recordings) {
-		return nil, Ambiguous, ""
+		return nil, Ambiguous, nil
 	}
 	result := make([]mbRecording, 0, len(ids))
 	for _, rec := range ids {
 		result = append(result, rec)
 	}
 	if len(result) == 0 {
-		return nil, Absent, ""
+		return nil, Absent, nil
 	}
-	return result, Found, ""
+	return result, Found, nil
 }
 
 // lookupISRC keeps the single-code interface used by callers and its existing tests.

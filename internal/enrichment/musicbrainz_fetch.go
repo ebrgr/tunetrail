@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -23,19 +24,24 @@ const (
 	// The pause between retries of the queue doubles from the first value up to the second.
 	mbPauseStart = 5 * time.Second
 	mbPauseLimit = 5 * time.Minute
+	// Leave five seconds of the default 20-second lookup budget for queueing and other work.
+	mbEnrichmentHTTPTimeout = 15 * time.Second
 )
+
+type mbEnrichmentKey struct{}
 
 // errResponseTooLarge marks an answer over the size limit, which asking again would not change.
 var errResponseTooLarge = errors.New("MusicBrainz response too large")
 
-// busyError is a refusal by an overloaded or rate-limited server.
+// busyError is an HTTP refusal or a timed-out request to MusicBrainz.
 type busyError struct {
-	status statusError
-	wait   time.Duration
+	cause error
+	wait  time.Duration
+	until time.Time
 }
 
-func (e busyError) Error() string { return e.status.Error() }
-func (e busyError) Unwrap() error { return e.status }
+func (e busyError) Error() string { return e.cause.Error() }
+func (e busyError) Unwrap() error { return e.cause }
 
 // redirectError carries the destination of a redirect that the HTTP client did not follow.
 type redirectError struct {
@@ -68,9 +74,11 @@ func (m *MusicBrainz) fetch(ctx context.Context, path string, query url.Values, 
 			}
 			return body, path, err
 		}
-		if try >= mbBusyTries {
-			m.recordBusy(busy.wait)
-			return nil, path, err
+		timedOut := errors.Is(busy, context.DeadlineExceeded)
+		if timedOut || try >= mbBusyTries {
+			// A timeout already held a request slot long enough. Defer the retry to the worker.
+			busy.until = m.recordBusy(busy.wait, timedOut)
+			return nil, path, busy
 		}
 		if waitErr := m.wait(ctx, min(max(busy.wait, time.Second), mbBusyWaitLimit)); waitErr != nil {
 			return nil, path, waitErr
@@ -80,7 +88,7 @@ func (m *MusicBrainz) fetch(ctx context.Context, path string, query url.Values, 
 
 // request sends one request and maps its status without retaining any provider text.
 func (m *MusicBrainz) request(ctx context.Context, path string, query url.Values, notFound error) ([]byte, error) {
-	return m.budget.Do(ctx, func(ctx context.Context, client *http.Client) ([]byte, error) {
+	return m.budget.Do(ctx, func(ctx context.Context, client *http.Client) (_ []byte, err error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.endpoint+path+"?"+query.Encode(), nil)
 		if err != nil {
 			return nil, err
@@ -90,6 +98,17 @@ func (m *MusicBrainz) request(ctx context.Context, path string, query url.Values
 		// A redirect is a new request and must not bypass the shared budget.
 		boundedClient := *client
 		boundedClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		if ctx.Value(mbEnrichmentKey{}) != nil {
+			boundedClient.Timeout = mbEnrichmentHTTPTimeout
+			defer func() {
+				// Check the queue's job context before it is cleaned up. A caller deadline
+				// or shutdown ends that context, while an HTTP timeout leaves it live.
+				var timeout net.Error
+				if ctx.Err() == nil && errors.As(err, &timeout) && timeout.Timeout() {
+					err = busyError{cause: context.DeadlineExceeded}
+				}
+			}()
+		}
 		resp, err := boundedClient.Do(req)
 		if err != nil {
 			return nil, err
@@ -99,7 +118,7 @@ func (m *MusicBrainz) request(ctx context.Context, path string, query url.Values
 		case status == http.StatusNotFound && notFound != nil:
 			return nil, notFound
 		case status == http.StatusServiceUnavailable || status == http.StatusTooManyRequests:
-			return nil, busyError{statusError(status), retry.ServerWait(resp.Header, time.Now(), mbPauseLimit)}
+			return nil, busyError{cause: statusError(status), wait: retry.ServerWait(resp.Header, time.Now(), mbPauseLimit)}
 		case status == http.StatusMovedPermanently || status == http.StatusFound || status == http.StatusTemporaryRedirect || status == http.StatusPermanentRedirect:
 			return nil, redirectError{statusError(status), resp.Header.Get("Location")}
 		case status < 200 || status >= 300:
@@ -139,35 +158,26 @@ func (m *MusicBrainz) mergedPath(path, location string) (string, bool) {
 func (m *MusicBrainz) recordAnswer() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.busyStreak, m.busyUntil = 0, time.Time{}
+	m.busyStreak = 0
 }
 
-// recordBusy counts a call that was refused every time. The first one is not yet a sign that the
-// server is overloaded; from the second on, the pause doubles up to its limit.
-func (m *MusicBrainz) recordBusy(hint time.Duration) {
+// recordBusy uses the same pause for timeouts and refusals. A timeout starts it immediately,
+// while an isolated refusal still spends an attempt.
+func (m *MusicBrainz) recordBusy(hint time.Duration, timedOut bool) time.Time {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.busyStreak++
-	if m.busyStreak < 2 {
-		return
-	}
-	pause := min(mbPauseStart<<min(m.busyStreak-2, 10), mbPauseLimit)
-	m.busyUntil = time.Now().Add(max(pause, min(hint, mbPauseLimit)))
-}
-
-// overloadedUntil returns the end of the current pause when err is a refusal, or zero.
-func (m *MusicBrainz) overloadedUntil(err error) time.Time {
-	if _, ok := errors.AsType[busyError](err); !ok {
+	if m.busyStreak < 2 && !timedOut {
 		return time.Time{}
 	}
-	return m.pauseEnd()
+	pause := min(mbPauseStart<<min(max(m.busyStreak-2, 0), 10), mbPauseLimit)
+	return time.Now().Add(max(pause, min(hint, mbPauseLimit)))
 }
 
-// pauseEnd returns the end of the pause asked for by the current streak of refusals, or zero.
-func (m *MusicBrainz) pauseEnd() time.Time {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.busyUntil
+// overloadedUntil keeps the pause assigned to this error even if a concurrent request succeeds.
+func overloadedUntil(err error) time.Time {
+	busy, _ := errors.AsType[busyError](err)
+	return busy.until
 }
 
 // sleepContext waits for d or until ctx ends.

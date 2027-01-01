@@ -123,10 +123,14 @@ func (m *MusicBrainz) lookupMetadata(ctx context.Context, req Request) Result {
 		}
 		if err != nil {
 			result.Retryable, result.Failure = true, failureCode(err)
-			if until := m.overloadedUntil(err); until.IsZero() {
+			if until := overloadedUntil(err); until.IsZero() {
 				otherFailure = true
 			} else {
 				result.BusyUntil = until
+				// Retry the remaining targets later, before the whole lookup deadline expires.
+				if errors.Is(err, context.DeadlineExceeded) {
+					break
+				}
 			}
 			continue
 		}

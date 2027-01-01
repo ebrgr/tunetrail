@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -14,6 +15,59 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
+
+// TestMusicBrainzEnrichmentDoesNotBlockListenRoutes holds the provider while serving listens.
+func TestMusicBrainzEnrichmentDoesNotBlockListenRoutes(t *testing.T) {
+	started := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	client := mbz.NewMusicBrainzClient(mbz.ClientOpts{URL: server.URL, UserAgent: "test", RateLimit: 1})
+	defer client.Shutdown()
+	app := newProfileTestAppWith(t, client)
+	registry := enrichment.NewRegistry()
+	provider, err := enrichment.NewMusicBrainz(server.URL, "test", client)
+	require.NoError(t, err)
+	require.NoError(t, registry.Register(enrichment.MusicBrainzDescriptor, provider))
+	require.NoError(t, app.store.ConfigureEnrichmentProviders(t.Context(), registry))
+
+	const submit = "/apis/listenbrainz/1/submit-listens"
+	response := app.request(http.MethodPost, submit, listenBody("import", "First", 1700000000), "second-key", false)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	resolveFixtureHistory(t, app)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		_, err := app.store.ResolveNextEnrichmentChain(ctx, registry)
+		done <- err
+	}()
+	defer func() {
+		cancel()
+		require.ErrorIs(t, <-done, context.Canceled)
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		done <- err
+		t.Fatal("enrichment returned before reaching MusicBrainz", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("enrichment did not reach MusicBrainz")
+	}
+	response = app.request(http.MethodPost, submit, listenBody("import", "Second", 1700000001), "second-key", false)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	response = app.request(http.MethodGet, "/second/listens", "", "", false)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	require.Contains(t, response.Body.String(), "First")
+	select {
+	case err := <-done:
+		done <- err
+		t.Fatal("enrichment finished before the listen routes responded", err)
+	default:
+	}
+}
 
 // budgetStub satisfies enrichment.Budget without making network requests.
 type budgetStub struct{}
