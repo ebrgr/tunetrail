@@ -21,7 +21,6 @@ import (
 
 	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/catalog"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/export"
 	"github.com/ebrgr/tunetrail/internal/imagefetch"
@@ -149,7 +148,7 @@ func readMember(member *zip.File, limit int64) ([]byte, error) {
 }
 
 // verify hashes every member and leaves the history in a private temporary file.
-func (c *packageContent) verify(ctx context.Context) (history *os.File, err error) {
+func (c *packageContent) verify(ctx context.Context, dir string) (history *os.File, err error) {
 	// Each member is inflated once, however many items share it.
 	sizes := map[string]int64{}
 	for _, image := range c.manifest.Images {
@@ -173,7 +172,6 @@ func (c *packageContent) verify(ctx context.Context) (history *os.File, err erro
 			return nil, invalidFile(fmt.Errorf("package image differs from the manifest"))
 		}
 	}
-	dir := path.Join(cfg.ConfigDir(), "import_staging")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
@@ -259,7 +257,7 @@ func (im *Importer) importPackage(ctx context.Context, store importStore, profil
 	if err != nil {
 		return 0, 0, err
 	}
-	history, err := content.verify(ctx)
+	history, err := content.verify(ctx, path.Join(im.ConfigDir, "import_staging"))
 	if err != nil {
 		return 0, 0, incomplete(err)
 	}
@@ -277,7 +275,7 @@ func (im *Importer) importPackage(ctx context.Context, store importStore, profil
 	created := db.CreatedMedia{}
 	cited := packageCitations{export.PackageArtist: {}, export.PackageAlbum: {}}
 	ctx = db.WithCreatedMedia(ctx, created)
-	_, saved, present, err := restoreKoitoHistory(ctx, store, profileID, history, cited.add)
+	_, saved, present, err := im.restoreKoitoHistory(ctx, store, profileID, history, cited.add)
 	if err != nil {
 		return 0, 0, incomplete(err)
 	}

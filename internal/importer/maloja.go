@@ -26,13 +26,13 @@ type MalojaTrack struct {
 	} `json:"album"`
 }
 
-func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrainzCaller, filename string) error {
+func (im *Importer) ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrainzCaller, filename string) error {
 	if db.ProfileID(ctx) <= 0 {
 		return fmt.Errorf("explicit import profile required")
 	}
 	l := logger.FromContext(ctx)
 	l.Info().Msgf("Beginning maloja import on file: %s", filename)
-	file, err := os.Open(importPath(ctx, filename))
+	file, err := os.Open(im.importPath(ctx, filename))
 	if err != nil {
 		l.Err(err).Msgf("Failed to read import file: %s", filename)
 		return fmt.Errorf("ImportMalojaFile: %w", err)
@@ -81,7 +81,7 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 			return nil
 		}
 		ts := time.Unix(item.Time, 0)
-		if !inImportTimeWindow(ts) {
+		if !im.inImportTimeWindow(ts) {
 			l.Debug().Msgf("Skipping import due to import time rules")
 			ignored(ctx, reasonOutsideWindow)
 			return nil
@@ -101,7 +101,7 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 			l.Err(err).Msg("Failed to import maloja playback item")
 			return fmt.Errorf("ImportMalojaFile: %w", err)
 		}
-		return throttle(ctx)
+		return im.throttle(ctx)
 	})
 	if err != nil {
 		return err
@@ -112,5 +112,5 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 	if err := failIfNothingAdmitted(ctx, filename); err != nil {
 		return err
 	}
-	return finishImport(ctx, filename, admittedCount(ctx))
+	return im.finishImport(ctx, filename, admittedCount(ctx))
 }

@@ -12,10 +12,10 @@ import (
 	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/catalog"
 	"github.com/ebrgr/tunetrail/internal/cfg"
-	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/google/uuid"
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,7 +31,7 @@ func newInstallation158(t *testing.T) *installation158 {
 	t.Helper()
 	root := t.TempDir()
 	cache := imagecache.New(root)
-	imports := &importer.Importer{Images: cache}
+	imports := &importer.Importer{ConfigDir: root, Images: cache}
 	return &installation158{newProfileTestAppOver(t, &mbz.MbzErrorCaller{}, cache, imports), root, cache, imports}
 }
 
@@ -54,22 +54,23 @@ func (i *installation158) albumCover(t *testing.T) string {
 	return id
 }
 
-// restore158 loads an image package the supported way, from the import folder of the server.
+// restore158 loads an image package the supported way: the startup import finds it in the import
+// folder of the installation and archives it there.
 func restore158(t *testing.T, i *installation158, data []byte) {
 	t.Helper()
-	dir := filepath.Join(cfg.ConfigDir(), "import", "2")
+	dir := filepath.Join(i.root, "import", "2")
 	require.NoError(t, os.MkdirAll(dir, 0700))
-	name := "tunetrail_" + uuid.NewString() + ".zip"
-	require.NoError(t, os.WriteFile(filepath.Join(dir, name), data, 0600))
-	ctx := importer.WithFolderImport(db.WithProfile(t.Context(), 2))
-	_, err := importProfileFile(ctx, i.store, &mbz.MbzErrorCaller{}, i.imports, "2/"+name)
-	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "tunetrail_package.zip"), data, 0600))
+	nop := zerolog.Nop()
+	require.False(t, RunImporter(&nop, i.store, &mbz.MbzErrorCaller{}, i.imports))
+	require.NoFileExists(t, filepath.Join(dir, "tunetrail_package.zip"))
+	require.FileExists(t, filepath.Join(i.root, "import_complete", "2", "tunetrail_package.zip"))
 }
 
 // TestTwoImageFoldersInOneProcess158 runs two installations side by side, each with its own image
 // folder, which the former global folder did not allow. Every path that saves or reads a cover
 // must use the folder of its own installation: the upload page, the image address, the item page,
-// the export with covers, the restore of an image package and the orphan collection.
+// the export with covers, the startup import of an image package and the orphan collection.
 func TestTwoImageFoldersInOneProcess158(t *testing.T) {
 	a, b := newInstallation158(t), newInstallation158(t)
 	shared := &installation158{root: cfg.ConfigDir()}

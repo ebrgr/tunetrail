@@ -279,7 +279,7 @@ func Run(
 	// #158: the only image cache of the server. Every package that saves or reads covers receives
 	// this value, so they all use the same folder and the same publication gate.
 	imageCache := imagecache.New(cfg.ConfigDir())
-	imports := &importer.Importer{Images: imageCache}
+	imports := newImporter(imageCache)
 	// Pages without an image ask this fetcher; it stays idle until the startup import is settled.
 	imageFetcher := catalog.NewImageFetcher(store, imageSources, importer.PackageRestoreActive)
 	playbackStore, ok := store.(catalog.PlaybackStore)
@@ -480,7 +480,7 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller, imp
 		return false
 	}
 	for _, profile := range profiles {
-		folder := path.Join(cfg.ConfigDir(), "import", fmt.Sprint(profile.ID))
+		folder := path.Join(imports.ConfigDir, "import", fmt.Sprint(profile.ID))
 		info, err := os.Lstat(folder)
 		if os.IsNotExist(err) {
 			continue
@@ -507,7 +507,7 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller, imp
 				l.Error().Err(err).Msg("Importer: profile import failed")
 				// A file with no admissible row would fail on every boot: set it aside (ISSUE-297).
 				if errors.Is(err, importer.ErrNothingAdmitted) {
-					if qerr := quarantineImportFile(path.Join(cfg.ConfigDir(), "import", filename), profile.ID, file.Name()); qerr != nil {
+					if qerr := quarantineImportFile(imports.ConfigDir, path.Join(imports.ConfigDir, "import", filename), profile.ID, file.Name()); qerr != nil {
 						l.Error().Err(qerr).Msg("Importer: could not move the refused file to import_failed")
 					}
 				}

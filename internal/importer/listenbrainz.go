@@ -20,13 +20,13 @@ import (
 )
 
 // ImportListenBrainzExport uses one ordinal stream across the archive members.
-func ImportListenBrainzExport(ctx context.Context, store importStore, mbzc mbz.MusicBrainzCaller, filename string) error {
+func (im *Importer) ImportListenBrainzExport(ctx context.Context, store importStore, mbzc mbz.MusicBrainzCaller, filename string) error {
 	if db.ProfileID(ctx) <= 0 {
 		return fmt.Errorf("explicit import profile required")
 	}
 	l := logger.FromContext(ctx)
 
-	file, err := os.Open(importPath(ctx, filename))
+	file, err := os.Open(im.importPath(ctx, filename))
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,7 @@ func ImportListenBrainzExport(ctx context.Context, store importStore, mbzc mbz.M
 			}
 
 			budget.R = rc
-			err = ImportListenBrainzFile(ctx, store, mbzc, &contextReader{ctx: ctx, reader: budget}, f.Name)
+			err = im.ImportListenBrainzFile(ctx, store, mbzc, &contextReader{ctx: ctx, reader: budget}, f.Name)
 			if err == nil && budget.N <= 0 {
 				err = invalidFile(fmt.Errorf("archive exceeds expanded limit"))
 			}
@@ -107,13 +107,13 @@ func ImportListenBrainzExport(ctx context.Context, store importStore, mbzc mbz.M
 	if err := failIfNothingAdmitted(ctx, filename); err != nil {
 		return err
 	}
-	return finishImport(ctx, filename, admittedCount(ctx))
+	return im.finishImport(ctx, filename, admittedCount(ctx))
 }
 
 type archiveLinesKey struct{}
 
 // ImportListenBrainzFile preserves the source timestamp in the shadow snapshot.
-func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.MusicBrainzCaller, r io.Reader, filename string) error {
+func (im *Importer) ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.MusicBrainzCaller, r io.Reader, filename string) error {
 	if db.ProfileID(ctx) <= 0 {
 		return fmt.Errorf("explicit import profile required")
 	}
@@ -155,7 +155,7 @@ func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.Mus
 			continue
 		}
 		ts := time.Unix(int64(payload.ListenedAt), 0)
-		if !inImportTimeWindow(ts) {
+		if !im.inImportTimeWindow(ts) {
 			l.Debug().Msgf("Skipping import due to import time rules")
 			ignored(ctx, reasonOutsideWindow)
 			continue
@@ -187,7 +187,7 @@ func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.Mus
 			l.Err(err).Msg("Failed to import LastFM playback item")
 			return fmt.Errorf("ImportListenBrainzFile: %w", err)
 		}
-		if err := throttle(ctx); err != nil {
+		if err := im.throttle(ctx); err != nil {
 			return err
 		}
 	}

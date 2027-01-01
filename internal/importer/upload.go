@@ -8,7 +8,6 @@ import (
 	"path"
 	"strings"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/mbz"
 	"github.com/google/uuid"
@@ -153,7 +152,7 @@ func (im *Importer) Upload(ctx context.Context, store UploadStore, mbzc mbz.Musi
 		return result, e
 	}
 	defer source.Close()
-	dir := path.Join(cfg.ConfigDir(), "import_staging")
+	dir := path.Join(im.ConfigDir, "import_staging")
 	if e = os.MkdirAll(dir, 0700); e != nil {
 		result.Errors++
 		return result, e
@@ -196,13 +195,13 @@ func (im *Importer) Upload(ctx context.Context, store UploadStore, mbzc mbz.Musi
 	case "tunetrail", "koito": // same JSON schema (ISSUE-111)
 		err = im.ImportKoitoFile(ctx, tracked, filename)
 	case "spotify":
-		err = ImportSpotifyFile(ctx, tracked, mbzc, filename)
+		err = im.ImportSpotifyFile(ctx, tracked, mbzc, filename)
 	case "maloja":
-		err = ImportMalojaFile(ctx, tracked, mbzc, filename)
+		err = im.ImportMalojaFile(ctx, tracked, mbzc, filename)
 	case "lastfm":
-		err = ImportLastFMFile(ctx, tracked, mbzc, filename)
+		err = im.ImportLastFMFile(ctx, tracked, mbzc, filename)
 	case "listenbrainz":
-		err = ImportListenBrainzExport(ctx, tracked, mbzc, filename)
+		err = im.ImportListenBrainzExport(ctx, tracked, mbzc, filename)
 	}
 	if err != nil {
 		result.Errors++

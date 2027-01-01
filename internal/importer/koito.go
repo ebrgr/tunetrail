@@ -31,7 +31,7 @@ func (im *Importer) ImportKoitoFile(ctx context.Context, store importStore, file
 	}
 	l := logger.FromContext(ctx)
 	l.Info().Msgf("Beginning TuneTrail/Koito import on file: %s", filename) // same JSON schema (ISSUE-111)
-	f, err := os.Open(importPath(ctx, filename))
+	f, err := os.Open(im.importPath(ctx, filename))
 	if err != nil {
 		return fmt.Errorf("ImportKoitoFile: os.Open: %w", err)
 	}
@@ -52,7 +52,7 @@ func (im *Importer) ImportKoitoFile(ctx context.Context, store importStore, file
 		saved, present, err = im.importPackage(ctx, store, profileID, f)
 		version = export.ArchiveVersion
 	} else {
-		version, saved, present, err = restoreKoitoHistory(ctx, store, profileID, f, nil)
+		version, saved, present, err = im.restoreKoitoHistory(ctx, store, profileID, f, nil)
 	}
 	if err != nil {
 		return fmt.Errorf("ImportKoitoFile: %w", err)
@@ -65,13 +65,13 @@ func (im *Importer) ImportKoitoFile(ctx context.Context, store importStore, file
 	if n := admittedCount(ctx); n > saved {
 		saved = n
 	}
-	return finishImport(ctx, filename, saved)
+	return im.finishImport(ctx, filename, saved)
 }
 
 // restoreKoitoHistory validates and saves one JSON history, returning its version and the listens
 // saved and already present. cite, set by package restores, sees every listen that is restored and
 // requires an archive version, which is checked before anything is written.
-func restoreKoitoHistory(ctx context.Context, store importStore, profileID int32, f *os.File, cite func(*db.ExportItem)) (version string, saved, present int, err error) {
+func (im *Importer) restoreKoitoHistory(ctx context.Context, store importStore, profileID int32, f *os.File, cite func(*db.ExportItem)) (version string, saved, present int, err error) {
 	l := logger.FromContext(ctx)
 	// First pass: stream the export once to validate every listen before
 	// anything is written, so a rejected archive saves nothing, exactly as
@@ -129,7 +129,7 @@ func restoreKoitoHistory(ctx context.Context, store importStore, profileID int32
 			// Keep the pre-streaming order: validation first, then the file
 			// ordinal, then the import time window.
 			seen(ctx)
-			if !inImportTimeWindow(listen.ListenedAt) {
+			if !im.inImportTimeWindow(listen.ListenedAt) {
 				ignored(ctx, reasonOutsideWindow)
 				return nil
 			}
@@ -149,7 +149,7 @@ func restoreKoitoHistory(ctx context.Context, store importStore, profileID int32
 				}
 				l.Info().Msg("Beginning TuneTrail/Koito data import")
 			}
-			return ingestLegacyListen(ingestCtx, listen)
+			return im.ingestLegacyListen(ingestCtx, listen)
 		default:
 			return invalidFile(fmt.Errorf("unsupported TuneTrail/Koito export version"))
 		}
@@ -203,7 +203,7 @@ func validateLegacyListen(item *export.KoitoListen) error {
 
 // ingestLegacyListen validates one version 1 listen and admits it through the
 // bounded file shadow page; the streamed reader feeds it in order (ISSUE-245).
-func ingestLegacyListen(ctx context.Context, item *export.KoitoListen) error {
+func (im *Importer) ingestLegacyListen(ctx context.Context, item *export.KoitoListen) error {
 	if err := validateLegacyListen(item); err != nil {
 		return err
 	}
@@ -211,7 +211,7 @@ func ingestLegacyListen(ctx context.Context, item *export.KoitoListen) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !inImportTimeWindow(item.ListenedAt) {
+	if !im.inImportTimeWindow(item.ListenedAt) {
 		logger.FromContext(ctx).Debug().Msgf("Skipping import due to import time rules")
 		ignored(ctx, reasonOutsideWindow)
 		return nil

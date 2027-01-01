@@ -14,4 +14,4 @@ import (
 var TestImageCache = sync.OnceValue(func() *imagecache.Cache { return imagecache.New(cfg.ConfigDir()) })
 
 // TestImports returns the import settings that the tests of this package share (#158).
-var TestImports = sync.OnceValue(func() *importer.Importer { return &importer.Importer{Images: TestImageCache()} })
+var TestImports = sync.OnceValue(func() *importer.Importer { return newImporter(TestImageCache()) })

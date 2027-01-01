@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		log.Fatalf("could not load cfg: %v", err)
 	}
-	imports = &importer.Importer{Images: imagecache.New(dir)}
+	imports = &importer.Importer{ConfigDir: dir, Images: imagecache.New(dir)}
 	code := m.Run()
 	if err := os.RemoveAll(dir); err != nil {
 		log.Fatalf("could not remove config dir: %v", err)

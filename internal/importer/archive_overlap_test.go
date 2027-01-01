@@ -15,7 +15,6 @@ import (
 
 	migrations "github.com/ebrgr/tunetrail/db/migrations_sqlite"
 	"github.com/ebrgr/tunetrail/engine"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/export"
@@ -138,7 +137,7 @@ func count(t *testing.T, dir, table string) (value int) {
 func TestArchiveOverUpgradedKoito(t *testing.T) {
 	// The package TestMain already loaded the process-wide configuration; the
 	// fixture lives in the shared config directory (ISSUE-245).
-	dir := cfg.ConfigDir()
+	dir := imports.ConfigDir
 	clear := func() {
 		entries, err := os.ReadDir(dir)
 		require.NoError(t, err)

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/importer"
 	"github.com/ebrgr/tunetrail/internal/ingest"
@@ -47,7 +46,7 @@ func (r *recordingStore) AdmitOccurrence(ctx context.Context, batch ingest.Batch
 // freshStore opens an empty SQLite database in the shared test config directory.
 func freshStore(t *testing.T) *recordingStore {
 	t.Helper()
-	dir := cfg.ConfigDir()
+	dir := imports.ConfigDir
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	for _, entry := range entries {

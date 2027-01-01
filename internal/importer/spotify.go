@@ -44,13 +44,13 @@ func (item *SpotifyExportItem) UnmarshalJSON(data []byte) error {
 	return err
 }
 
-func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBrainzCaller, filename string) error {
+func (im *Importer) ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBrainzCaller, filename string) error {
 	if db.ProfileID(ctx) <= 0 {
 		return fmt.Errorf("explicit import profile required")
 	}
 	l := logger.FromContext(ctx)
 	l.Info().Msgf("Beginning spotify import on file: %s", filename)
-	file, err := os.Open(importPath(ctx, filename))
+	file, err := os.Open(im.importPath(ctx, filename))
 	if err != nil {
 		l.Err(err).Msgf("Failed to read import file: %s", filename)
 		return fmt.Errorf("ImportSpotifyFile: %w", err)
@@ -84,7 +84,7 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 			ignored(ctx, reasonNotTrackDone)
 			return nil
 		}
-		if !inImportTimeWindow(item.Timestamp) {
+		if !im.inImportTimeWindow(item.Timestamp) {
 			l.Debug().Msgf("Skipping import due to import time rules")
 			ignored(ctx, reasonOutsideWindow)
 			return nil
@@ -123,7 +123,7 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 			l.Err(err).Msg("Failed to import spotify playback item")
 			return fmt.Errorf("ImportSpotifyFile: %w", err)
 		}
-		return throttle(ctx)
+		return im.throttle(ctx)
 	})
 	if err != nil {
 		return err
@@ -134,5 +134,5 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 	if err := failIfNothingAdmitted(ctx, filename); err != nil {
 		return err
 	}
-	return finishImport(ctx, filename, admittedCount(ctx))
+	return im.finishImport(ctx, filename, admittedCount(ctx))
 }

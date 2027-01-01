@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/engine"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/export"
@@ -29,8 +28,8 @@ import (
 // store with the destination profile the import tests use (ISSUE-245).
 func streamFixtureStore(t *testing.T) *sqlite.Sqlite {
 	t.Helper()
-	require.NoError(t, os.RemoveAll(cfg.ConfigDir()))
-	require.NoError(t, os.MkdirAll(cfg.ConfigDir(), 0700))
+	require.NoError(t, os.RemoveAll(imports.ConfigDir))
+	require.NoError(t, os.MkdirAll(imports.ConfigDir, 0700))
 	store, err := sqlite.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close(context.Background()) })
@@ -196,7 +195,7 @@ func TestKoitoStreamRestoresLargeHistory(t *testing.T) {
 
 	// Startup import path over the same history: everything is recognized and
 	// nothing is duplicated.
-	target := filepath.Join(cfg.ConfigDir(), "import", "1", "history-tunetrail.json")
+	target := filepath.Join(imports.ConfigDir, "import", "1", "history-tunetrail.json")
 	require.NoError(t, os.MkdirAll(filepath.Dir(target), 0700))
 	copyArchive(t, archive, target)
 	folderPeak, folderElapsed := measurePeakHeap(t, func() {

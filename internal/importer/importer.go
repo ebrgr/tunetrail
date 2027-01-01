@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/imagecache"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/export"
 	"github.com/ebrgr/tunetrail/internal/logger"
@@ -22,6 +21,13 @@ import (
 // Importer holds what file imports take from the server configuration (#158). The engine fills
 // it once and shares it between the startup import and the upload page.
 type Importer struct {
+	// ConfigDir is the configuration folder. Files are read from its import folder, staged in
+	// import_staging and archived in import_complete.
+	ConfigDir string
+	// Pause is the wait after each item of a Spotify, Maloja, Last.fm or ListenBrainz file; none when zero.
+	Pause time.Duration
+	// Before and After bound the listens that are imported; a zero time leaves that side open.
+	Before, After time.Time
 	// Images receives the covers of an image package. It must be the cache the server reads from.
 	Images *imagecache.Cache
 }
@@ -41,11 +47,11 @@ type uploadSourceKey struct{}
 func WithUploadSource(ctx context.Context, filename string) context.Context {
 	return context.WithValue(ctx, uploadSourceKey{}, filename)
 }
-func importPath(ctx context.Context, filename string) string {
+func (im *Importer) importPath(ctx context.Context, filename string) string {
 	if source, ok := ctx.Value(uploadSourceKey{}).(string); ok {
 		return source
 	}
-	return path.Join(cfg.ConfigDir(), "import", filename)
+	return path.Join(im.ConfigDir, "import", filename)
 }
 
 // MaxImportItems bounds the rows of one Spotify, Last.fm or Maloja file.
@@ -279,12 +285,13 @@ func (r *contextReader) Read(p []byte) (int, error) {
 	}
 	return r.reader.Read(p)
 }
-func throttle(ctx context.Context) error {
-	ms := cfg.ThrottleImportMs()
-	if ms <= 0 {
+
+// throttle waits for the configured pause between two items, unless the import is cancelled first.
+func (im *Importer) throttle(ctx context.Context) error {
+	if im.Pause <= 0 {
 		return ctx.Err()
 	}
-	timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
+	timer := time.NewTimer(im.Pause)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
@@ -321,15 +328,15 @@ func failIfNothingAdmitted(ctx context.Context, filename string) error {
 
 // finishImport archives only completed files and reports failures to the caller.
 // numProcessed is the number of rows actually submitted for admission.
-func finishImport(ctx context.Context, filename string, numProcessed int) error {
+func (im *Importer) finishImport(ctx context.Context, filename string, numProcessed int) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	destination := path.Join(cfg.ConfigDir(), "import_complete", filename)
+	destination := path.Join(im.ConfigDir, "import_complete", filename)
 	if err := os.MkdirAll(path.Dir(destination), 0700); err != nil {
 		return fmt.Errorf("prepare archive: %w", err)
 	}
-	if err := utils.MoveFile(importPath(ctx, filename), destination); err != nil {
+	if err := utils.MoveFile(im.importPath(ctx, filename), destination); err != nil {
 		return fmt.Errorf("archive import: %w", err)
 	}
 	// One summary line per file, with the refusal reasons when a Result is attached.
@@ -348,9 +355,10 @@ func finishImport(ctx context.Context, filename string, numProcessed int) error 
 	return nil
 }
 
-// from https://stackoverflow.com/a/55093788 with modification to use cfg and check for zero values
-func inImportTimeWindow(check time.Time) bool {
-	end, start := cfg.ImportWindow()
+// from https://stackoverflow.com/a/55093788 with modification to check for zero values.
+// The window comes from the import settings (#158).
+func (im *Importer) inImportTimeWindow(check time.Time) bool {
+	end, start := im.Before, im.After
 	if start.IsZero() && end.IsZero() {
 		return true
 	}
