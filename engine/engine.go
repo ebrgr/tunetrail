@@ -244,6 +244,10 @@ func Run(
 		EnableDeezer:   !cfg.DeezerDisabled(),
 		EnableSubsonic: cfg.SubsonicEnabled(),
 		EnableLastFM:   cfg.LastFMApiKey() != "",
+		UserAgent:      cfg.UserAgent(),
+		LastFMApiKey:   cfg.LastFMApiKey(),
+		SubsonicURL:    cfg.SubsonicUrl(),
+		SubsonicParams: cfg.SubsonicParams(),
 	})
 	// The engine owns the provider queues even if later startup steps fail.
 	defer imageSources.Shutdown()

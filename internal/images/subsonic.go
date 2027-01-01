@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/settings"
 	"github.com/ebrgr/tunetrail/queue"
@@ -89,14 +88,14 @@ const (
 	subsonicCoverArtFmtStr     = "/rest/getCoverArt?%s&id=%s&v=1.13.0&c=" + subsonicClient
 )
 
-// NewSubsonicClient reads the configured server. The parameters are normalized because the request
-// formats above add f, v and c themselves (#97).
-func NewSubsonicClient() *SubsonicClient {
+// NewSubsonicClient receives the server address and its credentials from the caller (#112). The
+// parameters are normalized because the request formats above add f, v and c themselves (#97).
+func NewSubsonicClient(baseURL, params, userAgent string) *SubsonicClient {
 	ret := new(SubsonicClient)
-	ret.url = cfg.SubsonicUrl()
-	ret.userAgent = cfg.UserAgent()
+	ret.url = baseURL
+	ret.userAgent = userAgent
 	// Startup already refused malformed parameters, so an error cannot reach this point.
-	ret.authParams, _ = settings.SubsonicQuery(cfg.SubsonicParams())
+	ret.authParams, _ = settings.SubsonicQuery(params)
 	ret.requestQueue = queue.NewRequestQueue(5, 5)
 	return ret
 }

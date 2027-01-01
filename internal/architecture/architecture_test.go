@@ -38,10 +38,13 @@ const (
 	pkgI18n      = "internal/i18n"
 	pkgHTTPX     = "internal/httpx"
 	pkgAdmin     = "internal/admin"
+	pkgImages    = "internal/images"
+	pkgCfg       = "internal/cfg"
 )
 
 const (
 	ruleAdminSettings = "adminui-without-cfg"
+	ruleInjectedCfg   = "injected-without-cfg"
 	ruleWeb           = "web-without-sqlite"
 	ruleSQLiteOwner   = "only-engine-imports-sqlite"
 	ruleSQL           = "sql-only-in-sqlite"
@@ -57,6 +60,7 @@ const sqlStatement = "SQL statement"
 
 var ruleText = map[string]string{
 	ruleAdminSettings: "adminui receives configuration through Settings and must not import cfg",
+	ruleInjectedCfg:   "packages in withoutCfg receive their settings from engine and must not import cfg",
 	ruleWebLayer:      "i18n and webassets must not import admin packages; webui must not import adminui",
 	ruleWeb:           "the web packages must not reach internal/db/sqlite, directly or through another package",
 	ruleSQLiteOwner:   "only engine, which assembles the program, imports internal/db/sqlite",
@@ -93,6 +97,10 @@ var leafImports = map[string][]string{
 	pkgHTTPX:                    {},
 	pkgImageURL:                 {"imagecache", pkgDB, pkgModels},
 }
+
+// withoutCfg lists the packages that receive their settings in the constructor (#112).
+// The rule covers direct imports, in tests too: internal/logger, which they use, still reads cfg.
+var withoutCfg = []string{pkgImages}
 
 type exception struct {
 	rule   string
@@ -242,8 +250,11 @@ func check(files []sourceFile) []violation {
 	for _, file := range files {
 		for _, target := range file.imports {
 			// Configuration access belongs to the engine's injected adapter.
-			if within(file.pkg, pkgAdminUI) && within(target, "internal/cfg") {
+			if within(file.pkg, pkgAdminUI) && within(target, pkgCfg) {
 				report(ruleAdminSettings, file.pkg, target, file.path)
+			}
+			if slices.Contains(withoutCfg, file.pkg) && within(target, pkgCfg) {
+				report(ruleInjectedCfg, file.pkg, target, file.path)
 			}
 			// Shared presentation helpers cannot depend on authorization or UI adapters.
 			if (within(file.pkg, pkgI18n) || within(file.pkg, pkgWebAssets)) &&
@@ -382,6 +393,7 @@ func TestArchitecture(t *testing.T) {
 	}
 	named := append([]string{pkgSQLite, pkgDB, pkgIngest, pkgModels, pkgMBZ, pkgAdminUI,
 		pkgAdminWeb, pkgWebUI, pkgWebAssets, pkgEngine, pkgHandlers}, sqliteBase...)
+	named = append(named, withoutCfg...)
 	for leaf, allowed := range leafImports {
 		named = append(append(named, leaf), allowed...)
 	}
@@ -406,6 +418,30 @@ func TestArchitecture(t *testing.T) {
 	}
 }
 
+// TestInjectedPackagesTestWithoutCfg also reads the test files, which loadModule skips. A test that
+// loads the global configuration can no longer try a second value in the same process (#112).
+func TestInjectedPackagesTestWithoutCfg(t *testing.T) {
+	root := filepath.Join("..", "..")
+	for _, pkg := range withoutCfg {
+		paths, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(pkg), "*_test.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(paths) == 0 {
+			t.Errorf("package %s has no tests; update withoutCfg", pkg)
+		}
+		for _, path := range paths {
+			file, err := parseFile(root, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if slices.ContainsFunc(file.imports, func(target string) bool { return within(target, pkgCfg) }) {
+				t.Errorf("[%s] %s imports cfg; pass the values to the constructor", ruleInjectedCfg, file.path)
+			}
+		}
+	}
+}
+
 // The cases below keep proof that each rule rejects the import it exists for.
 func TestRulesRejectForbiddenImports(t *testing.T) {
 	imports := func(pkg string, targets ...string) sourceFile {
@@ -417,6 +453,7 @@ func TestRulesRejectForbiddenImports(t *testing.T) {
 		want  []string
 	}{
 		{"admin imports cfg", []sourceFile{imports(pkgAdminUI, "internal/cfg")}, []string{ruleAdminSettings + " " + pkgAdminUI}},
+		{"image sources import cfg", []sourceFile{imports(pkgImages, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgImages}},
 		{"web imports sqlite", []sourceFile{imports(pkgHandlers, pkgSQLite)},
 			[]string{ruleSQLiteOwner + " engine/handlers", ruleWeb + " engine/handlers"}},
 		{"web reaches sqlite indirectly", []sourceFile{

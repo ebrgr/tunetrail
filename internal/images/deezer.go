@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/utils"
 	"github.com/ebrgr/tunetrail/queue"
@@ -50,10 +49,11 @@ const (
 	artistImageEndpoint = "/search/artist?q=%s"
 )
 
-func NewDeezerClient() *DeezerClient {
+// NewDeezerClient receives the User-Agent from the caller (#112).
+func NewDeezerClient(userAgent string) *DeezerClient {
 	ret := new(DeezerClient)
 	ret.url = deezerBaseUrl
-	ret.userAgent = cfg.UserAgent()
+	ret.userAgent = userAgent
 	ret.requestQueue = queue.NewRequestQueue(5, 5)
 	return ret
 }

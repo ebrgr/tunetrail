@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/queue"
 	"github.com/google/uuid"
@@ -52,11 +51,12 @@ const (
 	lastFMApiBaseUrl = "http://ws.audioscrobbler.com/2.0/"
 )
 
-func NewLastFMClient() *LastFMClient {
+// NewLastFMClient receives its settings from the caller, so each client can use its own (#112).
+func NewLastFMClient(apiKey, userAgent string) *LastFMClient {
 	ret := new(LastFMClient)
-	ret.apiKey = cfg.LastFMApiKey()
+	ret.apiKey = apiKey
 	ret.baseUrl = lastFMApiBaseUrl
-	ret.userAgent = cfg.UserAgent()
+	ret.userAgent = userAgent
 	ret.requestQueue = queue.NewRequestQueue(5, 5)
 	return ret
 }

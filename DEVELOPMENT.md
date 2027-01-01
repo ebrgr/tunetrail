@@ -148,6 +148,8 @@ The rule `web-without-inverted-dependencies` keeps `i18n` and `webassets` from i
 
 The rule `adminui-without-cfg` keeps `adminui` from importing `internal/cfg`. Configuration reaches it through the `adminui.Settings` interface, implemented in `engine`, and the shared contracts live in `internal/settings` (ISSUE-328).
 
+The rule `injected-without-cfg` does the same for the packages in the `withoutCfg` list, currently `internal/images`. `engine` reads the configuration and passes the values to their constructors, so one process can use different values (#112). It covers direct imports and, unlike the other rules, also their `_test.go` files.
+
 #### Exceptions
 
 SQLite uses the contracts in `internal/enrichment/types` and `internal/relay/policy` without importing the implementations in `internal/enrichment` and `internal/relay` (ISSUE-329). The in-memory registry, the identity helpers and the local validations live in the leaves, and the external clients stay in the implementations. The engine configures the probe and the log through `ConfigureRelayRuntime` once, before the workers start. Claim and resume refuse a store that has no runtime. `FinishRelayBatch` keeps releasing the leases and logging after the commit. `internal/db` must not import `internal/relay/policy`, to avoid a cycle.

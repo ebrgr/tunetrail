@@ -17,28 +17,34 @@ var (
 	deezerImages   = Descriptor{Name: "Deezer", ArtistPriority: 20, AlbumPriority: 40}
 )
 
-// ImageSourceOpts selects the providers to register at startup.
+// ImageSourceOpts selects the providers to register at startup and carries their settings (#112).
+// LastFMApiKey and SubsonicParams are credentials: never log or format this struct.
 type ImageSourceOpts struct {
 	EnableCAA      bool
 	EnableDeezer   bool
 	EnableSubsonic bool
 	EnableLastFM   bool
+
+	UserAgent      string
+	LastFMApiKey   string
+	SubsonicURL    string
+	SubsonicParams string
 }
 
 // NewConfiguredRegistry registers the available providers using their default search priorities.
 func NewConfiguredRegistry(opts ImageSourceOpts) *Registry {
 	r := &Registry{}
 	if opts.EnableSubsonic {
-		registerSubsonic(r, NewSubsonicClient())
+		registerSubsonic(r, NewSubsonicClient(opts.SubsonicURL, opts.SubsonicParams, opts.UserAgent))
 	}
 	if opts.EnableCAA {
 		r.Register(archiveImages, providerAdapter{album: coverArchiveImage})
 	}
 	if opts.EnableLastFM {
-		registerLastFM(r, NewLastFMClient())
+		registerLastFM(r, NewLastFMClient(opts.LastFMApiKey, opts.UserAgent))
 	}
 	if opts.EnableDeezer {
-		registerDeezer(r, NewDeezerClient())
+		registerDeezer(r, NewDeezerClient(opts.UserAgent))
 	}
 	return r
 }

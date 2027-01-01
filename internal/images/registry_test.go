@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/rs/zerolog"
 )
@@ -61,15 +60,6 @@ func TestRegistryAcceptsNewProvider(t *testing.T) {
 
 // TestNoImageProvidersWarning covers all startup combinations, including Subsonic alone.
 func TestNoImageProvidersWarning(t *testing.T) {
-	dir := t.TempDir()
-	if err := cfg.Load(func(key string) string {
-		if key == cfg.CONFIG_DIR_ENV {
-			return dir
-		}
-		return ""
-	}, "test"); err != nil {
-		t.Fatal(err)
-	}
 	for mask := range 16 {
 		t.Run(strconv.Itoa(mask), func(t *testing.T) {
 			opts := ImageSourceOpts{
@@ -93,7 +83,7 @@ func TestNoImageProvidersWarning(t *testing.T) {
 			} {
 				got := strings.Contains(logs.String(), check.operation+": No image providers are enabled")
 				if got != check.want {
-					t.Errorf("%+v: warning for %s = %v; want %v", opts, check.operation, got, check.want)
+					t.Errorf("warning for %s = %v; want %v", check.operation, got, check.want)
 				}
 			}
 		})
