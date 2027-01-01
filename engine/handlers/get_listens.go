@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/ebrgr/tunetrail/internal/webquery"
 
@@ -10,14 +11,15 @@ import (
 	"github.com/ebrgr/tunetrail/internal/utils"
 )
 
-func GetListensHandler(store db.ListenStore) func(w http.ResponseWriter, r *http.Request) {
+// GetListensHandler lists the history; forced is the time zone of the server, or nil (#162).
+func GetListensHandler(store db.ListenStore, forced *time.Location) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		l := logger.FromContext(ctx)
 
 		l.Debug().Msg("GetListensHandler: Received request to retrieve listens")
 
-		opts := OptsFromRequest(r)
+		opts := OptsFromRequest(r, forced)
 		opts.Timeframe = webquery.ResolveTimeframe(opts.Timeframe)
 		l.Debug().Msgf("GetListensHandler: Retrieving listens with options: %+v", opts)
 

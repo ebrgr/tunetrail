@@ -19,7 +19,7 @@ import (
 // serveRewind renders period data only after profile visibility checks (ISSUE-375: no fingerprint read).
 func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) {
 	now := h.options.Now()
-	selection, err := webquery.Rewind(r, now)
+	selection, err := webquery.Rewind(r, now, h.options.ForcedTimezone)
 	if err != nil {
 		h.fail(w, r, p, http.StatusBadRequest)
 		return

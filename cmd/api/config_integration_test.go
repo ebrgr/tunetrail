@@ -103,6 +103,15 @@ force_tz="America/Sao_Paulo"
 	if _, err := os.Stat(filepath.Join(dir, "tunetrail.db")); err != nil {
 		t.Fatal("expected database not created in configured directory")
 	}
+	// The zone of the file reaches the pages and wins over the zone that the browser asks for (#162).
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/default?tz=Asia%%2FTokyo", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if zone := resp.Header.Get("X-TuneTrail-Timezone"); resp.StatusCode != http.StatusOK || zone != "America/Sao_Paulo" {
+		t.Fatalf("forced time zone: status %d, zone %q", resp.StatusCode, zone)
+	}
 	// Terminate the disposable server before testing a separate reset process.
 	if err := server.Process.Kill(); err != nil {
 		t.Fatal(err)

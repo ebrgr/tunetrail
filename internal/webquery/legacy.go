@@ -9,15 +9,18 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/logger"
 )
 
+// Every function that reads a time zone takes the forced zone of the server as a parameter, so a
+// caller that forgets it does not compile. A nil forced zone selects the zone of the browser (#162).
+
 const defaultLimitSize = 100
 const maximumLimit = 500
 
-func OptsFromRequest(r *http.Request) db.GetItemsOpts {
+// OptsFromRequest reads the filters of a JSON list; forced is the time zone of the server (#162).
+func OptsFromRequest(r *http.Request, forced *time.Location) db.GetItemsOpts {
 	l := logger.FromContext(r.Context())
 
 	l.Debug().Msg("OptsFromRequest: Parsing query parameters")
@@ -47,7 +50,7 @@ func OptsFromRequest(r *http.Request) db.GetItemsOpts {
 	trackIdStr := r.URL.Query().Get("track_id")
 	trackId, _ := strconv.Atoi(trackIdStr)
 
-	tf := TimeframeFromRequest(r)
+	tf := TimeframeFromRequest(r, forced)
 
 	var period db.Period
 	switch strings.ToLower(r.URL.Query().Get("period")) {
@@ -76,7 +79,8 @@ func OptsFromRequest(r *http.Request) db.GetItemsOpts {
 	}
 }
 
-func TimeframeFromRequest(r *http.Request) db.Timeframe {
+// TimeframeFromRequest reads the period of a JSON request; forced is the time zone of the server (#162).
+func TimeframeFromRequest(r *http.Request, forced *time.Location) db.Timeframe {
 	q := r.URL.Query()
 
 	parseInt := func(key string) int {
@@ -108,11 +112,9 @@ func TimeframeFromRequest(r *http.Request) db.Timeframe {
 		Week:     parseInt("week"),
 		FromUnix: parseInt64("from"),
 		ToUnix:   parseInt64("to"),
-		Timezone: Timezone(r),
+		Timezone: TimezoneWithForce(r, forced),
 	}
 }
-
-func Timezone(r *http.Request) *time.Location { return TimezoneWithForce(r, cfg.ForceTZ()) }
 
 // TimezoneWithForce resolves forced, query, legacy/plain cookie, then server timezones.
 func TimezoneWithForce(r *http.Request, forced *time.Location) *time.Location {

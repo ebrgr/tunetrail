@@ -70,7 +70,7 @@ func (h *Handler) canReturnToRead(r *http.Request, actor *models.User, u *url.UR
 	read = read.WithContext(db.WithProfile(r.Context(), profile.ID))
 	section := strings.Join(parts[1:], "/")
 	if section == "rewind" {
-		_, err := webquery.Rewind(read, time.Now())
+		_, err := webquery.Rewind(read, time.Now(), h.forcedTimezone)
 		return err == nil
 	}
 	if len(parts) == 3 {
@@ -90,7 +90,7 @@ func (h *Handler) canReturnToRead(r *http.Request, actor *models.User, u *url.UR
 		return h.returnMediaExists(ctx, parts[1], int32(n))
 	}
 	// Metadata rankings use the same scoped read and filter policy as other rankings.
-	opts, _, err := webquery.HTML(read, section == "")
+	opts, _, err := webquery.HTML(read, section == "", h.forcedTimezone)
 	return err == nil && webquery.RankingFiltersAllowed(section, opts)
 }
 

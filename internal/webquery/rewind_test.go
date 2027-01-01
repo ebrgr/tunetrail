@@ -4,14 +4,9 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	"github.com/ebrgr/tunetrail/internal/cfg"
 )
 
 func TestRewindSelectionAndTimezone(t *testing.T) {
-	if err := cfg.Load(func(string) string { return "" }, "test"); err != nil {
-		t.Fatal(err)
-	}
 	now := time.Date(2026, 1, 1, 0, 30, 0, 0, time.UTC)
 	cases := []struct {
 		query          string
@@ -30,7 +25,7 @@ func TestRewindSelectionAndTimezone(t *testing.T) {
 		{"tz=UTC&year=2026&show_time=0", 2026, 0, true, false},
 	}
 	for _, tc := range cases {
-		selection, err := Rewind(httptest.NewRequest("GET", "/?"+tc.query, nil), now)
+		selection, err := Rewind(httptest.NewRequest("GET", "/?"+tc.query, nil), now, nil)
 		if err != nil || selection.Year != tc.year || selection.Month != tc.month || selection.InProgress != tc.progress || selection.ShowTime != tc.show {
 			t.Fatalf("%s: %+v %v", tc.query, selection, err)
 		}
@@ -42,12 +37,12 @@ func TestRewindSelectionAndTimezone(t *testing.T) {
 		}
 	}
 	for _, query := range []string{"year=0", "year=-1", "year=10000", "year=9999999999999999999999", "year=NaN", "year=undefined", "year=", "month=-1", "month=13", "month=undefined", "year=2027", "year=2026&month=2", "year=2025&year=2024", "month=1&month=2", "week=1", "from=1", "period=year", "artist_id=1", "show_time=2", "tz=UTC&tz=Asia/Tokyo"} {
-		if _, err := Rewind(httptest.NewRequest("GET", "/?"+query, nil), now); err == nil {
+		if _, err := Rewind(httptest.NewRequest("GET", "/?"+query, nil), now, nil); err == nil {
 			t.Fatalf("accepted %s", query)
 		}
 	}
 	futureNow := time.Date(9999, 12, 31, 12, 0, 0, 0, time.UTC)
-	if s, err := Rewind(httptest.NewRequest("GET", "/?year=9999&month=12&tz=UTC", nil), futureNow); err != nil || !s.InProgress {
+	if s, err := Rewind(httptest.NewRequest("GET", "/?year=9999&month=12&tz=UTC", nil), futureNow, nil); err != nil || !s.InProgress {
 		t.Fatal("year 9999 rejected")
 	}
 }
@@ -82,11 +77,11 @@ func TestRewindDecemberDefault(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s, err := Rewind(httptest.NewRequest("GET", "/?tz="+tc.zone, nil), now)
+			s, err := Rewind(httptest.NewRequest("GET", "/?tz="+tc.zone, nil), now, nil)
 			if err != nil || s.Year != tc.year || s.Month != tc.month || s.InProgress {
 				t.Fatalf("default: %+v %v", s, err)
 			}
-			s, err = Rewind(httptest.NewRequest("GET", "/?tz="+tc.zone+"&year=2026", nil), now)
+			s, err = Rewind(httptest.NewRequest("GET", "/?tz="+tc.zone+"&year=2026", nil), now, nil)
 			if err != nil || s.Month != 0 || s.InProgress != (s.Timeframe.Timezone != nil && now.In(s.Timeframe.Timezone).Year() == 2026) {
 				t.Fatalf("annual: %+v %v", s, err)
 			}

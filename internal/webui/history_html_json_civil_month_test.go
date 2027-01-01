@@ -35,7 +35,7 @@ func TestHistoryHTMLAndJSONShareCivilMonthBounds(t *testing.T) {
 	req := httptest.NewRequest("GET", "/"+query, nil)
 	req = req.WithContext(db.WithProfile(req.Context(), 1))
 	w := httptest.NewRecorder()
-	handlers.GetListensHandler(s)(w, req)
+	handlers.GetListensHandler(s, nil)(w, req)
 	var page struct {
 		Total int `json:"total_record_count"`
 	}

@@ -67,7 +67,8 @@ type cardRequest struct {
 // parseCardRequest validates the share and image parameters and delegates the period
 // to the rewind rules. "at" freezes the clock, so that the preview of a period still
 // in progress and its download are computed over the same listens.
-func parseCardRequest(r *http.Request, now time.Time, image bool) (cardRequest, error) {
+// forced is the time zone of the server, or nil (#162).
+func parseCardRequest(r *http.Request, now time.Time, image bool, forced *time.Location) (cardRequest, error) {
 	c := cardRequest{at: now.Truncate(time.Second), format: card.Feed}
 	period := url.Values{}
 	invalid := func(key string) (cardRequest, error) { return cardRequest{}, fmt.Errorf("invalid %s", key) }
@@ -124,7 +125,7 @@ func parseCardRequest(r *http.Request, now time.Time, image bool) (cardRequest, 
 	}
 	clone := r.Clone(r.Context())
 	clone.URL.RawQuery = period.Encode()
-	selection, err := webquery.Rewind(clone, c.at)
+	selection, err := webquery.Rewind(clone, c.at, forced)
 	if err != nil {
 		return cardRequest{}, err
 	}
@@ -155,7 +156,7 @@ func (h *Pages) periodStats(ctx context.Context, profile int, c cardRequest, mon
 // serveShare lists the previews of a period: both monthly models and the year of the
 // month, or only the annual model when a year is selected.
 func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
-	c, err := parseCardRequest(r, h.options.Now(), false)
+	c, err := parseCardRequest(r, h.options.Now(), false, h.options.ForcedTimezone)
 	if err != nil {
 		h.fail(w, r, p, http.StatusBadRequest)
 		return
@@ -276,7 +277,7 @@ func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
 
 // serveCard renders one PNG under the admission, time and size limits of the gate.
 func (h *Pages) serveCard(w http.ResponseWriter, r *http.Request, p LivePage) {
-	c, err := parseCardRequest(r, h.options.Now(), true)
+	c, err := parseCardRequest(r, h.options.Now(), true, h.options.ForcedTimezone)
 	if err != nil {
 		http.Error(w, translated(p.Locale, "error.bad_request", "Bad Request"), http.StatusBadRequest)
 		return

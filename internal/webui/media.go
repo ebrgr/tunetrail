@@ -42,7 +42,7 @@ func (h *Pages) serveMedia(w http.ResponseWriter, r *http.Request, p LivePage, p
 			return
 		}
 	}
-	loc := webquery.Timezone(r)
+	loc := webquery.TimezoneWithForce(r, h.options.ForcedTimezone)
 	p.Options.Timeframe = db.Timeframe{Period: db.PeriodAllTime, Timezone: loc}
 	p.Timezone, p.Period, p.Section = loc.String(), "all_time", "media"
 	// ISSUE-150: an administrator sees the empty state on any GET (also after reload); visitors keep the 404.

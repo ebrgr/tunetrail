@@ -18,8 +18,9 @@ type RewindSelection struct {
 }
 
 // Rewind resolves only the selection; the summary service freezes the interval.
-func Rewind(r *http.Request, now time.Time) (RewindSelection, error) {
-	return rewindAt(r, now, Timezone(r))
+// forced is the time zone of the server, or nil (#162).
+func Rewind(r *http.Request, now time.Time, forced *time.Location) (RewindSelection, error) {
+	return rewindAt(r, now, TimezoneWithForce(r, forced))
 }
 
 func rewindAt(r *http.Request, now time.Time, loc *time.Location) (RewindSelection, error) {

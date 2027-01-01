@@ -12,9 +12,10 @@ import (
 )
 
 // HTML validates presentation requests without changing the legacy JSON parser.
-func HTML(r *http.Request, home bool) (db.GetItemsOpts, url.Values, error) {
+// forced is the time zone of the server, or nil (#162).
+func HTML(r *http.Request, home bool, forced *time.Location) (db.GetItemsOpts, url.Values, error) {
 	q := r.URL.Query()
-	o := db.GetItemsOpts{Page: 1, Limit: 100, Timeframe: TimeframeFromRequest(r)}
+	o := db.GetItemsOpts{Page: 1, Limit: 100, Timeframe: TimeframeFromRequest(r, forced)}
 	bad := func(key string) (db.GetItemsOpts, url.Values, error) { return o, q, fmt.Errorf("invalid %s", key) }
 	// Preserve an explicit chart grouping in pagination and period URLs.
 	if len(q["group_by"]) > 1 {

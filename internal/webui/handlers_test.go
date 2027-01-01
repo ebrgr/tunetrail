@@ -102,7 +102,7 @@ func TestLivePagesUseScopedSQLiteAndAPIValues(t *testing.T) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/?period=all_time&tz=UTC", nil)
 	req = req.WithContext(db.WithProfile(req.Context(), 1))
-	handlers.StatsHandler(s).ServeHTTP(w, req)
+	handlers.StatsHandler(s, nil).ServeHTTP(w, req)
 	var stats handlers.StatsResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &stats); err != nil {
 		t.Fatal(err)

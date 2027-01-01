@@ -32,7 +32,7 @@ func newInstallation158(t *testing.T) *installation158 {
 	root := t.TempDir()
 	cache := imagecache.New(root)
 	imports := &importer.Importer{ConfigDir: root, Images: cache}
-	return &installation158{newProfileTestAppOver(t, &mbz.MbzErrorCaller{}, cache, imports), root, cache, imports}
+	return &installation158{newProfileTestAppOver(t, &mbz.MbzErrorCaller{}, cache, imports, nil), root, cache, imports}
 }
 
 // covers lists the image IDs stored in the folder of the installation, read from the disk.

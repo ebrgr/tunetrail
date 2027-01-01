@@ -253,7 +253,7 @@ func TestStatsJSONFieldsAndSummaryAverageStayCompatible(t *testing.T) {
 	call := func(path string) map[string]any {
 		req := httptest.NewRequest("GET", path, nil).WithContext(ctx)
 		w := httptest.NewRecorder()
-		handlers.StatsHandler(s).ServeHTTP(w, req)
+		handlers.StatsHandler(s, nil).ServeHTTP(w, req)
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 		}

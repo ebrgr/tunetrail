@@ -47,12 +47,13 @@ func newProfileTestApp(t *testing.T) *profileTestApp {
 // newProfileTestAppWith lets a test choose what MusicBrainz answers (#152).
 func newProfileTestAppWith(t *testing.T, caller mbz.MusicBrainzCaller) *profileTestApp {
 	t.Helper()
-	return newProfileTestAppOver(t, caller, TestImageCache(), TestImports())
+	return newProfileTestAppOver(t, caller, TestImageCache(), TestImports(), nil)
 }
 
 // newProfileTestAppOver wires an installation over its own image cache and import settings, so
-// that one process can hold two installations with different folders (#158).
-func newProfileTestAppOver(t *testing.T, caller mbz.MusicBrainzCaller, cache *imagecache.Cache, imports *importer.Importer) *profileTestApp {
+// that one process can hold two installations with different folders (#158)
+// or different forced time zones (#162).
+func newProfileTestAppOver(t *testing.T, caller mbz.MusicBrainzCaller, cache *imagecache.Cache, imports *importer.Importer, forced *time.Location) *profileTestApp {
 	t.Helper()
 	for _, id := range []int{1, 2, 3} {
 		memkv.Store.Delete(fmt.Sprintf("now-playing:%d", id))
@@ -85,7 +86,7 @@ func newProfileTestAppOver(t *testing.T, caller mbz.MusicBrainzCaller, cache *im
 	router := chi.NewRouter()
 	var ready atomic.Bool
 	ready.Store(true)
-	bindRoutes(router, &ready, s, caller, nil, playback, nil, cache, imports, nil)
+	bindRoutes(router, &ready, s, caller, nil, playback, nil, cache, imports, nil, forced)
 	return &profileTestApp{s, router, session.ID.String(), playback, caller}
 }
 

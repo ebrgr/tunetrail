@@ -41,6 +41,7 @@ func bindRoutes(
 	imageCache *imagecache.Cache, // #158: the one cache that handlers and pages save to and read from.
 	imports *importer.Importer, // #158: import settings for the upload page.
 	reconciliationWake chan struct{}, // #156: tells the worker that an import was confirmed.
+	forcedTimezone *time.Location, // #162: replaces the time zone of every browser; nil keeps it.
 	streams ...context.Context, // ISSUE-084: ends live streams on shutdown.
 ) {
 	// Retired URLs bypass CORS preflight and the document wildcard's 405 fallback.
@@ -121,7 +122,7 @@ func bindRoutes(
 				r.Use(middleware.ProfileScope(db))
 				r.Get("/", handlers.GetProfileHandler())
 				r.With(middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db, imageCache))
-				r.With(middleware.RequireListening(db)).Get("/stats", handlers.StatsHandler(db))
+				r.With(middleware.RequireListening(db)).Get("/stats", handlers.StatsHandler(db, forcedTimezone))
 				r.Group(func(r chi.Router) {
 					r.Use(middleware.SameOrigin, middleware.RequireManagement(db, admin.ManageProfile))
 					if management, ok := db.(handlers.RelayManagementStore); ok {
@@ -154,7 +155,7 @@ func bindRoutes(
 				w.Header().Add("Vary", "Authorization")
 				w.WriteHeader(http.StatusOK)
 			})
-			r.With(middleware.DashboardStatsRead(db)).Get("/stats", handlers.DashboardStatsHandler(db))
+			r.With(middleware.DashboardStatsRead(db)).Get("/stats", handlers.DashboardStatsHandler(db, forcedTimezone))
 		})
 		// ISSUE-389: network displays poll state and cover under their own budget, so they
 		// never consume the ListenBrainz allowance shared with submissions.
@@ -169,7 +170,7 @@ func bindRoutes(
 			r.Get("/display/cover", handlers.DisplayCoverHandler(db, imageCache))
 		})
 		// The other decision-025 read retains its legacy transport unchanged.
-		r.With(middleware.PlayerHistoryRead(db)).Get("/listens", handlers.GetListensHandler(db))
+		r.With(middleware.PlayerHistoryRead(db)).Get("/listens", handlers.GetListensHandler(db, forcedTimezone))
 	})
 
 	r.Route("/apis/listenbrainz/1", func(r chi.Router) {
@@ -238,11 +239,11 @@ func bindRoutes(
 			panic(fmt.Errorf("initialize settings: %w", err))
 		}
 		// Bind configuration operations and private file paths at the composition boundary.
-		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, Imports: imports, ReconciliationRoot: cfg.ConfigDir(), ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
+		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ImageSources: imageSources, ImageCache: imageCache, Imports: imports, ForcedTimezone: forcedTimezone, ReconciliationRoot: cfg.ConfigDir(), ReconciliationWake: reconciliationWake, RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}
-		pages, err = webui.NewHandler(db, webui.Options{EnrichmentEnabled: settingsStore.ActiveEnrichmentEnabled, Languages: catalog, DefaultTheme: cfg.DefaultTheme(), ForcedTimezone: cfg.ForceTZ() != nil, Sessions: db, StreamsDone: streamsDone(streams), RequestImage: imageFetcher.Request, ImageCache: imageCache})
+		pages, err = webui.NewHandler(db, webui.Options{EnrichmentEnabled: settingsStore.ActiveEnrichmentEnabled, Languages: catalog, DefaultTheme: cfg.DefaultTheme(), ForcedTimezone: forcedTimezone, Sessions: db, StreamsDone: streamsDone(streams), RequestImage: imageFetcher.Request, ImageCache: imageCache})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go pages: %w", err))
 		}

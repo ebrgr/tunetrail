@@ -27,7 +27,7 @@ func TestDashboardStatsFailure(t *testing.T) {
 		return ""
 	}, "test"))
 	w := httptest.NewRecorder()
-	DashboardStatsHandler(unavailableStats339{}).ServeHTTP(w, httptest.NewRequest("GET", "/stats?period=all_time", nil))
+	DashboardStatsHandler(unavailableStats339{}, nil).ServeHTTP(w, httptest.NewRequest("GET", "/stats?period=all_time", nil))
 	require.Equal(t, 500, w.Code)
 	require.JSONEq(t, `{"code":500,"error":"failed to get statistics"}`, w.Body.String())
 }

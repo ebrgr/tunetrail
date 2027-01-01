@@ -5,18 +5,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 )
 
 func TestHTMLContracts(t *testing.T) {
-	_ = cfg.Load(func(string) string { return "" }, "test")
 	for _, query := range []string{"limit=-1", "limit=0", "limit=501", "limit=9999999999999999", "page=-1", "page=999999999999", "month=13", "year=0", "week=0", "year=2025&week=53", "month=1&week=1", "period=unknown", "artist_id=-1", "track_id=2147483648", "to=100", "from=200&to=100", "from=1&year=2026"} {
-		if _, _, e := HTML(httptest.NewRequest("GET", "/?"+query, nil), false); e == nil {
+		if _, _, e := HTML(httptest.NewRequest("GET", "/?"+query, nil), false, nil); e == nil {
 			t.Errorf("accepted %s", query)
 		}
 	}
-	o, q, e := HTML(httptest.NewRequest("GET", "/?page=0&year=2026&week=1&period=day&tz=America/Sao_Paulo", nil), false)
+	o, q, e := HTML(httptest.NewRequest("GET", "/?page=0&year=2026&week=1&period=day&tz=America/Sao_Paulo", nil), false, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -24,22 +22,22 @@ func TestHTMLContracts(t *testing.T) {
 	if o.Page != 1 || q.Get("page") != "1" || o.Timeframe.Period != "" || q.Has("period") || from.Format("2006-01-02") != "2025-12-29" || to.Format("2006-01-02") != "2026-01-04" {
 		t.Fatalf("ISO/page contract: %+v %v %v", o, from, to)
 	}
-	o, _, e = HTML(httptest.NewRequest("GET", "/", nil), false)
+	o, _, e = HTML(httptest.NewRequest("GET", "/", nil), false, nil)
 	if e != nil || o.Timeframe.Period != db.PeriodAllTime {
 		t.Fatal("listing default")
 	}
-	o, _, e = HTML(httptest.NewRequest("GET", "/", nil), true)
+	o, _, e = HTML(httptest.NewRequest("GET", "/", nil), true, nil)
 	if e != nil || o.Timeframe.Period != db.PeriodWeek {
 		t.Fatal("home default")
 	}
 	r := httptest.NewRequest("GET", "/?tz=UTC", nil)
 	r.Header.Set("Cookie", "tz=America/Sao_Paulo")
-	if Timezone(r) != time.UTC {
+	if TimezoneWithForce(r, nil) != time.UTC {
 		t.Fatal("query must override cookie")
 	}
 	r = httptest.NewRequest("GET", "/", nil)
 	r.Header.Set("Cookie", "tz=America/Sao_Paulo")
-	if Timezone(r).String() != "America/Sao_Paulo" {
+	if TimezoneWithForce(r, nil).String() != "America/Sao_Paulo" {
 		t.Fatal("cookie timezone")
 	}
 	r = httptest.NewRequest("GET", "/?tz=UTC", nil)

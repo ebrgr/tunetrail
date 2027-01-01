@@ -91,7 +91,7 @@ func TestNowPlayingStreamsEnforceScopeLimitsAndShutdown(t *testing.T) {
 	defer stop()
 	router := chi.NewRouter()
 	var ready atomic.Bool
-	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, a.playback, nil, TestImageCache(), TestImports(), nil, streams)
+	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, a.playback, nil, TestImageCache(), TestImports(), nil, nil, streams)
 	server := httptest.NewServer(router)
 	defer func() { stop(); server.Close() }()
 	server.Config.RegisterOnShutdown(stop)

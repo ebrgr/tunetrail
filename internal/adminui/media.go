@@ -217,7 +217,7 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 		h.fail(w, err)
 		return
 	}
-	effectiveZone := webquery.Timezone(r)
+	effectiveZone := webquery.TimezoneWithForce(r, h.forcedTimezone)
 	task := mediaPageTask(r, form, action, section)
 	v := mediaView{Task: task, Profile: profile, Kind: kind, ID: id, CSRF: token, Timezone: effectiveZone.String(), Location: effectiveZone, Dialog: dialogRequested(r)}
 	// Notices are written by listen actions and image lookups; other fragments must not consume them.
@@ -238,7 +238,7 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 		copiedURL := *r.URL
 		copiedURL.RawQuery = query.Encode()
 		timezoneRequest.URL = &copiedURL
-		v.Location = webquery.Timezone(timezoneRequest)
+		v.Location = webquery.TimezoneWithForce(timezoneRequest, h.forcedTimezone)
 		v.Timezone = v.Location.String()
 	}
 	if r.Method == "POST" {

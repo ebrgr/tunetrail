@@ -170,7 +170,7 @@ func (h *Handler) mediaActionTarget(r *http.Request, m mediaMutation, expected s
 			if back.Path == "/"+p.Slug+"/listens" {
 				queryReq := r.Clone(r.Context())
 				queryReq.URL = back
-				opts, _, parseErr := webquery.HTML(queryReq, false)
+				opts, _, parseErr := webquery.HTML(queryReq, false, h.forcedTimezone)
 				if parseErr == nil {
 					remaining, e := h.store.GetListensPaginated(db.WithProfile(r.Context(), p.ID), opts)
 					if e == nil {
@@ -323,7 +323,7 @@ func (h *Handler) addMediaListen(r *http.Request, m mediaMutation) error {
 			}
 		}
 		zoneRequest.URL = &pageURL
-		zone = webquery.Timezone(zoneRequest).String()
+		zone = webquery.TimezoneWithForce(zoneRequest, h.forcedTimezone).String()
 	}
 	if _, err := time.LoadLocation(zone); err != nil {
 		return errInvalidListenTimezone

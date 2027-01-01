@@ -39,9 +39,10 @@ type Options struct {
 	// EnrichmentEnabled reads the active server switch, not a pending saved value.
 	EnrichmentEnabled func(context.Context) (bool, error)
 	// Sessions resolves account cookies independently of role.
-	Sessions       admin.SessionReader
-	Languages      *i18n.Catalog
-	ForcedTimezone bool
+	Sessions  admin.SessionReader
+	Languages *i18n.Catalog
+	// ForcedTimezone replaces the time zone of every browser; nil keeps the browser zone (#162).
+	ForcedTimezone *time.Location
 	DefaultTheme   string
 	Now            func() time.Time
 	// StreamsDone ends live streams when the server shuts down (ISSUE-084).
@@ -207,7 +208,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var queryErr error
-	p.Options, p.Params, queryErr = webquery.HTML(r, p.Section == "home")
+	p.Options, p.Params, queryErr = webquery.HTML(r, p.Section == "home", h.options.ForcedTimezone)
 	if queryErr != nil {
 		h.fail(w, r, p, 400)
 		return
@@ -401,7 +402,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // basePage creates a neutral shell whose data never depends on a denied profile.
 func (h *Pages) basePage(w http.ResponseWriter, r *http.Request) LivePage {
-	p := LivePage{Page: Page{Locale: i18n.ViewOf(w), Theme: h.options.DefaultTheme, Version: version.Current, Live: true, ForcedTimezone: h.options.ForcedTimezone, SwitchLinks: map[string]string{}}, CurrentURL: "/", Title: "Listening profiles", Section: "profiles", Status: 200, Errors: map[string]bool{}}
+	p := LivePage{Page: Page{Locale: i18n.ViewOf(w), Theme: h.options.DefaultTheme, Version: version.Current, Live: true, ForcedTimezone: h.options.ForcedTimezone != nil, SwitchLinks: map[string]string{}}, CurrentURL: "/", Title: "Listening profiles", Section: "profiles", Status: 200, Errors: map[string]bool{}}
 	if h.options.Sessions != nil {
 		identity, err := adminweb.SessionIdentity(r, h.options.Sessions)
 		if err == nil {
