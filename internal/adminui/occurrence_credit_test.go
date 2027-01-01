@@ -16,7 +16,6 @@ import (
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/i18n"
@@ -26,13 +25,6 @@ import (
 
 // TestStandaloneCreditLinkForm242 follows ordinary HTML forms without JavaScript.
 func TestStandaloneCreditLinkForm242(t *testing.T) {
-	configDir := t.TempDir()
-	require.NoError(t, cfg.Load(func(key string) string {
-		if key == cfg.CONFIG_DIR_ENV {
-			return configDir
-		}
-		return ""
-	}, "test"))
 	s, err := sqlite.NewInMemory()
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close(t.Context()) })

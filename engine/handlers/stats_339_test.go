@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,13 +18,6 @@ func (unavailableStats339) GetFirstListenUnix(context.Context) (int64, error) {
 
 // TestDashboardStatsFailure preserves the legacy 500 while safely adding the code field.
 func TestDashboardStatsFailure(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, cfg.Load(func(key string) string {
-		if key == cfg.CONFIG_DIR_ENV {
-			return dir
-		}
-		return ""
-	}, "test"))
 	w := httptest.NewRecorder()
 	DashboardStatsHandler(unavailableStats339{}, nil).ServeHTTP(w, httptest.NewRequest("GET", "/stats?period=all_time", nil))
 	require.Equal(t, 500, w.Code)

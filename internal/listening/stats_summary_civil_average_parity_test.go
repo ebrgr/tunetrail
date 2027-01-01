@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/engine/handlers"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/listening"
@@ -23,9 +22,6 @@ import (
 // dates, all UTC, for profile 1.
 func issue176Fixture(t *testing.T) *sqlite.Sqlite {
 	t.Helper()
-	if err := cfg.Load(func(string) string { return "" }, "test"); err != nil {
-		t.Fatal(err)
-	}
 	s, err := sqlite.NewInMemory()
 	if err != nil {
 		t.Fatal(err)

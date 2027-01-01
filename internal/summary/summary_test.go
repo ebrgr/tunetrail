@@ -7,16 +7,12 @@ import (
 
 	"github.com/ebrgr/tunetrail/internal/testfixtures"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/summary"
 )
 
 func TestGenerateSummaryEmptySQLite(t *testing.T) {
-	if err := cfg.Load(func(string) string { return "" }, "test"); err != nil {
-		t.Fatal(err)
-	}
 	store, err := sqlite.NewInMemory()
 	if err != nil {
 		t.Fatal(err)

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/engine/handlers"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/i18n"
@@ -38,9 +37,6 @@ func pageStoreWithCatalog(t testing.TB, catalogSetup string) *sqlite.Sqlite {
 // pageStoreAt places the base listens at a given time, for tests that assert a fixed calendar period.
 func pageStoreAt(t testing.TB, catalogSetup string, now time.Time) *sqlite.Sqlite {
 	t.Helper()
-	if err := cfg.Load(func(string) string { return "" }, "test"); err != nil {
-		t.Fatal(err)
-	}
 	s, err := sqlite.NewInMemory()
 	if err != nil {
 		t.Fatal(err)

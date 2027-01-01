@@ -12,7 +12,6 @@ import (
 
 	"github.com/ebrgr/tunetrail/internal/admin"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/models"
@@ -24,13 +23,6 @@ import (
 // the one-use ticket is consumed relative to the session, form and profile checks.
 func TestMediaActionGuards(t *testing.T) {
 	ctx := t.Context()
-	configDir := t.TempDir()
-	require.NoError(t, cfg.Load(func(key string) string {
-		if key == cfg.CONFIG_DIR_ENV {
-			return configDir
-		}
-		return ""
-	}, "test"))
 	s, err := sqlite.NewInMemory()
 	require.NoError(t, err)
 	defer s.Close(ctx)

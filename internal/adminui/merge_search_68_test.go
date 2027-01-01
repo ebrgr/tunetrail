@@ -11,7 +11,6 @@ import (
 	"github.com/ebrgr/tunetrail/imagecache"
 	"github.com/ebrgr/tunetrail/internal/adminui"
 	"github.com/ebrgr/tunetrail/internal/adminweb"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/db/sqlite"
 	"github.com/ebrgr/tunetrail/internal/i18n"
@@ -21,7 +20,6 @@ import (
 
 // TestMergeSearch68 offers the exact name among more than fifty partial matches as a merge destination.
 func TestMergeSearch68(t *testing.T) {
-	require.NoError(t, cfg.Load(func(string) string { return "" }, "test"))
 	s, err := sqlite.NewInMemory()
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close(t.Context()) })
