@@ -116,6 +116,12 @@ The schema was frozen on 29 November 2026 (decision-017) and unfrozen on 17 Dece
 
 `make e2e` runs the journeys in `scripts/e2e.py` (administration, public pages, permissions, isolation, migration, shutdown) against the real binary, using new and migrated databases in disposable directories. It never touches the database configured in `.env`. `scripts/README.md` lists what each journey covers. To validate a copy of an example database, run `python3 scripts/validate_multiuser.py --binary ./tunetrail --example-db /path/to/copy.db`; the original is opened read-only. `make ui.preview` starts the isolated preview with fictional data.
 
+### Race detector in CI
+
+The Test workflow runs the `Test(Profile|Consolidated|AdminAccount)` tests in `engine` and `internal/db/sqlite` with the race detector. It also runs the full suites for the other Go packages, except `cmd/api`, `internal/admin`, `internal/adminui`, `internal/card`, `internal/importer` and `internal/webui`, to keep the job within its time budget.
+
+CI leaves the SQLite engine (`modernc.org`) uninstrumented. Run `make api.race` locally to check all packages with the same SQLite setting.
+
 ### Lint and formatting
 
 `make lint` runs golangci-lint. `scripts/golangci-lint.sh` holds its version and the SHA-256 of each supported archive (macOS and Linux, amd64 and arm64), downloads it once into `.bin/` and never uses a global install. Only files that Git tracks, or that are new and not ignored, are analysed. `make format` fixes the formatting warnings; the others are fixed by hand.

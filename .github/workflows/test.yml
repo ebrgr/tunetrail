@@ -45,8 +45,19 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/tunetrail-linux-arm64 ./cmd/api
       # The SQLite engine (modernc.org) is left uninstrumented, as in the Makefile's RACE_FLAGS: instrumenting
       # it made these tests many times slower than the limit. Races in this repository are still detected.
-      - name: Verify migration and isolation with the race detector
-        run: CGO_ENABLED=1 go test -race -gcflags=modernc.org/...=-race=false ./internal/db/sqlite ./engine -run 'Test(Profile|Consolidated|AdminAccount)' -timeout 10m
+      - name: Verify concurrent code with the race detector
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          race_test() {
+            go test -race -gcflags=modernc.org/...=-race=false -timeout 10m "$@"
+          }
+          race_test ./internal/db/sqlite ./engine -run 'Test(Profile|Consolidated|AdminAccount)'
+          # These packages have the slowest full suites under the race detector.
+          packages=$(go list -race ./...)
+          packages=$(grep -Ev '^github\.com/ebrgr/tunetrail/(cmd/api|engine|internal/(admin|adminui|card|db/sqlite|importer|webui))$' <<< "$packages")
+          # go list emits one whitespace-free import path per line.
+          race_test -count=1 $packages
       - name: Validate deployment configuration
         env:
           TUNETRAIL_ADMIN_PASSWORD: ci-validation-only-password
