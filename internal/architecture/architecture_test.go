@@ -100,7 +100,7 @@ var leafImports = map[string][]string{
 
 // withoutCfg lists the packages that receive their settings in the constructor (#112).
 // The rule covers direct imports, in tests too: internal/logger, which they use, still reads cfg.
-var withoutCfg = []string{pkgImages}
+var withoutCfg = []string{pkgImages, pkgMBZ}
 
 type exception struct {
 	rule   string
@@ -454,6 +454,7 @@ func TestRulesRejectForbiddenImports(t *testing.T) {
 	}{
 		{"admin imports cfg", []sourceFile{imports(pkgAdminUI, "internal/cfg")}, []string{ruleAdminSettings + " " + pkgAdminUI}},
 		{"image sources import cfg", []sourceFile{imports(pkgImages, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgImages}},
+		{"MusicBrainz client imports cfg", []sourceFile{imports(pkgMBZ, pkgCfg)}, []string{ruleInjectedCfg + " " + pkgMBZ}},
 		{"web imports sqlite", []sourceFile{imports(pkgHandlers, pkgSQLite)},
 			[]string{ruleSQLiteOwner + " engine/handlers", ruleWeb + " engine/handlers"}},
 		{"web reaches sqlite indirectly", []sourceFile{

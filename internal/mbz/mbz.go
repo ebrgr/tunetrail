@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/queue"
 	"github.com/google/uuid"
@@ -34,11 +33,19 @@ type MusicBrainzCaller interface {
 	Shutdown()
 }
 
-func NewMusicBrainzClient() *MusicBrainzClient {
+// ClientOpts holds the settings of a MusicBrainz client. RateLimit is in requests per second.
+type ClientOpts struct {
+	URL       string
+	UserAgent string
+	RateLimit int
+}
+
+// NewMusicBrainzClient receives its settings from the caller, so each client can use its own (#112).
+func NewMusicBrainzClient(opts ClientOpts) *MusicBrainzClient {
 	ret := new(MusicBrainzClient)
-	ret.url = cfg.MusicBrainzUrl()
-	ret.userAgent = cfg.UserAgent()
-	ret.requestQueue = queue.NewRequestQueue(cfg.MusicBrainzRateLimit(), cfg.MusicBrainzRateLimit())
+	ret.url = opts.URL
+	ret.userAgent = opts.UserAgent
+	ret.requestQueue = queue.NewRequestQueue(opts.RateLimit, opts.RateLimit)
 	return ret
 }
 

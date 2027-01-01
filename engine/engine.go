@@ -231,7 +231,11 @@ func Run(
 	l.Debug().Msg("Engine: Initializing MusicBrainz client")
 	var mbzC mbz.MusicBrainzCaller
 	if !cfg.MusicBrainzDisabled() {
-		mbzC = mbz.NewMusicBrainzClient()
+		mbzC = mbz.NewMusicBrainzClient(mbz.ClientOpts{
+			URL:       cfg.MusicBrainzUrl(),
+			UserAgent: cfg.UserAgent(),
+			RateLimit: cfg.MusicBrainzRateLimit(),
+		})
 		l.Info().Msg("Engine: MusicBrainz client initialized")
 	} else {
 		mbzC = &mbz.MbzErrorCaller{}

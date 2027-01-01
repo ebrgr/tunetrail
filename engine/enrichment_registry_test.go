@@ -70,7 +70,7 @@ func TestEnrichmentRegistrySharesTheMusicBrainzQueue(t *testing.T) {
 	require.False(t, ok, "a disabled MusicBrainz has no budget to share")
 	require.False(t, enrichmentRegistry(t.Context(), &mbz.MbzErrorCaller{}).Available(enrichment.MusicBrainzDescriptor.ID))
 
-	client := mbz.NewMusicBrainzClient()
+	client := mbz.NewMusicBrainzClient(mbz.ClientOpts{RateLimit: 1})
 	defer client.Shutdown()
 	enabled := enrichmentRegistry(t.Context(), client)
 	require.True(t, enabled.Available(enrichment.MusicBrainzDescriptor.ID))
