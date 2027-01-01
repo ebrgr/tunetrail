@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- The Subsonic connection test identifies itself as TuneTrail so it works through proxies that reject Go's default client (#167).
 - Catalog edits and ListenBrainz listen deletions no longer fail when another database write commits at the same time (#148).
 - Image downloads identify themselves as TuneTrail so hosts such as Wikimedia can serve covers added by URL (#145).
 - MusicBrainz enrichment allows more time for slow responses and retries timed-out requests without using up metadata attempts (#149).

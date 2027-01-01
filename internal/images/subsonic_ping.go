@@ -16,7 +16,7 @@ import (
 )
 
 // TestSubsonic validates a connection without saving settings or fetching listening history.
-func TestSubsonic(ctx context.Context, baseURL, params string) error {
+func TestSubsonic(ctx context.Context, baseURL, params, userAgent string) error {
 	// The same normalization as the image search and the metadata lookup, so a passing test means
 	// that they send the same credentials (#97).
 	auth, err := settings.SubsonicQuery(params)
@@ -28,6 +28,8 @@ func TestSubsonic(ctx context.Context, baseURL, params string) error {
 	if err != nil {
 		return fmt.Errorf("invalid Subsonic address")
 	}
+	// Identify the connection test with the same client header as the image search.
+	req.Header.Set("User-Agent", userAgent)
 	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {

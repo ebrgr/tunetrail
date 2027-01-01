@@ -112,7 +112,7 @@ type Options struct {
 	Logs *logger.Ring
 	// ImageCache receives uploads and looked-up covers, and is where their files are checked (#158).
 	ImageCache *imagecache.Cache
-	// UserAgent is the public client identification for artwork added from a URL.
+	// UserAgent identifies artwork added from a URL and Subsonic connection tests.
 	UserAgent string
 	// Imports carries the import settings of the server to the upload page (#158).
 	Imports *importer.Importer
@@ -267,7 +267,11 @@ func New(store Store, opts Options) (*Handler, error) {
 		opts.EnrichmentTest = testEnrichmentEndpoint
 	}
 	if opts.SubsonicTest == nil {
-		opts.SubsonicTest = images.TestSubsonic
+		// Both settings routes use the server's public client identification.
+		userAgent := opts.UserAgent
+		opts.SubsonicTest = func(ctx context.Context, baseURL, params string) error {
+			return images.TestSubsonic(ctx, baseURL, params, userAgent)
+		}
 	}
 	// Use the same clock for the Inbox bounds throughout a request.
 	if opts.Now == nil {

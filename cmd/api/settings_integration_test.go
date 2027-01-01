@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -363,10 +364,15 @@ disable_cover_art_archive=true
 	if code != 303 || !strings.Contains(getPage("images"), `value="newer-key"`) {
 		t.Fatal("saving time changed images")
 	}
-	// Subsonic probes the draft and never saves it.
-	hits := 0
+	// The settings route must identify TuneTrail when probing the unsaved draft.
+	wantAgent := "TuneTrail/" + Version + " ( https://github.com/ebrgr/tunetrail )"
+	var hits atomic.Int32
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
+		hits.Add(1)
+		if r.UserAgent() != wantAgent {
+			http.Error(w, "identify your client", http.StatusForbidden)
+			return
+		}
 		io.WriteString(w, `{"subsonic-response":{"status":"ok"}}`)
 	}))
 	defer mock.Close()
@@ -374,23 +380,23 @@ disable_cover_art_archive=true
 	sub.Set(cfg.SUBSONIC_URL_ENV, mock.URL)
 	sub.Set(cfg.SUBSONIC_PARAMS_ENV, "u=demo&p=demo")
 	code, body, _ = call("POST", "/admin/settings/subsonic/test", sub, "")
-	if code != 200 || hits != 1 || !strings.Contains(body, `value="u=demo&amp;p=demo"`) {
-		t.Fatalf("Subsonic test: %d hits=%d", code, hits)
+	if code != 200 || hits.Load() != 1 || !strings.Contains(body, `value="u=demo&amp;p=demo"`) {
+		t.Fatalf("Subsonic test: %d hits=%d", code, hits.Load())
 	}
 	// #97: a key is tested the same way, and mixed with a username it is explained without a request.
 	sub = values(getPage("subsonic"))
 	sub.Set(cfg.SUBSONIC_URL_ENV, mock.URL)
 	sub.Set(cfg.SUBSONIC_PARAMS_ENV, "apiKey=demo-key")
 	code, _, _ = call("POST", "/admin/settings/subsonic/test", sub, "")
-	if code != 200 || hits != 2 {
-		t.Fatalf("Subsonic key test: %d hits=%d", code, hits)
+	if code != 200 || hits.Load() != 2 {
+		t.Fatalf("Subsonic key test: %d hits=%d", code, hits.Load())
 	}
 	sub = values(getPage("subsonic"))
 	sub.Set(cfg.SUBSONIC_URL_ENV, mock.URL)
 	sub.Set(cfg.SUBSONIC_PARAMS_ENV, "apiKey=demo-key&u=demo")
 	code, body, _ = call("POST", "/admin/settings/subsonic/test", sub, "")
-	if code != 400 || hits != 2 || !strings.Contains(body, "Use the Subsonic API key alone") {
-		t.Fatalf("mixed Subsonic authentication: %d hits=%d", code, hits)
+	if code != 400 || hits.Load() != 2 || !strings.Contains(body, "Use the Subsonic API key alone") {
+		t.Fatalf("mixed Subsonic authentication: %d hits=%d", code, hits.Load())
 	}
 	after, err := os.ReadFile(conf)
 	if err != nil || strings.Contains(string(after), "demo-key") || strings.Contains(string(after), "u=demo") || !strings.Contains(string(after), "newer-key") {

@@ -465,7 +465,8 @@ func Run(
 
 // checkSubsonicConnection reports the result of one startup probe without exposing credentials.
 func checkSubsonicConnection(ctx context.Context) {
-	err := images.TestSubsonic(ctx, cfg.SubsonicUrl(), cfg.SubsonicParams())
+	// Use the same client identification as the configured Subsonic image provider.
+	err := images.TestSubsonic(ctx, cfg.SubsonicUrl(), cfg.SubsonicParams(), cfg.UserAgent())
 	if ctx.Err() != nil {
 		return
 	}

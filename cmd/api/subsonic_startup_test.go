@@ -116,6 +116,10 @@ func TestSubsonicStartup(t *testing.T) {
 					}
 					switch {
 					case r.URL.Path == "/rest/ping.view":
+						// The startup probe must also use the configured client identification.
+						if want := "TuneTrail/" + Version + " ( https://github.com/ebrgr/tunetrail )"; r.UserAgent() != want {
+							t.Errorf("startup ping User-Agent = %q, want %q", r.UserAgent(), want)
+						}
 						pingCalls.Add(1)
 						select {
 						case <-releasePing:

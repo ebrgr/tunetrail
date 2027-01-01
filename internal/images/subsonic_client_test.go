@@ -18,7 +18,7 @@ func TestSubsonicClientName(t *testing.T) {
 		w.Write([]byte(`{"subsonic-response":{"status":"ok"}}`))
 	}))
 	defer srv.Close()
-	if err := TestSubsonic(context.Background(), srv.URL, "u=test&p=value"); err != nil {
+	if err := TestSubsonic(context.Background(), srv.URL, "u=test&p=value", "fixture-client"); err != nil {
 		t.Fatal(err)
 	}
 	if got != "tunetrail" {
