@@ -187,12 +187,6 @@ func ImportWindow() (time.Time, time.Time) {
 	return globalConfig.importBefore, globalConfig.importAfter
 }
 
-func FetchImagesDuringImport() bool {
-	lock.RLock()
-	defer lock.RUnlock()
-	return globalConfig.fetchImageDuringImport
-}
-
 func ForceTZ() *time.Location {
 	lock.RLock()
 	defer lock.RUnlock()

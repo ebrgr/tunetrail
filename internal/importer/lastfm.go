@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/catalog"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/logger"
@@ -134,7 +133,7 @@ func ImportLastFMFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 			Client:             "lastfm",
 			Time:               ts,
 			ProfileID:          db.ProfileID(ctx),
-			SkipCacheImage:     !cfg.FetchImagesDuringImport(),
+			SkipCacheImage:     true, // Part of the receipt digest; no image search reads it (#155).
 		}
 		err = submitFileListen(ctx, opts, track.Date.Unix, func(snapshot *ingest.Snapshot) {
 			snapshot.ArtistNames = []string{track.Artist.Text}

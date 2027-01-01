@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/ebrgr/tunetrail/internal/catalog"
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/logger"
 	"github.com/ebrgr/tunetrail/internal/mbz"
@@ -96,7 +95,7 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 			Time:           ts.Local(),
 			Client:         "maloja",
 			ProfileID:      db.ProfileID(ctx),
-			SkipCacheImage: !cfg.FetchImagesDuringImport(),
+			SkipCacheImage: true, // Part of the receipt digest; no image search reads it (#155).
 		}
 		if err := submitFileListen(ctx, opts, ""); err != nil {
 			l.Err(err).Msg("Failed to import maloja playback item")

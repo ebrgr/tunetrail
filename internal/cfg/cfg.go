@@ -20,35 +20,34 @@ const (
 const (
 	WEB_UI_ENV = "KOITO_WEB_UI"
 	// BASE_URL_ENV                  = "KOITO_BASE_URL"
-	DATABASE_URL_ENV               = "KOITO_DATABASE_URL"
-	SQLITE_ENABLED                 = "KOITO_SQLITE_ENABLED"
-	BIND_ADDR_ENV                  = "KOITO_BIND_ADDR"
-	LISTEN_PORT_ENV                = "KOITO_LISTEN_PORT"
-	ENABLE_STRUCTURED_LOGGING_ENV  = settings.ENABLE_STRUCTURED_LOGGING_ENV
-	LOG_LEVEL_ENV                  = settings.LOG_LEVEL_ENV
-	SHOW_NEWS_ENV                  = settings.SHOW_NEWS_ENV
-	CHECK_UPDATES_ENV              = settings.CHECK_UPDATES_ENV
-	MUSICBRAINZ_URL_ENV            = settings.MUSICBRAINZ_URL_ENV
-	MUSICBRAINZ_RATE_LIMIT_ENV     = settings.MUSICBRAINZ_RATE_LIMIT_ENV
-	CONFIG_DIR_ENV                 = "KOITO_CONFIG_DIR"
-	DEFAULT_USERNAME_ENV           = "KOITO_DEFAULT_USERNAME"
-	DEFAULT_PASSWORD_ENV           = "KOITO_DEFAULT_PASSWORD" //nolint:gosec // names of environment variables, not their values
-	DEFAULT_THEME_ENV              = "KOITO_DEFAULT_THEME"
-	DISABLE_DEEZER_ENV             = settings.DISABLE_DEEZER_ENV
-	DISABLE_COVER_ART_ARCHIVE_ENV  = settings.DISABLE_COVER_ART_ARCHIVE_ENV
-	DISABLE_MUSICBRAINZ_ENV        = settings.DISABLE_MUSICBRAINZ_ENV
-	SUBSONIC_URL_ENV               = settings.SUBSONIC_URL_ENV
-	SUBSONIC_PARAMS_ENV            = settings.SUBSONIC_PARAMS_ENV
-	LASTFM_API_KEY_ENV             = settings.LASTFM_API_KEY_ENV
-	SKIP_IMPORT_ENV                = "KOITO_SKIP_IMPORT"
-	CORS_ORIGINS_ENV               = "KOITO_CORS_ALLOWED_ORIGINS"
-	DISABLE_RATE_LIMIT_ENV         = "KOITO_DISABLE_RATE_LIMIT"
-	THROTTLE_IMPORTS_MS            = "KOITO_THROTTLE_IMPORTS_MS"
-	IMPORT_BEFORE_UNIX_ENV         = "KOITO_IMPORT_BEFORE_UNIX"
-	IMPORT_AFTER_UNIX_ENV          = "KOITO_IMPORT_AFTER_UNIX"
-	FETCH_IMAGES_DURING_IMPORT_ENV = "KOITO_FETCH_IMAGES_DURING_IMPORT"
-	FORCE_TZ                       = settings.FORCE_TZ
-	BACKFILL_MEDIA_ON_STARTUP_ENV  = "KOITO_BACKFILL_MEDIA_ON_STARTUP"
+	DATABASE_URL_ENV              = "KOITO_DATABASE_URL"
+	SQLITE_ENABLED                = "KOITO_SQLITE_ENABLED"
+	BIND_ADDR_ENV                 = "KOITO_BIND_ADDR"
+	LISTEN_PORT_ENV               = "KOITO_LISTEN_PORT"
+	ENABLE_STRUCTURED_LOGGING_ENV = settings.ENABLE_STRUCTURED_LOGGING_ENV
+	LOG_LEVEL_ENV                 = settings.LOG_LEVEL_ENV
+	SHOW_NEWS_ENV                 = settings.SHOW_NEWS_ENV
+	CHECK_UPDATES_ENV             = settings.CHECK_UPDATES_ENV
+	MUSICBRAINZ_URL_ENV           = settings.MUSICBRAINZ_URL_ENV
+	MUSICBRAINZ_RATE_LIMIT_ENV    = settings.MUSICBRAINZ_RATE_LIMIT_ENV
+	CONFIG_DIR_ENV                = "KOITO_CONFIG_DIR"
+	DEFAULT_USERNAME_ENV          = "KOITO_DEFAULT_USERNAME"
+	DEFAULT_PASSWORD_ENV          = "KOITO_DEFAULT_PASSWORD" //nolint:gosec // names of environment variables, not their values
+	DEFAULT_THEME_ENV             = "KOITO_DEFAULT_THEME"
+	DISABLE_DEEZER_ENV            = settings.DISABLE_DEEZER_ENV
+	DISABLE_COVER_ART_ARCHIVE_ENV = settings.DISABLE_COVER_ART_ARCHIVE_ENV
+	DISABLE_MUSICBRAINZ_ENV       = settings.DISABLE_MUSICBRAINZ_ENV
+	SUBSONIC_URL_ENV              = settings.SUBSONIC_URL_ENV
+	SUBSONIC_PARAMS_ENV           = settings.SUBSONIC_PARAMS_ENV
+	LASTFM_API_KEY_ENV            = settings.LASTFM_API_KEY_ENV
+	SKIP_IMPORT_ENV               = "KOITO_SKIP_IMPORT"
+	CORS_ORIGINS_ENV              = "KOITO_CORS_ALLOWED_ORIGINS"
+	DISABLE_RATE_LIMIT_ENV        = "KOITO_DISABLE_RATE_LIMIT"
+	THROTTLE_IMPORTS_MS           = "KOITO_THROTTLE_IMPORTS_MS"
+	IMPORT_BEFORE_UNIX_ENV        = "KOITO_IMPORT_BEFORE_UNIX"
+	IMPORT_AFTER_UNIX_ENV         = "KOITO_IMPORT_AFTER_UNIX"
+	FORCE_TZ                      = settings.FORCE_TZ
+	BACKFILL_MEDIA_ON_STARTUP_ENV = "KOITO_BACKFILL_MEDIA_ON_STARTUP"
 )
 
 type config struct {
@@ -59,34 +58,33 @@ type config struct {
 	listenPort              int
 	configDir               string
 	// baseUrl              string
-	sqliteEnabled          bool
-	databaseUrl            string
-	musicBrainzUrl         string
-	musicBrainzRateLimit   int
-	logLevel               int
-	structuredLogging      bool
-	defaultPw              string
-	defaultUsername        string
-	defaultTheme           string
-	showNews               bool
-	checkUpdates           bool
-	disableDeezer          bool
-	disableCAA             bool
-	disableMusicBrainz     bool
-	subsonicUrl            string
-	subsonicParams         string
-	lastfmApiKey           string
-	subsonicEnabled        bool
-	skipImport             bool
-	fetchImageDuringImport bool
-	allowedOrigins         []string
-	disableRateLimit       bool
-	importThrottleMs       int
-	userAgent              string
-	importBefore           time.Time
-	importAfter            time.Time
-	forceTZ                *time.Location
-	backfillMedia          bool
+	sqliteEnabled        bool
+	databaseUrl          string
+	musicBrainzUrl       string
+	musicBrainzRateLimit int
+	logLevel             int
+	structuredLogging    bool
+	defaultPw            string
+	defaultUsername      string
+	defaultTheme         string
+	showNews             bool
+	checkUpdates         bool
+	disableDeezer        bool
+	disableCAA           bool
+	disableMusicBrainz   bool
+	subsonicUrl          string
+	subsonicParams       string
+	lastfmApiKey         string
+	subsonicEnabled      bool
+	skipImport           bool
+	allowedOrigins       []string
+	disableRateLimit     bool
+	importThrottleMs     int
+	userAgent            string
+	importBefore         time.Time
+	importAfter          time.Time
+	forceTZ              *time.Location
+	backfillMedia        bool
 }
 
 var (
@@ -257,7 +255,6 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 
 	// Preserve legacy environment parsing: only case-insensitive "true" enables JSON logs.
 	cfg.structuredLogging = parseBool(getenv(ENABLE_STRUCTURED_LOGGING_ENV))
-	cfg.fetchImageDuringImport = parseBool(getenv(FETCH_IMAGES_DURING_IMPORT_ENV))
 
 	cfg.disableDeezer = parseBool(getenv(DISABLE_DEEZER_ENV))
 	cfg.disableCAA = parseBool(getenv(DISABLE_COVER_ART_ARCHIVE_ENV))

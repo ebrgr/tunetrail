@@ -123,8 +123,8 @@ func TestLegacyOnlyKeysHaveNoAlias(t *testing.T) {
 			t.Fatalf("%s accepted the TUNETRAIL_ name", key)
 		}
 	}
-	if len(aliasedKeys) != 25 {
-		t.Fatalf("%d aliased keys, want 25", len(aliasedKeys))
+	if len(aliasedKeys) != 24 {
+		t.Fatalf("%d aliased keys, want 24", len(aliasedKeys))
 	}
 }
 
@@ -253,6 +253,38 @@ func TestRemovedArtistSeparators(t *testing.T) {
 		}
 		if !slices.Contains(EnvironmentNames(), name) {
 			t.Fatalf("%s is not cleared by tests", name)
+		}
+	}
+}
+
+// TestRemovedImportImages: the setting that had no effect on imports (#155) is reported once, without its
+// value, and never stops startup, even with an unreadable file or different values under both prefixes.
+func TestRemovedImportImages(t *testing.T) {
+	cases := []map[string]string{{
+		"TUNETRAIL_FETCH_IMAGES_DURING_IMPORT": "some-value-a", "KOITO_FETCH_IMAGES_DURING_IMPORT": "some-value-b",
+	}}
+	for _, name := range removedImportImageNames {
+		cases = append(cases, map[string]string{name: "/nonexistent/some-value"})
+		if !slices.Contains(EnvironmentNames(), name) {
+			t.Fatalf("%s is not cleared by tests", name)
+		}
+	}
+	for _, env := range cases {
+		reader, err := scanEnvironment(envMap(env))
+		if err != nil {
+			t.Fatalf("%v must not fail startup: %v", env, err)
+		}
+		if len(reader.notices) != 1 || !strings.Contains(reader.notices[0], "will be ignored; it had no effect") ||
+			strings.Contains(reader.notices[0], "some-value") {
+			t.Fatalf("%v: notices %q", env, reader.notices)
+		}
+		for name := range env {
+			if !strings.Contains(reader.notices[0], name) {
+				t.Fatalf("%s is not named in %q", name, reader.notices[0])
+			}
+		}
+		if _, err := loadConfig(func(k string) string { v, _ := reader.get(k); return v }, "test"); err != nil {
+			t.Fatalf("%v: %v", env, err)
 		}
 	}
 }

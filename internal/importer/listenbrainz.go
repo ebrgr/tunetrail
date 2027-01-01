@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/tunetrail/internal/cfg"
 	"github.com/ebrgr/tunetrail/internal/db"
 	"github.com/ebrgr/tunetrail/internal/ingest"
 	"github.com/ebrgr/tunetrail/internal/listenbrainz"
@@ -181,7 +180,8 @@ func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.Mus
 		if payload.ListenedAt != 0 {
 			snapshot.OriginalTime = payload.OriginalListenedAt
 		}
-		snapshot.SkipCacheImage = !cfg.FetchImagesDuringImport()
+		// Always set: the flag is part of the receipt digest, and no image search reads it (#155).
+		snapshot.SkipCacheImage = true
 		err = captureFileListen(ctx, snapshot, observedAt)
 		if err != nil {
 			l.Err(err).Msg("Failed to import LastFM playback item")

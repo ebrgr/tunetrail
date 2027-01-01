@@ -36,7 +36,7 @@ var aliasedKeys = []string{
 	DISABLE_COVER_ART_ARCHIVE_ENV, DISABLE_MUSICBRAINZ_ENV, SUBSONIC_URL_ENV,
 	SUBSONIC_PARAMS_ENV, LASTFM_API_KEY_ENV, SKIP_IMPORT_ENV,
 	CORS_ORIGINS_ENV, DISABLE_RATE_LIMIT_ENV, THROTTLE_IMPORTS_MS,
-	IMPORT_BEFORE_UNIX_ENV, IMPORT_AFTER_UNIX_ENV, FETCH_IMAGES_DURING_IMPORT_ENV,
+	IMPORT_BEFORE_UNIX_ENV, IMPORT_AFTER_UNIX_ENV,
 	FORCE_TZ, BACKFILL_MEDIA_ON_STARTUP_ENV,
 }
 
@@ -67,6 +67,13 @@ var removedArtistSeparatorNames = []string{
 	"TUNETRAIL_ARTIST_SEPARATORS_REGEX_FILE", "KOITO_ARTIST_SEPARATORS_REGEX_FILE",
 }
 
+// removedImportImageNames are the names of the setting that promised to download images during imports
+// (#155). Nothing ever read its value to decide whether to look for an image.
+var removedImportImageNames = []string{
+	"TUNETRAIL_FETCH_IMAGES_DURING_IMPORT", "KOITO_FETCH_IMAGES_DURING_IMPORT",
+	"TUNETRAIL_FETCH_IMAGES_DURING_IMPORT_FILE", "KOITO_FETCH_IMAGES_DURING_IMPORT_FILE",
+}
+
 // removedVariableNotices reports removed variables that are still defined, so
 // operators see why the setting no longer applies. It checks presence only and
 // never reads the value: conflicting prefixes and unreadable _FILE paths must
@@ -80,6 +87,7 @@ func removedVariableNotices(getenv func(string) string) []string {
 		{removedLoginGateNames, "use the profile's \"Require login to view listens\" option instead"},
 		{removedRelayNames, "configure the relay in the profile settings and allow the destination there"},
 		{removedArtistSeparatorNames, "artist names are no longer split; let the player send a list of artists instead"},
+		{removedImportImageNames, "it had no effect and can be deleted"},
 	} {
 		var set []string
 		for _, name := range removed.names {
@@ -131,6 +139,7 @@ func EnvironmentNames() []string {
 	names = append(names, removedLoginGateNames...)
 	names = append(names, removedRelayNames...)
 	names = append(names, removedArtistSeparatorNames...)
+	names = append(names, removedImportImageNames...)
 	sort.Strings(names)
 	out := names[:0]
 	for i, n := range names {

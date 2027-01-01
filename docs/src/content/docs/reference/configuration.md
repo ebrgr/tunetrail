@@ -387,11 +387,6 @@ streaks use local calendar days. Weekly activity begins on Monday.
 
 - Description: A unix timestamp. If an imported listen has a timestamp before this, it will be discarded.
 
-##### TUNETRAIL_FETCH_IMAGES_DURING_IMPORT
-
-- Default: `false`
-- Description: When true, images will be downloaded and cached during imports.
-
 ##### TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP
 
 - Default: `true`
